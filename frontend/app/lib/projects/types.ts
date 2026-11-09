@@ -1,4 +1,4 @@
-import type { ColorResponse } from "~/lib/labels/types";
+import type { ColorResponse } from "~/lib/colors/types";
 
 export interface ProjectProgress {
   total: number;

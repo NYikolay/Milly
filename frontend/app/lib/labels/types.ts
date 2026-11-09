@@ -1,8 +1,8 @@
-export interface ColorResponse {
-  id: number;
-  slug: string;
+import type { ColorResponse } from "~/lib/colors/types";
+
+export interface LabelCreateInput {
   name: string;
-  hex: string;
+  color_id: number;
 }
 
 export interface LabelResponse {
