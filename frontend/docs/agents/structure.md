@@ -10,6 +10,9 @@ app/
     tasks/detail/             # экран деталей, карточка, модалка удаления
       task-due-sheet.tsx      # шторка «Дата и время задачи»
     tasks/labels/             # экран «Выбор меток задачи»
+      create-label-sheet.tsx  # шторка создания метки: шаги формы и цвета
+      create-label-form.tsx   # шаг формы: название и строка цвета
+      label-color-step.tsx    # шаг выбора цвета из палитры
     tasks/priority/           # экран «Приоритет задачи»
     tasks/project/            # экран «Выбор проекта»
     tasks/quick-add/          # быстрое создание: форма, шаги, календарь, отправка
@@ -29,6 +32,7 @@ app/
     voice/                    # UI записи голоса
   hooks/
     use-bottom-navigation.ts  # нижние вкладки «Главная» / «Задачи»
+    use-create-label.ts       # POST /labels, кэш ["labels"], haptics и toast
     use-search-tasks.ts       # данные и оптимистичное завершение задач поиска
     use-task-detail.ts        # данные, завершение и удаление задачи в деталях
     use-task-segment-navigation.ts  # навигация «Сегодня»/«Поиск задач»
@@ -44,9 +48,13 @@ app/
     api/                      # config, http, auth-aware client, errors, types
     auth/                     # token-store, auth-api, bootstrap, events, failure
     boot/                     # inline SSR boot-watchdog
+    colors/                   # палитра цветов меток (GET /color-palette) и типы
+      colors-query.ts         # ключ ["colors"] и query options
     errors/                   # классификация, копирайт, навигация, throwAppError
       async.ts                # общий isAbortError
-    labels/                   # read-only API меток (GET /labels) и типы
+    labels/                   # API меток (GET/POST /labels), модель создания и типы
+      label-create.ts         # схема формы, шаги шторки и тексты ошибок
+      label-toasts.ts         # toast «Метка создана»
       labels-query.ts         # ключ и query options меток
     projects/                 # read-only API проектов (GET /projects?limit=100), иконки и типы
       projects-query.ts       # ключ и query options проектов

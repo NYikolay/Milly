@@ -14,6 +14,20 @@
 - API-слой — `app/lib/api/`. Все запросы идут через `apiRequest` / `requestJson`;
   не разбрасывать `fetch` по компонентам. База API — `VITE_API_BASE_URL`
   (по умолчанию `/api/v1`), ошибки — `ApiError` / `ApiNetworkError`.
+- Палитра цветов меток — `app/lib/colors/` (`fetchColorPalette`,
+  `colorsQueryOptions`): `GET /color-palette` через `apiRequest`, ключ
+  `["colors"]`; запрос включается только при открытой шторке создания
+  (`enabled: open`), порядок цветов — backend. Фоновый refetch и его
+  ошибка не заменяют закэшированную палитру состояниями загрузки/ошибки.
+- Создание метки — `createLabel` (`POST /labels`, тело
+  `{ name, color_id }`) и `useCreateLabel`: успех вставляет метку в
+  закэшированный `["labels"]` в порядке backend (`lower(name)`, затем
+  `id`), инвалидирует `["labels"]`, вызывает success haptic и toast
+  «Метка создана»; ошибка вызывает error haptic и передаёт ошибку в UI,
+  кэш меток не меняется. Создание метки не меняет задачу: `["tasks"]`,
+  `["tasks","detail",id]` и `["task-series"]` не трогаются,
+  `PATCH /tasks/{id}` не отправляется, созданная метка не назначается
+  задаче автоматически.
 - Auth-слой — `app/lib/auth/` (`token-store`, `auth-api`, `bootstrap-auth`,
   `auth-events`, `failure`, `timeouts`) и `app/providers/auth-provider.tsx`. `AuthGate`
   в `app/routes/_app.tsx` оборачивает `Outlet`.
