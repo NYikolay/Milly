@@ -35,6 +35,9 @@ pnpm-debug.log*
 .eslintcache
 .stylelintcache
 
+# Local git worktrees
+.worktrees/
+
 # OS
 .DS_Store
 Thumbs.db
