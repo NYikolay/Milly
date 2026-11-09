@@ -135,6 +135,10 @@ export function CreateLabelSheet({
   }
 
   function handleSubmit(values: LabelCreateFormValues) {
+    if (mutation.isPending) {
+      return;
+    }
+
     if (colorState !== "ready" || selectedColorId === null) {
       return;
     }

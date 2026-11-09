@@ -154,7 +154,6 @@ describe("pickInitialColorId", () => {
 describe("insertLabelSorted", () => {
   it("inserts a label in backend order and does not mutate the input", () => {
     const work = label({ id: 4, name: "Работа" });
-    const urgent = label({ id: 3, name: "Срочно" });
     const current = [work];
     const created = label({ id: 5, name: "Альфа" });
 

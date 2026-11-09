@@ -72,7 +72,7 @@ export function LabelColorStep({
             const isSelected = color.id === selectedId;
 
             return (
-              <li key={color.id}>
+              <li key={color.id} role="presentation">
                 <button
                   aria-checked={isSelected}
                   className={ROW_BUTTON_CLASSES}
