@@ -59,6 +59,7 @@ export interface TaskLabelsViewProps {
   isLabelsLoading: boolean;
   isLabelsError: boolean;
   onRetryLabels: () => void;
+  onCreateLabel: () => void;
   onToggle: (labelId: number) => void;
 }
 
@@ -89,6 +90,7 @@ export function TaskLabelsView({
   isLabelsLoading,
   isLabelsError,
   onRetryLabels,
+  onCreateLabel,
   onToggle,
 }: TaskLabelsViewProps): ReactElement {
   const items = uniqueLabels(labels);
@@ -114,6 +116,7 @@ export function TaskLabelsView({
 
       <button
         className="flex h-[50px] w-full items-center justify-center gap-[5px] rounded-[25px] bg-app-card text-[15px] leading-[1.3] text-app-accent transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+        onClick={onCreateLabel}
         type="button"
       >
         <AssetIcon className="size-[18px] shrink-0" src={tagPlusIcon} />

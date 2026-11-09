@@ -31,6 +31,7 @@ interface LabelsViewState {
   isLabelsLoading: boolean;
   isLabelsError: boolean;
   onRetryLabels: () => void;
+  onCreateLabel: () => void;
   onToggle: (labelId: number) => void;
 }
 
@@ -45,6 +46,9 @@ const routeState = vi.hoisted(() => ({
     mutate: (_input: { labelIds: number[]; labels: LabelRef[] }): void => {},
   } as LabelsMutationState,
   viewProps: undefined as LabelsViewState | undefined,
+  createSheet: undefined as
+    | { open: boolean; onOpenChange: (open: boolean) => void }
+    | undefined,
   navigate: vi.fn(),
   bottomNavActive: undefined as string | undefined,
   selection: vi.fn(),
@@ -116,6 +120,16 @@ vi.mock("~/components/tasks/labels/task-labels-view", () => ({
     routeState.viewProps = props;
 
     return createElement("div", null, "VIEW");
+  },
+}));
+
+vi.mock("~/components/tasks/labels/create-label-sheet", () => ({
+  CreateLabelSheet: (props: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  }) => {
+    routeState.createSheet = props;
+    return createElement("div", null, "CREATE_LABEL_SHEET");
   },
 }));
 
@@ -200,6 +214,7 @@ describe("TaskLabels route", () => {
       mutate: vi.fn(),
     };
     routeState.viewProps = undefined;
+    routeState.createSheet = undefined;
     routeState.navigate.mockClear();
     routeState.bottomNavActive = undefined;
     routeState.selection.mockClear();
@@ -247,6 +262,13 @@ describe("TaskLabels route", () => {
     expect(routeState.viewProps?.selectedIds).toEqual([3]);
     expect(routeState.viewProps?.labels).toBe(labels);
     expect(routeState.bottomNavActive).toBe("tasks");
+  });
+
+  it("renders the create label sheet closed and wires the create handler", () => {
+    renderRoute();
+
+    expect(routeState.createSheet?.open).toBe(false);
+    expect(typeof routeState.viewProps?.onCreateLabel).toBe("function");
   });
 
   it("shows not found for a 404", () => {

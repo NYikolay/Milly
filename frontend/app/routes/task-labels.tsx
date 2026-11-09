@@ -1,9 +1,11 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
 
 import { BottomNavigationDock } from "~/components/home/bottom-navigation-dock";
 import { TaskDetailError } from "~/components/tasks/detail/task-detail-error";
+import { CreateLabelSheet } from "~/components/tasks/labels/create-label-sheet";
 import { TaskLabelsSkeleton } from "~/components/tasks/labels/task-labels-skeleton";
 import { TaskLabelsView } from "~/components/tasks/labels/task-labels-view";
 import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
@@ -30,6 +32,7 @@ export default function TaskLabels() {
   const { haptics } = useTelegram();
   const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const { id } = useParams<{ id: string }>();
   const parsedId = Number(id);
   const isValidId = Number.isSafeInteger(parsedId) && parsedId > 0;
@@ -50,6 +53,11 @@ export default function TaskLabels() {
       return;
     }
     void navigate(isValidId ? `/tasks/${taskId}` : "/tasks");
+  }
+
+  function handleCreateOpenChange(open: boolean) {
+    setIsCreateOpen(open);
+    if (open) haptics.selection();
   }
 
   function handleToggle(labelId: number) {
@@ -115,6 +123,7 @@ export default function TaskLabels() {
         isLabelsError={labelsQuery.isError}
         isLabelsLoading={labelsQuery.isPending || labelsQuery.isFetching}
         labels={labelsQuery.data ?? []}
+        onCreateLabel={() => handleCreateOpenChange(true)}
         onRetryLabels={() => void labelsQuery.refetch()}
         onToggle={handleToggle}
         selectedIds={taskQuery.data.labels.map((label) => label.id)}
@@ -133,6 +142,10 @@ export default function TaskLabels() {
         {content}
       </div>
       <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
+      <CreateLabelSheet
+        onOpenChange={handleCreateOpenChange}
+        open={isCreateOpen}
+      />
     </main>
   );
 }

@@ -29,6 +29,7 @@ function render(props: Partial<TaskLabelsViewProps> = {}): string {
       isLabelsLoading: false,
       isLabelsError: false,
       onRetryLabels: () => {},
+      onCreateLabel: () => {},
       onToggle: () => {},
       ...props,
     }),
@@ -62,6 +63,17 @@ describe("TaskLabelsView", () => {
     expect(html).toContain("tag-plus.svg");
     expect(html).toContain(
       "Это позволит вам группировать и фильтровать свои задачи",
+    );
+  });
+
+  it("keeps the create button available in every state", () => {
+    expect(render()).toContain("Создать метку");
+    expect(render({ labels: [] })).toContain("Создать метку");
+    expect(render({ labels: [], isLabelsLoading: true })).toContain(
+      "Создать метку",
+    );
+    expect(render({ labels: [], isLabelsError: true })).toContain(
+      "Создать метку",
     );
   });
 
