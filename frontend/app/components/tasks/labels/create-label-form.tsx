@@ -16,7 +16,6 @@ import {
 
 const RETRY_BUTTON_CLASSES =
   "self-start text-[13px] font-semibold text-app-accent transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent";
-const NAME_MAX_LENGTH_ATTRIBUTE = { maxlength: LABEL_NAME_MAX_LENGTH };
 
 function getColorText(
   colorState: LabelCreateColorState,
@@ -88,13 +87,13 @@ export function CreateLabelForm({
           render={({ field }) => (
             <input
               {...field}
-              {...NAME_MAX_LENGTH_ATTRIBUTE}
               aria-describedby={nameError ? nameErrorId : undefined}
               aria-invalid={nameError ? true : undefined}
               aria-required="true"
               autoComplete="off"
               className="h-[52px] w-full rounded-[25px] border border-app-stroke bg-app-card px-[15px] text-[15px] leading-[1.3] text-app-text outline-none placeholder:text-app-text-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
               id={nameId}
+              maxLength={LABEL_NAME_MAX_LENGTH}
               onChange={(event) => {
                 field.onChange(event);
                 onNameChange();

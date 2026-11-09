@@ -57,7 +57,7 @@ describe("CreateLabelForm", () => {
 
     expect(html).toContain("Название *");
     expect(html).toContain('placeholder="Название метки"');
-    expect(html).toContain('maxlength="60"');
+    expect(html).toContain('maxLength="60"');
     expect(html).toContain('aria-required="true"');
     expect(html).toContain("Цвет");
     expect(html).toContain("Красный");
