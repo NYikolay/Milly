@@ -32,6 +32,7 @@ interface ProjectsViewState {
   openMenuProjectId: number | null;
   inlineError: ReactNode;
   onSelectSegment: (id: TaskSegmentId) => void;
+  onCreate: () => void;
   onOpenArchive: () => void;
   onShowAll: () => void;
   onOpenMenu: (projectId: number) => void;
@@ -73,6 +74,7 @@ const routeState = vi.hoisted(() => ({
   bottomNavSelect: undefined as ((id: string) => void) | undefined,
   onSelectTab: vi.fn(),
   onSelectSegment: vi.fn(),
+  navigate: vi.fn(),
   selection: vi.fn(),
   stateSlots: [] as unknown[],
   stateCursor: 0,
@@ -104,6 +106,10 @@ vi.mock("react", async (importOriginal) => {
     },
   };
 });
+
+vi.mock("react-router", () => ({
+  useNavigate: () => routeState.navigate,
+}));
 
 vi.mock("@tanstack/react-query", () => ({
   queryOptions: (options: unknown) => options,
@@ -257,6 +263,7 @@ describe("TaskProjects route", () => {
     routeState.bottomNavSelect = undefined;
     routeState.onSelectTab.mockClear();
     routeState.onSelectSegment.mockClear();
+    routeState.navigate.mockClear();
     routeState.selection.mockClear();
   });
 
@@ -370,6 +377,15 @@ describe("TaskProjects route", () => {
     routeState.inlineErrorProps?.onRetry();
 
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens project creation with a selection haptic", () => {
+    renderRoute();
+
+    routeState.viewProps?.onCreate();
+
+    expect(routeState.selection).toHaveBeenCalledTimes(1);
+    expect(routeState.navigate).toHaveBeenCalledWith("/tasks/projects/new");
   });
 
   it("fires selection when opening the archive row", () => {

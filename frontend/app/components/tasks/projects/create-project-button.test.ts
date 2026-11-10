@@ -5,11 +5,13 @@ import { describe, expect, it } from "vitest";
 import { CreateProjectButton } from "./create-project-button";
 
 describe("CreateProjectButton", () => {
-  it("renders the disabled create action", () => {
-    const html = renderToStaticMarkup(createElement(CreateProjectButton));
+  it("renders the active create action", () => {
+    const html = renderToStaticMarkup(
+      createElement(CreateProjectButton, { onCreate: () => {} }),
+    );
 
     expect(html).toContain("Создать проект");
-    expect(html).toContain('aria-disabled="true"');
+    expect(html).not.toContain('aria-disabled="true"');
     expect(html).toContain("bg-app-card");
     expect(html).toContain("text-app-accent");
     expect(html).toContain("focus-visible:outline-app-accent");

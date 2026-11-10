@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
 
 import { BottomNavigationDock } from "~/components/home/bottom-navigation-dock";
 import { DeleteProjectModal } from "~/components/tasks/projects/delete-project-modal";
@@ -27,6 +28,7 @@ export function meta({}: Route.MetaArgs) {
 
 export default function TaskProjects() {
   const { haptics } = useTelegram();
+  const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
   const onSelectSegment = useTaskSegmentNavigation();
   const query = useQuery(projectsOverviewQueryOptions);
@@ -41,6 +43,11 @@ export default function TaskProjects() {
     () => (query.data ? buildProjectOverview(query.data) : undefined),
     [query.data],
   );
+
+  function handleCreate() {
+    haptics.selection();
+    void navigate("/tasks/projects/new");
+  }
 
   function handleOpenArchive() {
     haptics.selection();
@@ -85,6 +92,7 @@ export default function TaskProjects() {
             }
             onArchive={handleArchive}
             onCloseMenu={() => setOpenMenuProjectId(null)}
+            onCreate={handleCreate}
             onDelete={handleDelete}
             onOpenArchive={handleOpenArchive}
             onOpenMenu={handleOpenMenu}

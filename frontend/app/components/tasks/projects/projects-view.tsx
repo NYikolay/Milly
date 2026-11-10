@@ -25,6 +25,7 @@ export interface ProjectsViewProps {
   openMenuProjectId: number | null;
   inlineError: ReactNode;
   onSelectSegment: (id: TaskSegmentId) => void;
+  onCreate: () => void;
   onOpenArchive: () => void;
   onShowAll: () => void;
   onOpenMenu: (projectId: number) => void;
@@ -39,6 +40,7 @@ export function ProjectsView({
   openMenuProjectId,
   inlineError,
   onSelectSegment,
+  onCreate,
   onOpenArchive,
   onShowAll,
   onOpenMenu,
@@ -81,7 +83,7 @@ export function ProjectsView({
             onOpen={onOpenArchive}
           />
           <div className="flex flex-col gap-[10px]">
-            <CreateProjectButton />
+            <CreateProjectButton onCreate={onCreate} />
             <p className="text-[13px] leading-[1.4] text-app-text-secondary">
               {CREATE_PROJECT_HINT}
             </p>
@@ -90,7 +92,7 @@ export function ProjectsView({
       ) : (
         <>
           <div className="flex flex-col gap-[10px]">
-            <CreateProjectButton />
+            <CreateProjectButton onCreate={onCreate} />
             <p className="text-[13px] leading-[1.4] text-app-text-secondary">
               {CREATE_PROJECT_HINT}
             </p>

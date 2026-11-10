@@ -73,6 +73,7 @@ function render(props: Partial<RenderProps> & { overview: ProjectOverview }): st
         openMenuProjectId: null,
         inlineError: null,
         onSelectSegment: () => undefined,
+        onCreate: () => undefined,
         onOpenArchive: () => undefined,
         onShowAll: () => undefined,
         onOpenMenu: () => undefined,
@@ -178,12 +179,14 @@ describe("ProjectsView", () => {
     expect(expanded).not.toContain("Посмотреть все");
   });
 
-  it("renders the create button as aria-disabled", () => {
+  it("renders an active create button", () => {
     const html = render({
       overview: overviewOf(activeProjects(2), []),
     });
 
-    expect(button(html, "Создать проект")).toContain('aria-disabled="true"');
+    expect(button(html, "Создать проект")).not.toContain(
+      'aria-disabled="true"',
+    );
   });
 
   it("renders the inline error between the header and the stats", () => {
