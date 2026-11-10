@@ -48,6 +48,11 @@ vi.mock("~/components/tasks/projects/archive-projects-skeleton", () => ({
     createElement("div", null, "ARCHIVE_PROJECTS_SKELETON"),
 }));
 
+vi.mock("~/components/tasks/projects/project-create-skeleton", () => ({
+  ProjectCreateSkeleton: () =>
+    createElement("div", null, "PROJECT_CREATE_SKELETON"),
+}));
+
 import { RouteSkeleton } from "./route-skeleton";
 
 function renderAt(pathname: string): string {
@@ -168,5 +173,20 @@ describe("RouteSkeleton", () => {
 
     expect(html).toContain("ARCHIVE_PROJECTS_SKELETON");
     expect(html).not.toMatch(/>PROJECTS_SKELETON</);
+  });
+
+  it("renders the project create skeleton on the creation path", () => {
+    const html = renderAt("/tasks/projects/new");
+
+    expect(html).toContain("PROJECT_CREATE_SKELETON");
+    expect(html).not.toContain("DETAIL_SKELETON");
+    expect(html).not.toMatch(/>PROJECTS_SKELETON</);
+  });
+
+  it("renders the project create skeleton with a trailing slash", () => {
+    const html = renderAt("/tasks/projects/new/");
+
+    expect(html).toContain("PROJECT_CREATE_SKELETON");
+    expect(html).not.toContain("DETAIL_SKELETON");
   });
 });

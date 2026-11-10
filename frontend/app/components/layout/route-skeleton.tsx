@@ -7,6 +7,7 @@ import { TaskLabelsSkeleton } from "~/components/tasks/labels/task-labels-skelet
 import { TaskPrioritySkeleton } from "~/components/tasks/priority/task-priority-skeleton";
 import { TaskProjectSkeleton } from "~/components/tasks/project/task-project-skeleton";
 import { ArchiveProjectsSkeleton } from "~/components/tasks/projects/archive-projects-skeleton";
+import { ProjectCreateSkeleton } from "~/components/tasks/projects/project-create-skeleton";
 import { ProjectsPageSkeleton } from "~/components/tasks/projects/projects-page-skeleton";
 import { TaskRemindersSkeleton } from "~/components/tasks/reminders/task-reminders-skeleton";
 import { SearchTasksPageSkeleton } from "~/components/tasks/search/search-tasks-page-skeleton";
@@ -20,6 +21,9 @@ export function RouteSkeleton(): ReactElement {
     pathname === "/tasks/projects/archive/";
   const isProjects =
     pathname === "/tasks/projects" || pathname === "/tasks/projects/";
+  const isProjectCreate =
+    pathname === "/tasks/projects/new" ||
+    pathname === "/tasks/projects/new/";
   const isSearch = pathname.startsWith("/tasks/search");
   const isTaskReminders = /^\/tasks\/[^/]+\/reminders\/?$/.test(pathname);
   const isTaskPriority = /^\/tasks\/[^/]+\/priority\/?$/.test(pathname);
@@ -38,6 +42,8 @@ export function RouteSkeleton(): ReactElement {
             <ProjectsPageSkeleton />
           ) : isProjectsArchive ? (
             <ArchiveProjectsSkeleton />
+          ) : isProjectCreate ? (
+            <ProjectCreateSkeleton />
           ) : isSearch ? (
             <SearchTasksPageSkeleton />
           ) : isTaskLabels ? (
