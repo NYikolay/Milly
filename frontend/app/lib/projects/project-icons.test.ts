@@ -8,6 +8,10 @@ describe("project icons", () => {
     expect(getProjectIcon("file-music")).toContain("file-music.svg");
   });
 
+  it("maps the leaf project icon", () => {
+    expect(getProjectIcon("leaf")).toContain("leaf.svg");
+  });
+
   it("exposes the no-project asset separately from the fallback", () => {
     expect(NO_PROJECT_ICON).toContain("no-project.svg");
     expect(getProjectIcon(null)).toContain("file.svg");

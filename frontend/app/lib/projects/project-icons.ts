@@ -11,6 +11,7 @@ import fileIcon from "~/assets/icons/projects-icons/file.svg?no-inline";
 import fileMusicIcon from "~/assets/icons/projects-icons/file-music.svg?no-inline";
 import flameIcon from "~/assets/icons/projects-icons/flame.svg?no-inline";
 import giftIcon from "~/assets/icons/projects-icons/gift.svg?no-inline";
+import leafIcon from "~/assets/icons/projects-icons/leaf.svg?no-inline";
 import listIcon from "~/assets/icons/projects-icons/list.svg?no-inline";
 import messageCircleIcon from "~/assets/icons/projects-icons/message-circle.svg?no-inline";
 import moonIcon from "~/assets/icons/projects-icons/moon.svg?no-inline";
@@ -37,6 +38,7 @@ const PROJECT_ICONS: Readonly<Record<string, string>> = {
   "file-music": fileMusicIcon,
   flame: flameIcon,
   gift: giftIcon,
+  leaf: leafIcon,
   list: listIcon,
   "message-circle": messageCircleIcon,
   moon: moonIcon,
