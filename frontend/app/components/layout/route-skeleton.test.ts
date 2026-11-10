@@ -145,7 +145,7 @@ describe("RouteSkeleton", () => {
   it("renders the projects skeleton on the projects path", () => {
     const html = renderAt("/tasks/projects");
 
-    expect(html).toContain("PROJECTS_SKELETON");
+    expect(html).toMatch(/>PROJECTS_SKELETON</);
     expect(html).not.toContain("DETAIL_SKELETON");
   });
 

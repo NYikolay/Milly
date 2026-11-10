@@ -2,6 +2,12 @@ import type { ReactElement, ReactNode } from "react";
 
 import { TaskSegments } from "~/components/tasks/task-segments";
 import type { TaskSegmentId } from "~/components/tasks/task-segments";
+import {
+  PROJECTS_ARCHIVE_EMPTY_TEXT,
+  PROJECTS_ARCHIVE_SUBTITLE,
+  PROJECTS_ARCHIVE_TITLE,
+  PROJECTS_STATS_COMPLETED_LABEL,
+} from "~/lib/projects/project-copy";
 import type { ProjectOverview } from "~/lib/projects/project-overview";
 import type { ProjectResponse } from "~/lib/projects/types";
 
@@ -9,12 +15,6 @@ import { EmptyProjectsCard } from "./empty-projects-card";
 import { ProjectCard } from "./project-card";
 import { ProjectStatsCard } from "./project-stats-card";
 import { ProjectsSectionHeader } from "./projects-section-header";
-
-const ARCHIVE_PROJECTS_TITLE = "Архив проектов";
-const ARCHIVE_PROJECTS_SUBTITLE =
-  "Тут хранятся архивы ваших проектов, при необходимости вы можете их восстановить.";
-const ARCHIVE_PROJECTS_EMPTY_TEXT = "Архив проектов пуст";
-const ARCHIVE_PROJECTS_STATS_LABEL = "выполненных задач";
 
 export interface ArchiveProjectsViewProps {
   overview: ProjectOverview;
@@ -46,17 +46,17 @@ export function ArchiveProjectsView({
       </div>
       <div className="flex flex-col gap-[5px] px-[15px]">
         <h1 className="break-words text-[24px] font-bold leading-[29px] tracking-[-0.8px] text-app-text">
-          {ARCHIVE_PROJECTS_TITLE}
+          {PROJECTS_ARCHIVE_TITLE}
         </h1>
         <p className="text-[13px] leading-[1.4] text-app-text-secondary">
-          {ARCHIVE_PROJECTS_SUBTITLE}
+          {PROJECTS_ARCHIVE_SUBTITLE}
         </p>
       </div>
       {inlineError}
       {hasArchivedProjects ? (
         <ProjectStatsCard
           activeCount={overview.stats.activeCount}
-          secondaryLabel={ARCHIVE_PROJECTS_STATS_LABEL}
+          secondaryLabel={PROJECTS_STATS_COMPLETED_LABEL}
           secondaryValue={overview.stats.completedTasks}
         />
       ) : null}
@@ -79,7 +79,7 @@ export function ArchiveProjectsView({
             ))}
           </div>
         ) : (
-          <EmptyProjectsCard text={ARCHIVE_PROJECTS_EMPTY_TEXT} />
+          <EmptyProjectsCard text={PROJECTS_ARCHIVE_EMPTY_TEXT} />
         )}
       </section>
     </div>

@@ -99,6 +99,19 @@ describe("getProjectCardSummary", () => {
     });
   });
 
+  it("hard-codes 100% when no tasks remain even if completed is inconsistent", () => {
+    expect(
+      getProjectCardSummary(
+        project({ progress: { total: 10, completed: 4, remaining: 0 } }),
+      ),
+    ).toEqual({
+      subtitle: "Все задачи выполнены",
+      progressWidth: "100%",
+      progressValue: 4,
+      progressMax: 10,
+    });
+  });
+
   it("clamps a completed value larger than total", () => {
     expect(
       getProjectCardSummary(

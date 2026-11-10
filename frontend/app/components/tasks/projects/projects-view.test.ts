@@ -153,6 +153,10 @@ describe("ProjectsView", () => {
     expect(empty).toBeLessThan(archive);
     expect(archive).toBeLessThan(create);
     expect(create).toBeLessThan(hint);
+
+    expect(html).toMatch(
+      /<section[^>]*class="[^"]*pt-4[^"]*"[^>]*>[\s\S]*?Действующие проекты отсутствуют[\s\S]*?<\/section>/,
+    );
   });
 
   it("keeps the first four projects until show-all expands them in place", () => {

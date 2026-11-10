@@ -72,8 +72,10 @@ export function ProjectsView({
       />
       {overview.active.length === 0 ? (
         <>
-          <ProjectsSectionHeader title="Мои проекты" />
-          <EmptyProjectsCard text={PROJECTS_EMPTY_TEXT} />
+          <section className="flex flex-col gap-2 pt-4">
+            <ProjectsSectionHeader title="Мои проекты" />
+            <EmptyProjectsCard text={PROJECTS_EMPTY_TEXT} />
+          </section>
           <ArchiveProjectsRow
             count={overview.archived.length}
             onOpen={onOpenArchive}

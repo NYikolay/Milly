@@ -3,6 +3,8 @@ import type { ReactElement } from "react";
 import { TaskSegments } from "~/components/tasks/task-segments";
 import type { TaskSegmentId } from "~/components/tasks/task-segments";
 import {
+  PROJECTS_ARCHIVE_SUBTITLE,
+  PROJECTS_ARCHIVE_TITLE,
   PROJECTS_SUBTITLE,
   PROJECTS_TITLE,
 } from "~/lib/projects/project-copy";
@@ -19,9 +21,8 @@ const COPY = {
     subtitle: PROJECTS_SUBTITLE,
   },
   archive: {
-    title: "Архив проектов",
-    subtitle:
-      "Тут хранятся архивы ваших проектов, при необходимости вы можете их восстановить.",
+    title: PROJECTS_ARCHIVE_TITLE,
+    subtitle: PROJECTS_ARCHIVE_SUBTITLE,
   },
 } as const;
 

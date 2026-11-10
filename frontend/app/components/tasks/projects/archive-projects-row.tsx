@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import archiveIcon from "~/assets/icons/archive.svg?no-inline";
 import chevronRightIcon from "~/assets/icons/chevron-right.svg?no-inline";
 import { AssetIcon } from "~/components/ui/asset-icon";
+import { PROJECTS_ARCHIVE_TITLE } from "~/lib/projects/project-copy";
 
 export interface ArchiveProjectsRowProps {
   count: number;
@@ -25,7 +26,7 @@ export function ArchiveProjectsRow({
         src={archiveIcon}
       />
       <span className="flex-1 text-[14px] leading-[1.4] text-app-text">
-        Архив проектов
+        {PROJECTS_ARCHIVE_TITLE}
       </span>
       <span className="text-[13px] leading-[1.4] text-app-text-secondary">
         {count}

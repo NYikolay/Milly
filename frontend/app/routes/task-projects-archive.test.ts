@@ -7,6 +7,7 @@ import type { TaskSegmentId } from "~/components/tasks/task-segments";
 import { ApiError } from "~/lib/api/errors";
 import type { ProjectOverview } from "~/lib/projects/project-overview";
 import { PROJECT_DELETE_ERROR } from "~/lib/projects/project-toasts";
+import { projectsOverviewQueryOptions } from "~/lib/projects/projects-query";
 import type { ProjectResponse } from "~/lib/projects/types";
 
 interface OverviewQueryState {
@@ -56,6 +57,7 @@ interface DeleteModalState {
 }
 
 const routeState = vi.hoisted(() => ({
+  queryOptions: undefined as unknown,
   query: undefined as OverviewQueryState | undefined,
   unarchiveMutation: undefined as MutationState | undefined,
   deleteMutation: undefined as MutationState | undefined,
@@ -104,7 +106,11 @@ vi.mock("react", async (importOriginal) => {
 
 vi.mock("@tanstack/react-query", () => ({
   queryOptions: (options: unknown) => options,
-  useQuery: () => routeState.query,
+  useQuery: (options: unknown) => {
+    routeState.queryOptions = options;
+
+    return routeState.query;
+  },
 }));
 
 vi.mock("react-router", () => ({
@@ -241,6 +247,7 @@ describe("TaskProjectsArchive route", () => {
   beforeEach(() => {
     routeState.stateSlots.length = 0;
     routeState.stateCursor = 0;
+    routeState.queryOptions = undefined;
     routeState.query = {
       isPending: false,
       isError: false,
@@ -342,6 +349,7 @@ describe("TaskProjectsArchive route", () => {
 
     renderRoute();
 
+    expect(routeState.queryOptions).toBe(projectsOverviewQueryOptions);
     expect(routeState.viewProps?.overview.archived.map((item) => item.id)).toEqual(
       [10, 11],
     );

@@ -11,6 +11,16 @@ function render(value: TaskSegmentId): string {
   );
 }
 
+function tab(html: string, label: string): string {
+  const tabs =
+    html.match(/<button[^>]*role="tab"[^>]*>[\s\S]*?<\/button>/g) ?? [];
+  const match = tabs.find((entry) => entry.includes(label));
+
+  expect(match).toBeDefined();
+
+  return match ?? "";
+}
+
 describe("TaskSegments", () => {
   it("enables all task segments including projects", () => {
     const html = render("today");
@@ -32,6 +42,6 @@ describe("TaskSegments", () => {
   it("marks the projects segment active on the projects screen", () => {
     const html = render("projects");
 
-    expect(html.match(/aria-selected="true"/g)?.length).toBe(1);
+    expect(tab(html, "Проекты")).toContain('aria-selected="true"');
   });
 });

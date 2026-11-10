@@ -7,6 +7,7 @@ import type { TaskSegmentId } from "~/components/tasks/task-segments";
 import { ApiError } from "~/lib/api/errors";
 import type { ProjectOverview } from "~/lib/projects/project-overview";
 import { PROJECT_DELETE_ERROR } from "~/lib/projects/project-toasts";
+import { projectsOverviewQueryOptions } from "~/lib/projects/projects-query";
 import type { ProjectResponse } from "~/lib/projects/types";
 
 interface OverviewQueryState {
@@ -59,6 +60,7 @@ interface DeleteModalState {
 }
 
 const routeState = vi.hoisted(() => ({
+  queryOptions: undefined as unknown,
   query: undefined as OverviewQueryState | undefined,
   archiveMutation: undefined as MutationState | undefined,
   deleteMutation: undefined as MutationState | undefined,
@@ -105,7 +107,11 @@ vi.mock("react", async (importOriginal) => {
 
 vi.mock("@tanstack/react-query", () => ({
   queryOptions: (options: unknown) => options,
-  useQuery: () => routeState.query,
+  useQuery: (options: unknown) => {
+    routeState.queryOptions = options;
+
+    return routeState.query;
+  },
 }));
 
 vi.mock("~/hooks/use-bottom-navigation", () => ({
@@ -203,7 +209,7 @@ function project(overrides: Partial<ProjectResponse> = {}): ProjectResponse {
     description: null,
     icon: "briefcase",
     color: { id: 1, slug: "blue", name: "Голубой", hex: "#1685FF" },
-    progress: { total: 10, completed: 0, remaining: 3 },
+    progress: { total: 10, completed: 7, remaining: 3 },
     archived_at: null,
     created_at: "2026-11-01T10:00:00.000Z",
     updated_at: "2026-11-01T10:00:00.000Z",
@@ -232,6 +238,7 @@ describe("TaskProjects route", () => {
   beforeEach(() => {
     routeState.stateSlots.length = 0;
     routeState.stateCursor = 0;
+    routeState.queryOptions = undefined;
     routeState.query = {
       isPending: false,
       isError: false,
@@ -305,8 +312,8 @@ describe("TaskProjects route", () => {
       isPending: false,
       isError: false,
       data: [
-        project({ id: 10, progress: { total: 10, completed: 0, remaining: 3 } }),
-        project({ id: 11, progress: { total: 5, completed: 0, remaining: 2 } }),
+        project({ id: 10, progress: { total: 10, completed: 7, remaining: 3 } }),
+        project({ id: 11, progress: { total: 5, completed: 3, remaining: 2 } }),
         project({
           id: 12,
           archived_at: "2026-11-02T10:00:00.000Z",
@@ -320,6 +327,7 @@ describe("TaskProjects route", () => {
     const html = renderRoute();
 
     expect(html).toContain("VIEW");
+    expect(routeState.queryOptions).toBe(projectsOverviewQueryOptions);
     expect(routeState.viewProps?.overview.active.map((item) => item.id)).toEqual(
       [10, 11],
     );

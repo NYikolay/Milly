@@ -58,17 +58,24 @@ export function getProjectCardSummary(
     };
   }
 
+  const progressValue = Math.min(total, Math.max(0, completed));
+
+  if (remaining === 0) {
+    return {
+      subtitle: "Все задачи выполнены",
+      progressWidth: "100%",
+      progressValue,
+      progressMax: total,
+    };
+  }
+
   const percent = Math.min(
     100,
     Math.max(0, Math.round((completed / total) * 100)),
   );
-  const progressValue = Math.min(total, Math.max(0, completed));
 
   return {
-    subtitle:
-      remaining === 0
-        ? "Все задачи выполнены"
-        : `${remaining} ${pluralizeRu(remaining, "задача", "задачи", "задач")} осталось`,
+    subtitle: `${remaining} ${pluralizeRu(remaining, "задача", "задачи", "задач")} осталось`,
     progressWidth: `${percent}%`,
     progressValue,
     progressMax: total,
