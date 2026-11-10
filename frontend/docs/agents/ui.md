@@ -50,8 +50,10 @@
   bg-app-card` высотой `279px` без сообщений об ошибках, padding `15px` по
   горизонтали и `12px` по вертикали, gap `15px`; бейдж —
   `ProjectIconBadge size="large"` (`75×75`, глиф `50×50`). Поле названия
-  `50px`, описание `100px`, оба — радиус `25px`, фон `app-track`, padding
-  `15px`, текст и placeholder `15px` (`app-text`/`app-text-secondary`).
+  `50px` с горизонтальным padding `15px` (вертикальное центрирование из
+  высоты), описание `100px` с padding `15px` по горизонтали и вертикали;
+  оба — радиус `25px`, фон `app-track`, текст и placeholder `15px`
+  (`app-text`/`app-text-secondary`).
   Карточки цветов и иконок — `rounded-[25px] bg-app-card p-[10px]`,
   gap `5px`; ячейка цвета `40×40`
   с кругом `35×35`, кольцо выбранного цвета `1px app-stroke`; ячейка

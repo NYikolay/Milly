@@ -74,7 +74,7 @@ app/
       project-create.ts       # схема формы создания, payload, сортировка вставки, ошибки
       project-overview.ts     # split active/archived, статистика и подписи карточек
       project-icons.ts        # маппинг иконок проектов и fallback file.svg
-      project-toasts.ts       # success/error тосты архива и удаления
+      project-toasts.ts       # success/error тосты создания, архива и удаления
       projects-query.ts       # ключи ["projects"] и ["projects","overview"], query options
     telegram/                 # client, types, bot-link
     tasks/                    # модель формы, payload, API задач/серий, date-time,

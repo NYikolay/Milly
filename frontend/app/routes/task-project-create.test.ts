@@ -29,6 +29,8 @@ interface ViewState {
   formError: string | null;
   onSelectColor: (colorId: number) => void;
   onSelectIcon: (key: string) => void;
+  onNameChange: () => void;
+  onDescriptionChange: () => void;
   onRetryPalette: () => void;
   onSelectSegment: (id: string) => void;
   onSubmit: () => void;
@@ -402,6 +404,67 @@ describe("TaskProjectCreate route", () => {
     expect(routeState.viewProps?.formError).toBe(
       "Не удалось подключиться. Проверьте сеть и попробуйте ещё раз.",
     );
+    expect(routeState.viewProps?.serverNameError).toBeNull();
+  });
+
+  it("clears the server name error when the name changes", () => {
+    renderRoute();
+    routeState.createOptions?.onError(
+      new ApiError("Conflict", {
+        status: 409,
+        code: "conflict",
+        requestId: "test",
+      }),
+    );
+    renderRoute();
+
+    expect(routeState.viewProps?.serverNameError).toBe(
+      "Проект с таким названием уже есть",
+    );
+
+    routeState.viewProps?.onNameChange();
+    renderRoute();
+
+    expect(routeState.viewProps?.serverNameError).toBeNull();
+    expect(routeState.viewProps?.formError).toBeNull();
+  });
+
+  it("clears the general error but keeps the name error on description change", () => {
+    renderRoute();
+    routeState.createOptions?.onError(
+      new ApiError("Conflict", {
+        status: 409,
+        code: "conflict",
+        requestId: "test",
+      }),
+    );
+    renderRoute();
+    routeState.createOptions?.onError(new ApiNetworkError("Network"));
+    renderRoute();
+
+    expect(routeState.viewProps?.formError).toBe(
+      "Не удалось подключиться. Проверьте сеть и попробуйте ещё раз.",
+    );
+    expect(routeState.viewProps?.serverNameError).toBe(
+      "Проект с таким названием уже есть",
+    );
+
+    routeState.viewProps?.onDescriptionChange();
+    renderRoute();
+
+    expect(routeState.viewProps?.formError).toBeNull();
+    expect(routeState.viewProps?.serverNameError).toBe(
+      "Проект с таким названием уже есть",
+    );
+  });
+
+  it("ignores errors after unmount", () => {
+    renderRoute();
+    routeState.effectCleanup?.();
+    routeState.createOptions?.onError(new ApiNetworkError("Network"));
+    renderRoute();
+
+    expect(routeState.viewProps?.formError).toBeNull();
     expect(routeState.viewProps?.serverNameError).toBeNull();
   });
 
