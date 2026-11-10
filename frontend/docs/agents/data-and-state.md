@@ -28,6 +28,27 @@
   `["tasks","detail",id]` и `["task-series"]` не трогаются,
   `PATCH /tasks/{id}` не отправляется, созданная метка не назначается
   задаче автоматически.
+- Обзор проектов — `app/lib/projects/`: `fetchProjectOverview` выполняет
+  `GET /projects?limit=100&include_archived=true` и возвращает `items`
+  (`next_cursor` игнорируется, пагинации сверх 100 нет), ключ —
+  `["projects","overview"]` (`projectsOverviewQueryOptions`). Существующий
+  `["projects"]` (`fetchProjects`, `GET /projects?limit=100`) не меняется и
+  остаётся источником для выбора проекта задачи и быстрого создания.
+  `buildProjectOverview` делит проекты по `archived_at` без пересортировки;
+  статистика — активные проекты, сумма `remaining` активных и сумма
+  `completed` архивных.
+- Архивация/восстановление/удаление — `app/lib/projects/projects-api.ts`
+  (`POST /projects/{id}/archive`, `POST /projects/{id}/unarchive`,
+  `DELETE /projects/{id}`), хуки `useArchiveProject`/`useUnarchiveProject`,
+  `useDeleteProject` и `useProjectDeleteFlow`. `onMutate` оптимистично меняет
+  `["projects","overview"]` и сохраняет снимок для отката; не-`404` ошибка
+  откатывает кэш, вызывает error haptic и toast (для удаления — inline-ошибку
+  в модалке без toast). `404` считается успехом: архив/восстановление не
+  откатывают кэш и не показывают error-toast, удаление закрывает модалку,
+  даёт success haptic и toast «Проект удалён». `onSettled` инвалидирует
+  `["projects"]`, `["tasks"]` и `["task-series"]`.
+- Создание и редактирование проекта не подключены: элементы помечены
+  `aria-disabled`, форм и API-запросов нет.
 - Auth-слой — `app/lib/auth/` (`token-store`, `auth-api`, `bootstrap-auth`,
   `auth-events`, `failure`, `timeouts`) и `app/providers/auth-provider.tsx`. `AuthGate`
   в `app/routes/_app.tsx` оборачивает `Outlet`.

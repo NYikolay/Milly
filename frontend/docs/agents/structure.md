@@ -15,6 +15,8 @@ app/
       label-color-step.tsx    # шаг выбора цвета из палитры
     tasks/priority/           # экран «Приоритет задачи»
     tasks/project/            # экран «Выбор проекта»
+    tasks/projects/           # экраны «Проекты» и «Архив проектов»: статистика,
+                              #   карточки, меню, модалка удаления, скелетоны, ошибки
     tasks/quick-add/          # быстрое создание: форма, шаги, календарь, отправка
       quick-add-store.ts      # per-composer vanilla Zustand store черновика
       quick-add-store-provider.tsx  # context, QuickAddStoreProvider, useQuickAddStore
@@ -31,11 +33,14 @@ app/
                               #   asset-icon, search-field
     voice/                    # UI записи голоса
   hooks/
+    use-archive-project.ts    # archive/unarchive проекта, оптимистичный обзор
     use-bottom-navigation.ts  # нижние вкладки «Главная» / «Задачи»
     use-create-label.ts       # POST /labels, кэш ["labels"], haptics и toast
+    use-delete-project.ts     # DELETE проекта, оптимистичное удаление из обзора
+    use-project-delete-flow.ts  # состояние модалки удаления проекта
     use-search-tasks.ts       # данные и оптимистичное завершение задач поиска
     use-task-detail.ts        # данные, завершение и удаление задачи в деталях
-    use-task-segment-navigation.ts  # навигация «Сегодня»/«Поиск задач»
+    use-task-segment-navigation.ts  # навигация «Сегодня»/«Поиск задач»/«Проекты»
     use-telegram-back-button.ts  # Telegram BackButton 6.1+ с колбэком возврата
     use-today-tasks.ts        # данные и завершение задач на сегодня
     use-update-task-due.ts    # PATCH срока, кэш, haptics
@@ -56,8 +61,12 @@ app/
       label-create.ts         # схема формы, шаги шторки и тексты ошибок
       label-toasts.ts         # toast «Метка создана»
       labels-query.ts         # ключ и query options меток
-    projects/                 # read-only API проектов (GET /projects?limit=100), иконки и типы
-      projects-query.ts       # ключ и query options проектов
+    projects/                 # API проектов: список и обзор с архивом, archive/unarchive/delete,
+                              #   помощники обзора, иконки, тосты и типы
+      project-overview.ts     # split active/archived, статистика и подписи карточек
+      project-icons.ts        # маппинг иконок проектов и fallback file.svg
+      project-toasts.ts       # success/error тосты архива и удаления
+      projects-query.ts       # ключи ["projects"] и ["projects","overview"], query options
     telegram/                 # client, types, bot-link
     tasks/                    # модель формы, payload, API задач/серий, date-time,
                               #   priority и временный источник данных главного экрана
@@ -90,6 +99,8 @@ app/
     task-reminders.tsx        # экран «Автоматические напоминания» на /tasks/:id/reminders
     task-priority.tsx         # экран «Приоритет задачи» на /tasks/:id/priority
     task-project.tsx          # экран «Выбор проекта» на /tasks/:id/project
+    task-projects.tsx         # экран «Проекты» на /tasks/projects
+    task-projects-archive.tsx # экран «Архив проектов» на /tasks/projects/archive
     task-search.tsx           # экран «Поиск задач» на /tasks/search
   app.css                     # Tailwind theme tokens и базовые стили
   entry.client.tsx            # снятие boot-watchdog перед hydrateRoot

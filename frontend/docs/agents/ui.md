@@ -2,7 +2,7 @@
 
 - Только Tailwind CSS 4 через `@tailwindcss/vite`; без CSS-модулей и styled-components.
 - Семантические токены: `tg-bg`, `tg-secondary-bg`, `tg-text`, `tg-hint`, `tg-link`, `tg-button`, `tg-button-text`, `tg-accent`, `tg-section-bg`, `tg-destructive`, `tg-separator`, `tg-bottom-bar`.
-- Палитра `app-*` — основа UI главного экрана (`docs/specs/2026-11-02-home-dashboard/spec.md`) и быстрого создания задачи (форма, шаги, общие шторки и примитивы), light/dark через `data-app-theme`. `tg-*` остаются для Telegram chrome и будущих Telegram-native поверхностей; не переводить главный экран и шторки быстрого создания обратно на `tg-*` без пересмотра спек.
+- Палитра `app-*` — основа UI главного экрана (`docs/specs/2026-11-02-home-dashboard/spec.md`), быстрого создания задачи (форма, шаги, общие шторки и примитивы), деталей, поиска и экранов проектов, light/dark через `data-app-theme`. `tg-*` остаются для Telegram chrome и будущих Telegram-native поверхностей; не переводить главный экран и шторки быстрого создания обратно на `tg-*` без пересмотра спек.
 - Переиспользуемые примитивы — в `app/components/ui/`; композицию классов делать через `cn()`.
 - `ProjectIconBadge` — единственное место круглого бейджа проекта (шторка
   «Проект», чип под инпутом и `/tasks/:id/project`); фон — `project.color.hex`
@@ -26,6 +26,31 @@
   `aria-checked`): строки `52px`, `check.svg` `24×24` `app-accent`,
   кружок `18×18`, разделители `app-stroke`; кнопки шагов —
   `BottomSheetPrimaryAction`.
+- `/tasks/projects` и `/tasks/projects/archive`: сетка карточек в две
+  колонки, `gap-x-[10px] gap-y-2`; карточка `min-h-[165px]`,
+  `rounded-[25px] bg-app-card p-[15px]`. Иконка проекта `26×26` в inline
+  `project.color.hex`, кнопка «⋯» `18×18` с областью нажатия не меньше
+  `36×36`. Название `15px` SemiBold/`18px`, подпись `12px`, прогресс —
+  трек `h-1 bg-app-track` и заполнение цвета проекта (при `total === 0` —
+  `4px`), подпись `10px`. Секция `pt-4`, заголовок `15px` SemiBold
+  `app-text-secondary`, «Посмотреть все (N)» `13px` `app-accent`.
+- Карточка статистики проектов: `rounded-[25px] bg-app-card p-[15px]`,
+  контент `min-h-[51px]` (высота блока `81px`), разделитель
+  `1px bg-app-stroke`; числа `24px` Bold/`29px` tracking `-0.8px`
+  (`app-text` и `app-accent`), подписи `12px` `app-text-secondary`.
+- Заголовок экрана проектов — `24px` Bold/`29px` tracking `-0.8px`,
+  подпись `13px`; блок заголовка `px-[15px]` с gap `5px`; сегменты
+  `py-[15px]`. Строка «Архив проектов» — `50px`, `px-4`, радиус `25px`,
+  иконка `21×21`, текст `14px`, счётчик `13px`. «Создать проект» — `50px`,
+  радиус `25px`, `15px` SemiBold `app-accent`; подсказка `13px`.
+- Меню проекта: поповер `177×114` (`w-[177px]`), `p-[15px]`, gap `12px`,
+  радиус `25px`, `border border-app-stroke`, `bg-app-card`; пункты `h-5`,
+  `13px`, иконки `20×20`, destructive — `app-destructive`.
+- Модалка удаления проекта: две панели `rounded-[25px] bg-app-card`,
+  заголовок и предупреждение `13px`, кнопка удаления `48px`
+  `app-destructive`, «Отмена» `50px` `app-accent`, нижний safe-area.
+- Только токены `app-*`; исключение — inline `project.color.hex` для иконки
+  и заполнения прогресса карточки. `dark:` не использовать.
 - Каркас мобильный: контент ограничен `max-w-md`, отступы безопасных зон уже учтены в `AppShell`.
 - Внешний вид главного экрана зафиксирован в `docs/specs/2026-11-02-home-dashboard/spec.md`; остальные экраны и продуктовые тексты — нет. Не выдумывать продуктовые сценарии.
 
@@ -34,3 +59,4 @@
 - Шапка шторки и поведение detail-шторок быстрого создания — в `docs/agents/features/quick-add.md`.
 - UI экрана поиска и шторок фильтров — в `docs/agents/features/search.md`.
 - UI деталей задачи — в `docs/agents/features/task-detail.md`.
+- Карточки, меню и пустые состояния проектов — в `docs/agents/features/projects.md`.
