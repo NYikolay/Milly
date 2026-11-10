@@ -17,3 +17,10 @@ export interface ProjectResponse {
   created_at: string;
   updated_at: string;
 }
+
+export interface ProjectCreateInput {
+  name: string;
+  description: string | null;
+  color_id: number;
+  icon: string;
+}

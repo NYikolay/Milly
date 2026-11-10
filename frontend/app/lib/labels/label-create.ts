@@ -2,6 +2,11 @@ import type { FieldErrors, Resolver } from "react-hook-form";
 import { z } from "zod";
 
 import { ApiError, ApiNetworkError } from "~/lib/api/errors";
+import {
+  getColorPickerState,
+  pickInitialColorId,
+} from "~/lib/colors/color-picker";
+import type { ColorPickerState } from "~/lib/colors/color-picker";
 import type { ColorResponse } from "~/lib/colors/types";
 
 import type { LabelResponse } from "./types";
@@ -43,35 +48,9 @@ export const labelCreateResolver: Resolver<LabelCreateFormValues> = async (
   return { values: {}, errors };
 };
 
-export type LabelCreateColorState = "loading" | "error" | "empty" | "ready";
-
-export function getLabelCreateColorState({
-  isPending,
-  isError,
-  hasData,
-  count,
-}: {
-  isPending: boolean;
-  isError: boolean;
-  hasData: boolean;
-  count: number;
-}): LabelCreateColorState {
-  if (isPending && !hasData) return "loading";
-  if (isError && !hasData) return "error";
-  if (count === 0) return "empty";
-  return "ready";
-}
-
-export function pickInitialColorId(
-  colors: readonly ColorResponse[],
-  currentId: number | null,
-): number | null {
-  if (currentId !== null && colors.some((color) => color.id === currentId)) {
-    return currentId;
-  }
-
-  return colors[0]?.id ?? null;
-}
+export type LabelCreateColorState = ColorPickerState;
+export const getLabelCreateColorState = getColorPickerState;
+export { pickInitialColorId };
 
 export function insertLabelSorted(
   labels: readonly LabelResponse[],
