@@ -15,8 +15,14 @@ app/
       label-color-step.tsx    # шаг выбора цвета из палитры
     tasks/priority/           # экран «Приоритет задачи»
     tasks/project/            # экран «Выбор проекта»
-    tasks/projects/           # экраны «Проекты» и «Архив проектов»: статистика,
-                              #   карточки, меню, модалка удаления, скелетоны, ошибки
+    tasks/projects/           # экраны «Проекты», «Создание проекта» и «Архив проектов»:
+                              #   статистика, карточки, меню, модалка удаления, форма
+                              #   создания, скелетоны, ошибки
+      project-create-view.tsx     # экран создания: сегменты и форма
+      project-create-form.tsx     # предпросмотр, поля, сетки, submit
+      project-color-grid.tsx      # палитра цветов, состояния и выбор
+      project-icon-grid.tsx       # 22 иконки проекта и выбор
+      project-create-skeleton.tsx # скелетон экрана создания
     tasks/quick-add/          # быстрое создание: форма, шаги, календарь, отправка
       quick-add-store.ts      # per-composer vanilla Zustand store черновика
       quick-add-store-provider.tsx  # context, QuickAddStoreProvider, useQuickAddStore
@@ -36,6 +42,7 @@ app/
     use-archive-project.ts    # archive/unarchive проекта, оптимистичный обзор
     use-bottom-navigation.ts  # нижние вкладки «Главная» / «Задачи»
     use-create-label.ts       # POST /labels, кэш ["labels"], haptics и toast
+    use-create-project.ts     # POST /projects, вставка в кэш проектов, haptics и toast
     use-delete-project.ts     # DELETE проекта, оптимистичное удаление из обзора
     use-project-delete-flow.ts  # состояние модалки удаления проекта
     use-search-tasks.ts       # данные и оптимистичное завершение задач поиска
@@ -53,7 +60,8 @@ app/
     api/                      # config, http, auth-aware client, errors, types
     auth/                     # token-store, auth-api, bootstrap, events, failure
     boot/                     # inline SSR boot-watchdog
-    colors/                   # палитра цветов меток (GET /color-palette) и типы
+    colors/                   # палитра цветов (GET /color-palette), метки и создание проекта
+      color-picker.ts         # состояния палитры и выбор первого активного цвета
       colors-query.ts         # ключ ["colors"] и query options
     errors/                   # классификация, копирайт, навигация, throwAppError
       async.ts                # общий isAbortError
@@ -61,8 +69,9 @@ app/
       label-create.ts         # схема формы, шаги шторки и тексты ошибок
       label-toasts.ts         # toast «Метка создана»
       labels-query.ts         # ключ и query options меток
-    projects/                 # API проектов: список и обзор с архивом, archive/unarchive/delete,
-                              #   помощники обзора, иконки, тосты и типы
+    projects/                 # API проектов: список и обзор с архивом, create,
+                              #   archive/unarchive/delete, помощники обзора, иконки, тосты и типы
+      project-create.ts       # схема формы создания, payload, сортировка вставки, ошибки
       project-overview.ts     # split active/archived, статистика и подписи карточек
       project-icons.ts        # маппинг иконок проектов и fallback file.svg
       project-toasts.ts       # success/error тосты архива и удаления
@@ -99,6 +108,7 @@ app/
     task-reminders.tsx        # экран «Автоматические напоминания» на /tasks/:id/reminders
     task-priority.tsx         # экран «Приоритет задачи» на /tasks/:id/priority
     task-project.tsx          # экран «Выбор проекта» на /tasks/:id/project
+    task-project-create.tsx   # экран «Создание проекта» на /tasks/projects/new
     task-projects.tsx         # экран «Проекты» на /tasks/projects
     task-projects-archive.tsx # экран «Архив проектов» на /tasks/projects/archive
     task-search.tsx           # экран «Поиск задач» на /tasks/search

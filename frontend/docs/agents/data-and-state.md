@@ -14,11 +14,15 @@
 - API-слой — `app/lib/api/`. Все запросы идут через `apiRequest` / `requestJson`;
   не разбрасывать `fetch` по компонентам. База API — `VITE_API_BASE_URL`
   (по умолчанию `/api/v1`), ошибки — `ApiError` / `ApiNetworkError`.
-- Палитра цветов меток — `app/lib/colors/` (`fetchColorPalette`,
+- Палитра цветов — `app/lib/colors/` (`fetchColorPalette`,
   `colorsQueryOptions`): `GET /color-palette` через `apiRequest`, ключ
-  `["colors"]`; запрос включается только при открытой шторке создания
-  (`enabled: open`), порядок цветов — backend. Фоновый refetch и его
+  `["colors"]`, порядок цветов — backend. В шторке создания метки запрос
+  включается только при открытой шторке (`enabled: open`), на
+  `/tasks/projects/new` — при монтировании экрана. Фоновый refetch и его
   ошибка не заменяют закэшированную палитру состояниями загрузки/ошибки.
+  Состояния и выбор первого активного цвета — общий
+  `app/lib/colors/color-picker.ts` (`getColorPickerState`,
+  `pickInitialColorId`).
 - Создание метки — `createLabel` (`POST /labels`, тело
   `{ name, color_id }`) и `useCreateLabel`: успех вставляет метку в
   закэшированный `["labels"]` в порядке backend (`lower(name)`, затем
@@ -47,8 +51,16 @@
   откатывают кэш и не показывают error-toast, удаление закрывает модалку,
   даёт success haptic и toast «Проект удалён». `onSettled` инвалидирует
   `["projects"]`, `["tasks"]` и `["task-series"]`.
-- Создание и редактирование проекта не подключены: элементы помечены
-  `aria-disabled`, форм и API-запросов нет.
+- Создание проекта — `createProject` (`POST /projects`, тело
+  `{ name, description, color_id, icon }`) и `useCreateProject`: успех
+  вставляет проект в закэшированные `["projects"]` и
+  `["projects","overview"]` через `insertProjectSorted` (сначала активные,
+  затем архивные; внутри — `lower(name)`, затем `id`), отсутствующий кэш
+  не создаёт; затем инвалидирует `["projects"]` (префикс покрывает обзор),
+  вызывает success haptic, toast «Проект создан» и колбэк перехода.
+  `["tasks"]`, `["task-series"]` и детали задач не инвалидируются; ошибка
+  вызывает error haptic, кэш проектов не меняется и не инвалидируется.
+  Редактирование проекта по-прежнему не подключено (`aria-disabled`).
 - Auth-слой — `app/lib/auth/` (`token-store`, `auth-api`, `bootstrap-auth`,
   `auth-events`, `failure`, `timeouts`) и `app/providers/auth-provider.tsx`. `AuthGate`
   в `app/routes/_app.tsx` оборачивает `Outlet`.
