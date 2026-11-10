@@ -9,15 +9,13 @@ import { DeleteProjectModal } from "~/components/tasks/projects/delete-project-m
 import { ProjectsErrorView } from "~/components/tasks/projects/projects-error-view";
 import { ProjectsInlineError } from "~/components/tasks/projects/projects-inline-error";
 import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
-import { useDeleteProject } from "~/hooks/use-delete-project";
+import { useProjectDeleteFlow } from "~/hooks/use-project-delete-flow";
 import { useTaskSegmentNavigation } from "~/hooks/use-task-segment-navigation";
 import { useTelegramBackButton } from "~/hooks/use-telegram-back-button";
 import { useUnarchiveProject } from "~/hooks/use-archive-project";
-import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
 import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
 import { buildProjectOverview } from "~/lib/projects/project-overview";
-import { PROJECT_DELETE_ERROR } from "~/lib/projects/project-toasts";
 import { projectsOverviewQueryOptions } from "~/lib/projects/projects-query";
 import type { ProjectResponse } from "~/lib/projects/types";
 import { useTelegram } from "~/providers/telegram-provider";
@@ -40,10 +38,7 @@ export default function TaskProjectsArchive() {
   const [openMenuProjectId, setOpenMenuProjectId] = useState<number | null>(
     null,
   );
-  const [deleteTarget, setDeleteTarget] = useState<ProjectResponse | null>(
-    null,
-  );
-  const deleteMutation = useDeleteProject(() => setDeleteTarget(null));
+  const deleteFlow = useProjectDeleteFlow();
   useTelegramBackButton(handleBack);
 
   const overview = useMemo(
@@ -75,19 +70,8 @@ export default function TaskProjectsArchive() {
 
   function handleDelete(project: ProjectResponse) {
     setOpenMenuProjectId(null);
-    deleteMutation.reset();
-    setDeleteTarget(project);
-    haptics.selection();
+    deleteFlow.openDelete(project);
   }
-
-  const deleteError =
-    deleteMutation.isError &&
-    !(
-      deleteMutation.error instanceof ApiError &&
-      deleteMutation.error.status === 404
-    )
-      ? PROJECT_DELETE_ERROR
-      : null;
 
   return (
     <main className="flex flex-1 flex-col">
@@ -121,21 +105,7 @@ export default function TaskProjectsArchive() {
         )}
       </div>
       <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
-      <DeleteProjectModal
-        error={deleteError}
-        isPending={deleteMutation.isPending}
-        onConfirm={() => {
-          if (deleteTarget) deleteMutation.mutate(deleteTarget.id);
-        }}
-        onOpenChange={(open) => {
-          if (!open) {
-            deleteMutation.reset();
-            setDeleteTarget(null);
-          }
-        }}
-        open={deleteTarget !== null}
-        projectName={deleteTarget?.name ?? ""}
-      />
+      <DeleteProjectModal {...deleteFlow.modalProps} />
     </main>
   );
 }
