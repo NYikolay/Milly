@@ -110,7 +110,7 @@ describe("TodayTasksView", () => {
     expect(html).not.toContain("Интерактивно");
     expect(html).toContain('aria-label="Разделы задач"');
     expect(html).toContain("Сегодня");
-    expect(html.match(/aria-disabled="true"/g)?.length).toBe(1);
+    expect(html).not.toContain('aria-disabled="true"');
     expect(html).not.toContain("🔍");
     expect(html).not.toContain(
       "Ищите, фильтруйте и сортируйте ваши задачи",

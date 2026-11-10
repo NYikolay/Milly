@@ -7,6 +7,7 @@ import { useTelegram } from "~/providers/telegram-provider";
 const SEGMENT_PATHS: Partial<Record<TaskSegmentId, string>> = {
   today: "/tasks",
   search: "/tasks/search",
+  projects: "/tasks/projects",
 };
 
 export function useTaskSegmentNavigation(): (id: TaskSegmentId) => void {

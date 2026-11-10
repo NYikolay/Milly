@@ -38,6 +38,16 @@ vi.mock("~/components/tasks/labels/task-labels-skeleton", () => ({
   TaskLabelsSkeleton: () => createElement("div", null, "LABELS_SKELETON"),
 }));
 
+vi.mock("~/components/tasks/projects/projects-page-skeleton", () => ({
+  ProjectsPageSkeleton: () =>
+    createElement("div", null, "PROJECTS_SKELETON"),
+}));
+
+vi.mock("~/components/tasks/projects/archive-projects-skeleton", () => ({
+  ArchiveProjectsSkeleton: () =>
+    createElement("div", null, "ARCHIVE_PROJECTS_SKELETON"),
+}));
+
 import { RouteSkeleton } from "./route-skeleton";
 
 function renderAt(pathname: string): string {
@@ -130,5 +140,33 @@ describe("RouteSkeleton", () => {
 
     expect(html).toContain("LABELS_SKELETON");
     expect(html).not.toContain("DETAIL_SKELETON");
+  });
+
+  it("renders the projects skeleton on the projects path", () => {
+    const html = renderAt("/tasks/projects");
+
+    expect(html).toContain("PROJECTS_SKELETON");
+    expect(html).not.toContain("DETAIL_SKELETON");
+  });
+
+  it("renders the projects skeleton with a trailing slash", () => {
+    const html = renderAt("/tasks/projects/");
+
+    expect(html).toContain("PROJECTS_SKELETON");
+    expect(html).not.toContain("ARCHIVE_PROJECTS_SKELETON");
+  });
+
+  it("renders the archive skeleton on the projects archive path", () => {
+    const html = renderAt("/tasks/projects/archive");
+
+    expect(html).toContain("ARCHIVE_PROJECTS_SKELETON");
+    expect(html).not.toMatch(/>PROJECTS_SKELETON</);
+  });
+
+  it("renders the archive skeleton with a trailing slash", () => {
+    const html = renderAt("/tasks/projects/archive/");
+
+    expect(html).toContain("ARCHIVE_PROJECTS_SKELETON");
+    expect(html).not.toMatch(/>PROJECTS_SKELETON</);
   });
 });

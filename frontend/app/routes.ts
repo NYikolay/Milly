@@ -10,6 +10,8 @@ export default [
     index("routes/home.tsx"),
     route("tasks", "routes/tasks.tsx"),
     route("tasks/search", "routes/task-search.tsx"),
+    route("tasks/projects", "routes/task-projects.tsx"),
+    route("tasks/projects/archive", "routes/task-projects-archive.tsx"),
     route("tasks/:id", "routes/task-detail.tsx"),
     route("tasks/:id/reminders", "routes/task-reminders.tsx"),
     route("tasks/:id/priority", "routes/task-priority.tsx"),

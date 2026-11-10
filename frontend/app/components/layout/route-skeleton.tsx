@@ -6,6 +6,8 @@ import { TaskDetailSkeleton } from "~/components/tasks/detail/task-detail-skelet
 import { TaskLabelsSkeleton } from "~/components/tasks/labels/task-labels-skeleton";
 import { TaskPrioritySkeleton } from "~/components/tasks/priority/task-priority-skeleton";
 import { TaskProjectSkeleton } from "~/components/tasks/project/task-project-skeleton";
+import { ArchiveProjectsSkeleton } from "~/components/tasks/projects/archive-projects-skeleton";
+import { ProjectsPageSkeleton } from "~/components/tasks/projects/projects-page-skeleton";
 import { TaskRemindersSkeleton } from "~/components/tasks/reminders/task-reminders-skeleton";
 import { SearchTasksPageSkeleton } from "~/components/tasks/search/search-tasks-page-skeleton";
 import { TodayTasksSkeleton } from "~/components/tasks/today/today-tasks-skeleton";
@@ -13,6 +15,11 @@ import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
 
 export function RouteSkeleton(): ReactElement {
   const { pathname } = useLocation();
+  const isProjectsArchive =
+    pathname === "/tasks/projects/archive" ||
+    pathname === "/tasks/projects/archive/";
+  const isProjects =
+    pathname === "/tasks/projects" || pathname === "/tasks/projects/";
   const isSearch = pathname.startsWith("/tasks/search");
   const isTaskReminders = /^\/tasks\/[^/]+\/reminders\/?$/.test(pathname);
   const isTaskPriority = /^\/tasks\/[^/]+\/priority\/?$/.test(pathname);
@@ -27,7 +34,11 @@ export function RouteSkeleton(): ReactElement {
           className="flex flex-1 flex-col gap-2 px-4"
           style={{ paddingBottom: CONTENT_BOTTOM_PADDING }}
         >
-          {isSearch ? (
+          {isProjects ? (
+            <ProjectsPageSkeleton />
+          ) : isProjectsArchive ? (
+            <ArchiveProjectsSkeleton />
+          ) : isSearch ? (
             <SearchTasksPageSkeleton />
           ) : isTaskLabels ? (
             <TaskLabelsSkeleton />

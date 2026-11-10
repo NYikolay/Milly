@@ -11,7 +11,7 @@ export type TaskSegmentId = "today" | "search" | "projects";
 export const TASK_SEGMENTS = [
   { id: "today", label: "Сегодня", iconSrc: circleCheckIcon },
   { id: "search", label: "Поиск задач", iconSrc: searchIcon },
-  { id: "projects", label: "Проекты", iconSrc: folderIcon, disabled: true },
+  { id: "projects", label: "Проекты", iconSrc: folderIcon },
 ] as const;
 
 export interface TaskSegmentsProps {

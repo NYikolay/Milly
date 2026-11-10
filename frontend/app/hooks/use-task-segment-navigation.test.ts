@@ -77,12 +77,22 @@ describe("useTaskSegmentNavigation", () => {
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
-  it("only fires selection for the disabled projects segment", () => {
+  it("navigates to the projects segment", () => {
     const onSelect = renderOnSelect();
 
     onSelect("projects");
 
     expect(mocks.haptics.selection).toHaveBeenCalledTimes(1);
-    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(mocks.navigate).toHaveBeenCalledWith("/tasks/projects");
+  });
+
+  it("navigates from the archive back to projects", () => {
+    mocks.pathname = "/tasks/projects/archive";
+    const onSelect = renderOnSelect();
+
+    onSelect("projects");
+
+    expect(mocks.haptics.selection).toHaveBeenCalledTimes(1);
+    expect(mocks.navigate).toHaveBeenCalledWith("/tasks/projects");
   });
 });
