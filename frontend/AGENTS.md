@@ -37,7 +37,7 @@
 - `app/providers/` — QueryClient, Telegram, Auth.
 - `app/lib/` — api, auth, colors, tasks, errors, projects, labels, telegram, voice.
 - `app/lib/colors/` — `GET /color-palette`, ключ `["colors"]`.
-- `app/lib/projects/` — `GET /projects?limit=100&include_archived=true` для обзора (`["projects","overview"]`), список `GET /projects?limit=100` (`["projects"]`), архив/восстановление/удаление, помощники обзора, иконки и тосты.
+- `app/lib/projects/` — `GET /projects?limit=100&include_archived=true` для обзора (`["projects","overview"]`), список `GET /projects?limit=100` (`["projects"]`), архив/восстановление/удаление, помощники обзора в `project-overview.ts`, иконки и тосты.
 - `app/components/` — auth, errors, home, layout, tasks (`detail`, `labels`, `priority`, `project`, `projects`, `quick-add`, `reminders`, `search`, `today`), ui, voice.
 - `app/components/tasks/labels/` — экран выбора меток и создание: `create-label-sheet`, `create-label-form`, `label-color-step`.
 - `app/components/tasks/projects/` — экраны списка и архива: статистика, карточки, меню действий, модалка удаления, скелетоны и ошибки.
@@ -86,7 +86,7 @@ npm run test:watch  # Vitest в watch-режиме
 - SSR не отключать. `telegram-web-app.js` — в `<head>` в `root.tsx` до `Meta`, `Links` и app-скриптов, не переносить в `<body>` и не подключать лениво.
 - С Telegram работать только через `useTelegram()` и helpers из `app/lib/telegram/`, не через `window.Telegram`. Новые API гейтить через `supportsVersion`; `initDataUnsafe` — только для отображения, для авторизации отправлять сырой `initData`. Пустой `initData` допустим (refresh-cookie).
 - Безопасные зоны — через `AppShell` и `--app-inset-*`; нижние панели — от `viewportStableHeight`, не от `viewportHeight`. Клавиатура в нижних шторках не меняет высоту и позицию панели.
-- UI — только Tailwind CSS 4. Палитра `app-*` — для главного экрана, быстрого создания, деталей и поиска; `tg-*` — для Telegram chrome. Не хардкодить цвета и не использовать `dark:` для темы. Примитивы — в `app/components/ui/`, классы — через `cn()`. Каркас — `max-w-md`.
+- UI — только Tailwind CSS 4. Палитра `app-*` — для главного экрана, быстрого создания, деталей, поиска и проектов; `tg-*` — для Telegram chrome. Не хардкодить цвета и не использовать `dark:` для темы. Примитивы — в `app/components/ui/`, классы — через `cn()`. Каркас — `max-w-md`.
 - TypeScript strict: избегать `any`, типы импортировать через `import type` (`verbatimModuleSyntax`). Не обращаться к `window`/`document` на верхнем уровне модулей.
 - Не добавлять зависимости без необходимости. Секреты и `BOT_TOKEN` не должны попадать в клиентский бандл, `VITE_*` и репозиторий.
 - Продуктовые сценарии не выдумывать: внешний вид главного экрана зафиксирован в `docs/specs/2026-11-02-home-dashboard/spec.md`, остальные экраны — только по существующим спекам.

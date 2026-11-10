@@ -32,8 +32,9 @@
   `project.color.hex`, кнопка «⋯» `18×18` с областью нажатия не меньше
   `36×36`. Название `15px` SemiBold/`18px`, подпись `12px`, прогресс —
   трек `h-1 bg-app-track` и заполнение цвета проекта (при `total === 0` —
-  `4px`), подпись `10px`. Секция `pt-4`, заголовок `15px` SemiBold
-  `app-text-secondary`, «Посмотреть все (N)» `13px` `app-accent`.
+  `4px`), подпись `10px`. Секция карточек непустого списка — `pt-4`,
+  заголовок `15px` SemiBold `app-text-secondary`, «Посмотреть все (N)»
+  `13px` `app-accent`.
 - Карточка статистики проектов: `rounded-[25px] bg-app-card p-[15px]`,
   контент `min-h-[51px]` (высота блока `81px`), разделитель
   `1px bg-app-stroke`; числа `24px` Bold/`29px` tracking `-0.8px`
