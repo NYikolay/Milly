@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   showProjectArchivedToast,
   showProjectArchiveErrorToast,
+  showProjectCreatedToast,
   showProjectDeletedToast,
   showProjectUnarchivedToast,
   showProjectUnarchiveErrorToast,
@@ -48,6 +49,12 @@ describe("project toasts", () => {
       "Не удалось перенести проект в архив. Попробуйте ещё раз.",
       { icon: null },
     );
+  });
+
+  it("shows a success toast after creating a project", () => {
+    showProjectCreatedToast();
+
+    expect(sonner.success).toHaveBeenCalledWith("Проект создан");
   });
 
   it("shows an unarchive error toast without an icon", () => {

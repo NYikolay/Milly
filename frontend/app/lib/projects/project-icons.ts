@@ -49,6 +49,39 @@ const PROJECT_ICONS: Readonly<Record<string, string>> = {
   sun: sunIcon,
 };
 
+export interface ProjectIconOption {
+  key: string;
+  label: string;
+  src: string;
+}
+
+export const DEFAULT_PROJECT_ICON_KEY = "book";
+
+export const PROJECT_ICON_OPTIONS: readonly ProjectIconOption[] = [
+  { key: "book", label: "Книга", src: bookIcon },
+  { key: "briefcase", label: "Портфель", src: briefcaseIcon },
+  { key: "bookmark", label: "Закладка", src: bookmarkIcon },
+  { key: "cake", label: "Торт", src: cakeIcon },
+  { key: "calendar", label: "Календарь", src: calendarIcon },
+  { key: "campfire", label: "Костёр", src: campfireIcon },
+  { key: "cash-banknote", label: "Деньги", src: cashBanknoteIcon },
+  { key: "credit-card", label: "Карта", src: creditCardIcon },
+  { key: "device-desktop", label: "Компьютер", src: deviceDesktopIcon },
+  { key: "file", label: "Файл", src: fileIcon },
+  { key: "file-music", label: "Музыка", src: fileMusicIcon },
+  { key: "flame", label: "Огонь", src: flameIcon },
+  { key: "gift", label: "Подарок", src: giftIcon },
+  { key: "leaf", label: "Лист", src: leafIcon },
+  { key: "list", label: "Список", src: listIcon },
+  { key: "message-circle", label: "Сообщение", src: messageCircleIcon },
+  { key: "moon", label: "Луна", src: moonIcon },
+  { key: "palette", label: "Палитра", src: paletteIcon },
+  { key: "pill", label: "Таблетка", src: pillIcon },
+  { key: "plane", label: "Самолёт", src: planeIcon },
+  { key: "school", label: "Учёба", src: schoolIcon },
+  { key: "sun", label: "Солнце", src: sunIcon },
+];
+
 export function getProjectIcon(icon: string | null): string {
   if (icon !== null && Object.hasOwn(PROJECT_ICONS, icon)) {
     return PROJECT_ICONS[icon];

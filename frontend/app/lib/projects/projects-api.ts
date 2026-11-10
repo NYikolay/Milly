@@ -1,6 +1,6 @@
 import { apiRequest } from "~/lib/api/client";
 
-import type { ProjectResponse } from "./types";
+import type { ProjectCreateInput, ProjectResponse } from "./types";
 
 interface ProjectsListResponse {
   items: ProjectResponse[];
@@ -26,6 +26,17 @@ export async function fetchProjectOverview(
   );
 
   return response.items;
+}
+
+export function createProject(
+  input: ProjectCreateInput,
+  signal?: AbortSignal,
+): Promise<ProjectResponse> {
+  return apiRequest<ProjectResponse>("/projects", {
+    method: "POST",
+    body: input,
+    signal,
+  });
 }
 
 export function archiveProject(

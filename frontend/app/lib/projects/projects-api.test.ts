@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "~/lib/api/client";
 import {
   archiveProject,
+  createProject,
   deleteProject,
   fetchProjectOverview,
   fetchProjects,
@@ -53,6 +54,26 @@ describe("fetchProjectOverview", () => {
       "/projects?limit=100&include_archived=true",
       { signal: undefined },
     );
+  });
+});
+
+describe("createProject", () => {
+  it("posts the project payload and returns the created project", async () => {
+    const created = project({ id: 11, name: "Работа" });
+    apiRequestMock.mockResolvedValue(created);
+    const input = {
+      name: "Работа",
+      description: "Рабочие задачи",
+      color_id: 4,
+      icon: "briefcase",
+    };
+
+    await expect(createProject(input)).resolves.toEqual(created);
+    expect(apiRequestMock).toHaveBeenCalledWith("/projects", {
+      method: "POST",
+      body: input,
+      signal: undefined,
+    });
   });
 });
 
