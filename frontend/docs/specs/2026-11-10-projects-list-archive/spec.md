@@ -186,7 +186,8 @@
     порядок backend сохраняется;
   - `activeCount = active.length`;
   - `plannedTasks = Σ active.progress.remaining`;
-  - `completedTasks = Σ active.progress.completed`;
+  - `completedTasks = Σ archived.progress.completed` (для статистики
+    архива);
   - `getProjectCardSummary(project)` возвращает `{ subtitle, progressWidth,
     progressValue, progressMax }`:
     - `progress.total === 0` → подпись «Задач нет», ширина `4px`,

@@ -242,7 +242,7 @@ describe("buildProjectOverview", () => {
     expect(overview.stats).toEqual({
       activeCount: 2,
       plannedTasks: 11,
-      completedTasks: 7,
+      completedTasks: 20,
     });
   });
 
@@ -468,7 +468,7 @@ export function buildProjectOverview(
         (total, project) => total + project.progress.remaining,
         0,
       ),
-      completedTasks: active.reduce(
+      completedTasks: archived.reduce(
         (total, project) => total + project.progress.completed,
         0,
       ),
@@ -906,6 +906,7 @@ Expected: PASS.
   - `export interface ProjectsSectionHeaderProps { title: string; showAllCount?: number; onShowAll?: () => void }`
   - `export interface ProjectMenuPosition { top: number; left: number }`
   - `export function getProjectMenuPosition(trigger: DOMRect, viewport: { width: number; height: number }, menu: { width: number; height: number }, margin?: number): ProjectMenuPosition`
+  - `export const PROJECTS_TITLE`, `PROJECTS_SUBTITLE`, `PROJECTS_STATS_PLANNED_LABEL`, `PROJECTS_EMPTY_TEXT`, `CREATE_PROJECT_HINT` (в `project-copy.ts`)
 - Consumes: `ProjectResponse`, `getProjectIcon`, `AssetIcon`, `pluralizeRu`, `Modal`, `cn`, project copy constants.
 
 - [ ] **Step 1: Написать падающие тесты иконок**
@@ -1134,7 +1135,7 @@ it("renders nothing when closed", () => {
 - `create-project-button.test.ts`: текст «Создать проект»,
   `aria-disabled="true"`, `bg-app-card`, `text-app-accent`, нет `dark:`.
 - `archive-projects-row.test.ts`: ссылка на `/tasks/projects/archive`,
-  текст, счётчик, `archive.svg`, chevron.
+  текст, счётчик, `archive.svg`, chevron; рендер обернуть в `MemoryRouter`.
 - `empty-projects-card.test.ts`: текст, `🫠`, `aria-hidden` эмодзи,
   `bg-app-card`, `text-app-text-secondary`.
 - `projects-section-header.test.ts`: заголовок; при `showAllCount` — кнопка
@@ -1163,7 +1164,17 @@ Expected: FAIL — модули не существуют.
 - [ ] **Step 10: Реализовать `project-copy.ts`**
 
 Создать константы текстов из Global Constraints, чтобы views, skeleton и
-error использовали одинаковые строки.
+error использовали одинаковые строки. Как минимум экспортировать точные
+имена, которые используют views:
+
+```ts
+export const PROJECTS_TITLE = "Проекты";
+export const PROJECTS_SUBTITLE = "Важное - по своим местам";
+export const PROJECTS_STATS_PLANNED_LABEL = "задач в планах";
+export const PROJECTS_EMPTY_TEXT = "Действующие проекты отсутствуют";
+export const CREATE_PROJECT_HINT =
+  "Разделяйте большие планы на маленькие шаги.";
+```
 
 - [ ] **Step 11: Реализовать `getProjectMenuPosition`**
 
@@ -1224,6 +1235,12 @@ export function getProjectMenuPosition(
 
 - [ ] **Step 13: Реализовать `ProjectCard`**
 
+Все интерактивные элементы в этой задаче (menu trigger, пункты меню,
+«Создать проект», строка архива, «Посмотреть все», кнопки модалки) получают
+`focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent`.
+В тестах `CreateProjectButton`, `ArchiveProjectsRow`, `ProjectsSectionHeader`
+и `DeleteProjectModal` проверить наличие `focus-visible:outline-app-accent`.
+
 Требования:
 
 - `relative flex min-h-[165px] flex-col gap-[11px] rounded-[25px] bg-app-card p-[15px]`.
@@ -1241,8 +1258,20 @@ export function getProjectMenuPosition(
   - `text-app-text-secondary`;
   - `onClick={() => (menuOpen ? onCloseMenu() : onOpenMenu())}` — повторное
     нажатие закрывает меню.
-- Название/подпись/прогресс — по FR-6; прогресс с inline
-  `backgroundColor: project.color.hex`, `style={{ width: progressWidth }}`.
+- Название:
+  `min-w-0 truncate text-[15px] font-semibold leading-[18px] text-app-text`.
+- Подпись:
+  `min-w-0 truncate text-[12px] leading-[1.4] text-app-text-secondary`.
+- Прогресс:
+  - трек `h-1 w-full overflow-hidden rounded-full bg-app-track`;
+  - заполнение `h-full rounded-full` с inline
+    `backgroundColor: project.color.hex` и
+    `style={{ width: progressWidth }}`;
+  - `role="progressbar"`, `aria-label={`Прогресс проекта «${project.name}»`}`,
+    `aria-valuemin={0}`, `aria-valuemax={progressMax}`,
+    `aria-valuenow={progressValue}`;
+  - подпись `text-[10px] leading-[1.4] text-app-text-secondary`,
+    текст из `getProjectProgressText(project)`.
 - Рендерить `ProjectActionsMenu` при `menuOpen`.
 - `triggerRef` создать через `useRef<HTMLButtonElement>(null)`.
 - Не добавлять обработчик на саму карточку.
@@ -1284,8 +1313,11 @@ export function getProjectMenuPosition(
   ```
 - описание «Все задачи проекта также будут удалены»;
 - ошибка `role="alert"` при `error`;
-- кнопка «Удалить проект» `h-[48px]` disabled/pending;
-- «Отмена» `h-[50px]` с `initialFocusRef`.
+- кнопка «Удалить проект» `h-[48px]`, при `isPending` — `disabled` и
+  `aria-busy="true"`;
+- «Отмена» `h-[50px]`, при `isPending` — `disabled`; `initialFocusRef`;
+- при `isPending` — `closeOnEscape={false}` и
+  `closeOnOverlayClick={false}`.
 
 - [ ] **Step 16: Реализовать остальные примитивы**
 
@@ -1299,13 +1331,23 @@ export function getProjectMenuPosition(
     Создать проект
   </button>
   ```
-- `ArchiveProjectsRow` — `Link` с иконкой/счётчиком/chevron.
+- `ArchiveProjectsRow` — `Link to="/tasks/projects/archive"`:
+  - `flex h-[50px] w-full items-center gap-3 rounded-[25px] bg-app-card px-4`;
+  - `archive.svg` `21×21` `text-app-text-secondary`;
+  - текст «Архив проектов» `text-[14px] leading-[1.4] text-app-text flex-1`;
+  - счётчик `text-[13px] leading-[1.4] text-app-text-secondary`;
+  - chevron `24×24` `text-app-text-secondary`;
+  - `onClick={onOpen}`; focus-классы из шага 13.
 - `EmptyProjectsCard` — `rounded-[25px] bg-app-card p-[15px]`, внутри
   `flex min-h-[90px] flex-col items-center justify-center gap-[6px]`,
   эмодзи `text-[50px] leading-[1.3]` с `aria-hidden`, текст
   `text-[15px] leading-[1.3] text-app-text-secondary`.
-- `ProjectsSectionHeader` — заголовок и опциональная кнопка
-  «Посмотреть все (N)».
+- `ProjectsSectionHeader`:
+  - контейнер `flex items-center justify-between gap-[5px] px-[15px]`;
+  - заголовок `text-[15px] font-semibold leading-[1.4] text-app-text-secondary`;
+  - кнопка «Посмотреть все (N)» `text-[13px] leading-[1.4] text-app-accent`,
+    `aria-label={`Посмотреть все проекты: ${N}`}`, focus-классы из шага 13;
+  - кнопка рендерится только при переданных `showAllCount` и `onShowAll`.
 
 - [ ] **Step 17: Запустить тесты**
 
@@ -1340,6 +1382,9 @@ Expected: PASS.
 - Consumes: `TaskSegments`, `ProjectStatsCard`, `ProjectCard`, `CreateProjectButton`, `ArchiveProjectsRow`, `EmptyProjectsCard`, `ProjectsSectionHeader`, copy constants, `Skeleton`, `CONTENT_BOTTOM_PADDING`.
 
 - [ ] **Step 1: Написать падающие тесты `ProjectsView`**
+
+`ArchiveProjectsRow` внутри view использует `Link`, поэтому рендер
+оборачивать в `MemoryRouter`.
 
 Проверить:
 
@@ -1470,7 +1515,10 @@ Expected: FAIL — views/skeletons/errors не существуют.
 
 - [ ] **Step 7: Реализовать `ArchiveProjectsView`**
 
-- Сегменты, заголовок/подпись, затем `{inlineError}`.
+- Сегменты, заголовок «Архив проектов» / подпись
+  «Тут хранятся архивы ваших проектов, при необходимости вы можете их
+  восстановить.» с теми же классами, что в `ProjectsView`, затем
+  `{inlineError}`.
 - `overview.archived.length > 0` → `ProjectStatsCard` с `completedTasks` и
   подписью «выполненных задач».
 - Секция «Проекты», сетка всех `overview.archived`.
@@ -1497,9 +1545,15 @@ Expected: FAIL — views/skeletons/errors не существуют.
 - [ ] **Step 9: Реализовать ошибки**
 
 `ProjectsErrorView` — сегменты, заголовок/подпись по варианту, карточка
-`role="alert"` с «Не удалось загрузить проекты» и «Повторить».
-`ProjectsInlineError` — `role="alert"`, «Не удалось обновить проекты»,
-«Повторить».
+`rounded-[25px] bg-app-card p-[15px]` с `role="alert"`:
+«Не удалось загрузить проекты» `text-[17px] font-semibold leading-[1.3]`
+и «Повторить» `text-[15px] font-semibold text-app-accent`.
+`ProjectsInlineError` — `rounded-[25px] bg-app-card p-[15px]`,
+`role="alert"`, «Не удалось обновить проекты» `text-[13px] leading-[1.4]`
+и «Повторить» `text-[13px] font-semibold text-app-accent`.
+Кнопки «Повторить» получают
+`focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent`;
+в тестах ошибок проверить этот класс.
 
 - [ ] **Step 10: Запустить тесты**
 
@@ -1530,7 +1584,7 @@ Expected: PASS.
   `DeleteProjectModal`, `useArchiveProject`, `useUnarchiveProject`,
   `useDeleteProject`, `useTaskSegmentNavigation`, `useBottomNavigation`,
   `useTelegramBackButton`, `useTelegram`, `useNavigate`, `navigation helpers`,
-  `CONTENT_BOTTOM_PADDING`.
+  `CONTENT_BOTTOM_PADDING`, `PROJECT_DELETE_ERROR`, `ApiError`.
 
 - [ ] **Step 1: Обновить падающие тесты сегментов**
 
