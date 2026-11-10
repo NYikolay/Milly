@@ -32,4 +32,19 @@ describe("ProjectIconBadge", () => {
     expect(html).toContain("no-project.svg");
     expect(html).toContain("size-4.5");
   });
+
+  it("renders a 75px colored circle with a 50px glyph for the large size", () => {
+    const html = renderToStaticMarkup(
+      createElement(ProjectIconBadge, {
+        colorHex: "#16A34A",
+        icon: "/icons/book.svg",
+        size: "large",
+      }),
+    );
+
+    expect(html).toContain("size-[75px]");
+    expect(html).toContain("p-[12.5px]");
+    expect(html).toContain("size-[50px]");
+    expect(html).toContain("background-color:#16A34A");
+  });
 });
