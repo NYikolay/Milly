@@ -1,21 +1,96 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiRequest } from "~/lib/api/client";
-import { fetchProjects } from "./projects-api";
+import {
+  archiveProject,
+  deleteProject,
+  fetchProjectOverview,
+  fetchProjects,
+  unarchiveProject,
+} from "./projects-api";
+import type { ProjectResponse } from "./types";
 
 vi.mock("~/lib/api/client", () => ({ apiRequest: vi.fn() }));
 
 const apiRequestMock = vi.mocked(apiRequest);
 
+function project(overrides: Partial<ProjectResponse> = {}): ProjectResponse {
+  return {
+    id: 10,
+    name: "Личное",
+    description: null,
+    icon: "leaf",
+    color: { id: 1, slug: "blue", name: "Синий", hex: "#007AFF" },
+    progress: { total: 0, completed: 0, remaining: 0 },
+    archived_at: null,
+    created_at: "2026-11-01T10:00:00.000Z",
+    updated_at: "2026-11-01T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
 beforeEach(() => apiRequestMock.mockReset());
 
 describe("fetchProjects", () => {
   it("returns items from GET /projects?limit=100", async () => {
-    const project = { id: 10, name: "Личное", icon: "leaf" };
-    apiRequestMock.mockResolvedValue({ items: [project], next_cursor: null });
+    const item = project();
+    apiRequestMock.mockResolvedValue({ items: [item], next_cursor: null });
 
-    await expect(fetchProjects()).resolves.toEqual([project]);
+    await expect(fetchProjects()).resolves.toEqual([item]);
     expect(apiRequestMock).toHaveBeenCalledWith("/projects?limit=100", {
+      signal: undefined,
+    });
+  });
+});
+
+describe("fetchProjectOverview", () => {
+  it("fetches active and archived projects for the overview", async () => {
+    const item = project();
+    apiRequestMock.mockResolvedValue({ items: [item], next_cursor: null });
+
+    await expect(fetchProjectOverview()).resolves.toEqual([item]);
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      "/projects?limit=100&include_archived=true",
+      { signal: undefined },
+    );
+  });
+});
+
+describe("archiveProject", () => {
+  it("archives a project with POST", async () => {
+    apiRequestMock.mockResolvedValue(
+      project({ archived_at: "2026-11-10T10:00:00.000Z" }),
+    );
+
+    await archiveProject(10);
+
+    expect(apiRequestMock).toHaveBeenCalledWith("/projects/10/archive", {
+      method: "POST",
+      signal: undefined,
+    });
+  });
+});
+
+describe("unarchiveProject", () => {
+  it("unarchives a project with POST", async () => {
+    apiRequestMock.mockResolvedValue(project({ archived_at: null }));
+
+    await unarchiveProject(10);
+
+    expect(apiRequestMock).toHaveBeenCalledWith("/projects/10/unarchive", {
+      method: "POST",
+      signal: undefined,
+    });
+  });
+});
+
+describe("deleteProject", () => {
+  it("deletes a project with DELETE", async () => {
+    apiRequestMock.mockResolvedValue(undefined);
+
+    await expect(deleteProject(10)).resolves.toBeUndefined();
+    expect(apiRequestMock).toHaveBeenCalledWith("/projects/10", {
+      method: "DELETE",
       signal: undefined,
     });
   });
