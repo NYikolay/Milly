@@ -10,8 +10,8 @@ import { removeProject } from "~/lib/projects/project-overview";
 import { showProjectDeletedToast } from "~/lib/projects/project-toasts";
 import { deleteProject } from "~/lib/projects/projects-api";
 import {
+  invalidateProjectsSideEffects,
   PROJECT_OVERVIEW_QUERY_KEY,
-  PROJECTS_QUERY_KEY,
 } from "~/lib/projects/projects-query";
 import type { ProjectResponse } from "~/lib/projects/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
@@ -88,11 +88,7 @@ export function createDeleteProjectMutationOptions({
       haptics.notification("error");
     },
     onSuccess: () => finishDeletion({ queryClient, haptics, onDeleted }),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      void queryClient.invalidateQueries({ queryKey: ["task-series"] });
-    },
+    onSettled: () => invalidateProjectsSideEffects(queryClient),
   };
 }
 

@@ -18,6 +18,7 @@ import {
   unarchiveProject,
 } from "~/lib/projects/projects-api";
 import {
+  invalidateProjectsSideEffects,
   PROJECT_OVERVIEW_QUERY_KEY,
   PROJECTS_QUERY_KEY,
 } from "~/lib/projects/projects-query";
@@ -39,12 +40,6 @@ export interface ProjectArchiveMutationOptions {
   ) => void;
   onSuccess: (project: ProjectResponse) => void;
   onSettled: () => void;
-}
-
-function invalidateProjectSideEffects(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
-  void queryClient.invalidateQueries({ queryKey: ["tasks"] });
-  void queryClient.invalidateQueries({ queryKey: ["task-series"] });
 }
 
 function createProjectArchiveMutationOptions({
@@ -107,7 +102,7 @@ function createProjectArchiveMutationOptions({
       haptics.notification("success");
       successToast();
     },
-    onSettled: () => invalidateProjectSideEffects(queryClient),
+    onSettled: () => invalidateProjectsSideEffects(queryClient),
   };
 }
 

@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { fetchProjectOverview, fetchProjects } from "./projects-api";
 
@@ -14,3 +14,9 @@ export const projectsOverviewQueryOptions = queryOptions({
   queryKey: PROJECT_OVERVIEW_QUERY_KEY,
   queryFn: ({ signal }) => fetchProjectOverview(signal),
 });
+
+export function invalidateProjectsSideEffects(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
+  void queryClient.invalidateQueries({ queryKey: ["tasks"] });
+  void queryClient.invalidateQueries({ queryKey: ["task-series"] });
+}
