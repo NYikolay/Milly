@@ -21,7 +21,12 @@ export interface ProjectActionsMenuProps {
 }
 
 const MENU_ITEM_CLASSES =
-  "flex h-5 w-full items-center gap-[5px] text-[13px] leading-[1.4] text-app-text transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent";
+  "flex h-5 w-full items-center gap-[5px] text-[13px] leading-[1.4] transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent";
+const MENU_ITEM_TEXT_CLASSES = cn(MENU_ITEM_CLASSES, "text-app-text");
+const MENU_ITEM_DESTRUCTIVE_CLASSES = cn(
+  MENU_ITEM_CLASSES,
+  "text-app-destructive",
+);
 
 export function ProjectActionsMenu({
   mode,
@@ -151,7 +156,7 @@ export function ProjectActionsMenu({
     >
       <button
         aria-disabled="true"
-        className={MENU_ITEM_CLASSES}
+        className={MENU_ITEM_TEXT_CLASSES}
         ref={firstItemRef}
         role="menuitem"
         type="button"
@@ -161,7 +166,7 @@ export function ProjectActionsMenu({
       </button>
       {mode === "active" ? (
         <button
-          className={MENU_ITEM_CLASSES}
+          className={MENU_ITEM_TEXT_CLASSES}
           onClick={() => runAction(onArchive)}
           role="menuitem"
           type="button"
@@ -171,7 +176,7 @@ export function ProjectActionsMenu({
         </button>
       ) : (
         <button
-          className={MENU_ITEM_CLASSES}
+          className={MENU_ITEM_TEXT_CLASSES}
           onClick={() => runAction(onUnarchive)}
           role="menuitem"
           type="button"
@@ -181,7 +186,7 @@ export function ProjectActionsMenu({
         </button>
       )}
       <button
-        className={cn(MENU_ITEM_CLASSES, "text-app-destructive")}
+        className={MENU_ITEM_DESTRUCTIVE_CLASSES}
         onClick={() => runAction(onDelete)}
         role="menuitem"
         type="button"

@@ -50,7 +50,15 @@ export function ProjectCard({
           aria-haspopup="menu"
           aria-label={`Действия с проектом «${project.name}»`}
           className="-m-[9px] p-[9px] text-app-text-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
-          onClick={() => (menuOpen ? onCloseMenu() : onOpenMenu())}
+          onClick={() => {
+            if (menuOpen) {
+              onCloseMenu();
+              triggerRef.current?.focus({ preventScroll: true });
+              return;
+            }
+
+            onOpenMenu();
+          }}
           ref={triggerRef}
           type="button"
         >
