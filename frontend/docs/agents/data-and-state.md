@@ -60,7 +60,34 @@
   вызывает success haptic, toast «Проект создан» и колбэк перехода.
   `["tasks"]`, `["task-series"]` и детали задач не инвалидируются; ошибка
   вызывает error haptic, кэш проектов не меняется и не инвалидируется.
-  Редактирование проекта по-прежнему не подключено (`aria-disabled`).
+- Редактирование проекта — `fetchProject` (`GET /projects/{id}`) и
+  `projectDetailQueryOptions` с ключом `["projects","detail",projectId]`
+  (под префиксом `["projects"]`); экран передаёт `initialData` из
+  закэшированных `["projects","overview"]`/`["projects"]`. `updateProject` выполняет
+  `PATCH /projects/{id}` с `ProjectUpdateInput = Partial<ProjectCreateInput>`.
+  `project-update.ts` содержит `buildProjectUpdateInput` (все четыре поля;
+  `name` обрезан, пустое описание — `null`) и
+  `describeProjectUpdateError` (`409` — ошибка поля названия, `404` —
+  «Проект не найден», `400/422/429/5xx`/сеть/прочее — общие тексты).
+  `useUpdateProject` не делает оптимистичного обновления: при успехе
+  заменяет `["projects","detail",id]` ответом, вставляет/заменяет проект
+  в `["projects"]` и `["projects","overview"]` через
+  `insertProjectSorted` (если кэш есть), инвалидирует `["projects"]`,
+  вызывает success haptic и toast «Проект изменён»; `["tasks"]` и
+  `["task-series"]` не инвалидируются. Ошибка вызывает error haptic и не
+  меняет кэш проектов; при `404` дополнительно инвалидируются детальный
+  ключ и `["projects"]`.
+- Редактирование названия/описания задачи — `updateTask`
+  (`PATCH /tasks/{id}`, тело только `title`/`description`) и
+  `useUpdateTaskContent`: при успехе обновляет `["tasks","detail",id]`
+  ответом (если `updated.id === taskId`) и всегда инвалидирует детальный
+  ключ, `["tasks"]` и `["task-series"]`, вызывает success haptic и колбэк
+  возврата; `["projects"]` не инвалидируется. Ошибка вызывает error
+  haptic; при `404` дополнительно инвалидируется детальный ключ. Чистая
+  модель `app/lib/tasks/task-edit.ts`: `TASK_TITLE_MAX_LENGTH = 120`,
+  `TASK_DESCRIPTION_MAX_LENGTH = 5000`, `taskEditSchema`/`taskEditResolver`,
+  `buildTaskEditInput` (trim названия, пустое описание — `null`),
+  `isTaskEditSubmittable`, `describeTaskEditError`.
 - Auth-слой — `app/lib/auth/` (`token-store`, `auth-api`, `bootstrap-auth`,
   `auth-events`, `failure`, `timeouts`) и `app/providers/auth-provider.tsx`. `AuthGate`
   в `app/routes/_app.tsx` оборачивает `Outlet`.

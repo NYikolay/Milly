@@ -1,21 +1,26 @@
-# Проекты, создание и архив (`/tasks/projects`, `/tasks/projects/new`, `/tasks/projects/archive`)
+# Проекты: список, создание, редактирование и архив (`/tasks/projects`, `/tasks/projects/new`, `/tasks/projects/:id/edit`, `/tasks/projects/archive`)
 
 - Маршруты зарегистрированы в `app/routes.ts` внутри
   `layout("routes/_app.tsx", [...])` до `tasks/:id`; loader/action нет,
   данные загружаются React Query после `AuthGate`. `meta` списка —
   «Проекты — Milly» / «Проекты в Milly», создания — «Создание проекта —
-  Milly» / «Создание проекта в Milly», архива — «Архив проектов — Milly» /
-  «Архив проектов в Milly».
+  Milly» / «Создание проекта в Milly», редактирования — «Редактирование
+  проекта — Milly» / «Редактирование проекта в Milly», архива — «Архив
+  проектов — Milly» / «Архив проектов в Milly».
 - Сегмент «Проекты» включён на всех экранах сегмента и ведёт на
-  `/tasks/projects` (с создания и архива — тоже на список). Нижняя
-  навигация — вкладка «Задачи», FAB добавления задачи не показывается.
-  Экраны прокручиваются вертикально, контент использует
-  `paddingBottom: CONTENT_BOTTOM_PADDING`.
+  `/tasks/projects` (с создания, редактирования и архива — тоже на
+  список). Нижняя навигация — вкладка «Задачи». На `/tasks/projects`
+  показывается `CreateProjectFab` (раздел «Создание проекта»); на
+  архиве, создании и редактировании FAB нет. Экраны прокручиваются
+  вертикально: список использует
+  `paddingBottom: CONTENT_BOTTOM_PADDING_WITH_FAB`, остальные —
+  `CONTENT_BOTTOM_PADDING`.
 - `/tasks/projects` — верхнеуровневый экран сегмента, нативной BackButton
-  нет. На `/tasks/projects/new` и `/tasks/projects/archive` через
-  `useTelegramBackButton` показана нативная `BackButton` (Bot API 6.1+),
-  скрывается при размонтировании; возврат — `navigate(-1)` при
-  `shouldGoBack(window.history.state)`, иначе `/tasks/projects`.
+  нет. На `/tasks/projects/new`, `/tasks/projects/:id/edit` и
+  `/tasks/projects/archive` через `useTelegramBackButton` показана
+  нативная `BackButton` (Bot API 6.1+), скрывается при размонтировании;
+  возврат — `navigate(-1)` при `shouldGoBack(window.history.state)`, иначе
+  `/tasks/projects`.
 
 ## Данные и статистика
 
@@ -36,22 +41,20 @@
   выполнены» и `100%`; иначе «N задача/задачи/задач осталось»; процент
   ограничен `0…100`, `progressValue` — `0…total`. Подпись прогресса —
   `getProjectProgressText`: `${completed} из ${total} выполнено`.
-- Создание проекта подключено: кнопка «Создать проект» на `/tasks/projects`
-  активна, вызывает selection haptic и ведёт на `/tasks/projects/new`
-  (раздел «Создание проекта»). Пункт «Редактировать» по-прежнему
-  `aria-disabled="true"` и обработчика не имеет; редактирование остаётся вне
-  scope.
+- Создание проекта подключено через FAB `CreateProjectFab` на
+  `/tasks/projects` (раздел «Создание проекта»). Пункт «Редактировать» в
+  меню карточки активен и ведёт на `/tasks/projects/{id}/edit` (раздел
+  «Редактирование проекта»); на архиве доступен тот же переход.
 
 ## Список `/tasks/projects`
 
 - Порядок непустого списка: сегменты → заголовок «Проекты» и подпись
-  «Важное - по своим местам» → статистика → активная «Создать проект» и
-  подсказка «Разделяйте большие планы на маленькие шаги.» → строка «Архив
-  проектов» → секция «Мои проекты» с карточками.
+  «Важное - по своим местам» → статистика → строка «Архив проектов» →
+  секция «Мои проекты» с карточками.
 - Порядок пустого списка: сегменты → заголовок и подпись → статистика
   `0 / 0` → секция «Мои проекты» с пустой карточкой «Действующие проекты
-  отсутствуют» (`🫠` декоративный) → строка «Архив проектов» со счётчиком →
-  активная «Создать проект» и подсказка.
+  отсутствуют» (`🫠` декоративный) → строка «Архив проектов» со счётчиком.
+  FAB «Создать проект» виден в обоих состояниях.
 - Статистика списка показывается всегда: `activeCount`, подпись «активных
   проекта»; `plannedTasks`, подпись «задач в планах».
 - Строка «Архив проектов» — `Link` на `/tasks/projects/archive`, с иконкой
@@ -82,10 +85,12 @@
   viewport. Закрывается по клику вне, Escape, скроллу, resize и повторному
   нажатию «⋯»; фокус переходит на первый пункт и возвращается на кнопку
   после закрытия. `role="menu"`, пункты — `role="menuitem"`.
-- Активный проект: «Редактировать» (`aria-disabled`, без обработчика),
-  «Перенести в архив», «Удалить» (`app-destructive`). Архивный проект:
-  «Редактировать» (disabled), «Восстановить из архива», «Удалить». После
-  выбора действия меню сразу закрывается, отдельного pending в меню нет.
+- Активный проект: «Редактировать» (активен), «Перенести в архив»,
+  «Удалить» (`app-destructive`). Архивный проект: «Редактировать»
+  (активен), «Восстановить из архива», «Удалить». «Редактировать» —
+  первый пункт меню, получает начальный фокус, закрывает меню, вызывает
+  selection haptic и ведёт на `/tasks/projects/{id}/edit`. После выбора
+  любого действия меню сразу закрывается, отдельного pending в меню нет.
 
 ## Мутации
 
@@ -119,12 +124,22 @@
 
 ## Создание проекта `/tasks/projects/new`
 
-- Вход — активная кнопка «Создать проект» на `/tasks/projects` (и в
-  непустом, и в пустом списке): `haptics.selection()` и
-  `navigate("/tasks/projects/new")`. Маршрут зарегистрирован в
-  `app/routes.ts` до `tasks/:id`, route-модуль —
-  `app/routes/task-project-create.tsx`; loader/action нет, данные
-  загружаются React Query после `AuthGate`.
+- Вход — `CreateProjectFab` на `/tasks/projects` (и в непустом, и в
+  пустом списке). FAB построен на общем `FloatingActionButton`
+  (`app/components/ui/floating-action-button.tsx`, тот же примитив, что у
+  `AddTaskButton`): `50×50`, `rounded-full`,
+  `border border-app-fab-stroke bg-app-card text-app-accent`, иконка
+  `edit.svg`, `aria-label="Создать проект"`, правый край в пределах
+  `max-w-md` с `px-4`,
+  `bottom: calc(max(30px, var(--app-inset-bottom)) + 80px)`, safe-area
+  слева/справа. Нажатие вызывает `haptics.selection()` и ведёт на
+  `/tasks/projects/new`.
+  Полноширинная кнопка «Создать проект» и подсказка «Разделяйте большие
+  планы на маленькие шаги.» удалены; контент списка использует
+  `CONTENT_BOTTOM_PADDING_WITH_FAB`, поэтому FAB не перекрывает
+  последний блок. Маршрут зарегистрирован в `app/routes.ts` до
+  `tasks/:id`, route-модуль — `app/routes/task-project-create.tsx`;
+  loader/action нет, данные загружаются React Query после `AuthGate`.
 - Экран полноэкранный, не шторка: `<main className="flex flex-1 flex-col">`,
   контент с `px-4` и `paddingBottom: CONTENT_BOTTOM_PADDING`, сверху
   `TaskSegments value="projects"`, снизу `BottomNavigationDock active="tasks"`;
@@ -208,6 +223,78 @@
   `aria-busy="true"`). SSR отдаёт только скелетон и публичный `meta`; формы,
   полей и палитры в SSR-разметке нет.
 
+## Редактирование проекта `/tasks/projects/:id/edit`
+
+- Вход — пункт «Редактировать» в меню карточки активного или архивного
+  проекта: selection haptic, меню закрывается, переход на
+  `/tasks/projects/{id}/edit`. Прямой заход по URL поддерживается.
+  Маршрут зарегистрирован в `app/routes.ts` после `new`/`archive` и до
+  `tasks/:id`; route-модуль — `app/routes/task-project-edit.tsx`;
+  loader/action нет, данные загружаются React Query после `AuthGate`.
+- Данные — `projectDetailQueryOptions` из `app/lib/projects/projects-query.ts`:
+  ключ `["projects","detail",projectId]` (под префиксом `["projects"]`),
+  `fetchProject` — `GET /projects/{projectId}`. `initialData` берётся из
+  закэшированных `["projects","overview"]`/`["projects"]`; при прямом
+  заходе выполняется запрос. Невалидный `id` и `404` показывают
+  `ProjectEditError kind="not-found"` («Проект не найден», «Назад»);
+  прочие ошибки — `kind="load-error"` («Не удалось загрузить проект»,
+  «Повторить»); загрузка — `ProjectCreateSkeleton mode="edit"`
+  (`aria-label="Загружаем проект"`). Фоновый refetch не скрывает данные.
+- Экран полноэкранный, как создание:
+  `<main className="flex flex-1 flex-col">`, контент `px-4` с
+  `paddingBottom: CONTENT_BOTTOM_PADDING`, `TaskSegments value="projects"`,
+  `BottomNavigationDock active="tasks"`, нативная `BackButton`; FAB нет.
+  Визуально скрытый `h1` и `aria-label` формы — «Редактирование
+  проекта».
+- Форма переиспользует `ProjectCreateView`/`ProjectCreateForm` с
+  `mode="edit"`, `projectCreateSchema`/`projectCreateResolver`,
+  `ProjectColorGrid`, `ProjectIconGrid` и
+  `ProjectIconBadge size="large"`. Предзаполнение: `name` —
+  `project.name`, `description` — `project.description ?? ""`, цвет —
+  `project.color.id` (если цвета нет в палитре, `pickInitialColorId`
+  выбирает первый активный), иконка —
+  `project.icon ?? DEFAULT_PROJECT_ICON_KEY` (`book`).
+- Валидация как у создания: название после `trim` — 1…120, описание —
+  до 5000; ошибки полей «Введите название проекта», «Название не должно
+  превышать 120 символов», «Описание не должно превышать 5000
+  символов». Палитра — `colorsQueryOptions` (`["colors"]`) с состояниями
+  `loading/error/empty/ready`; при пустой палитре «Сохранить»
+  заблокирована. Кнопка «Сохранить» активна при непустом названии,
+  палитре в `ready` с выбранным цветом и отсутствии pending; во время
+  отправки поля и сетки disabled, текст «Сохраняем…», `aria-busy`,
+  повторная отправка не уходит.
+- Отправка — `PATCH /projects/{projectId}` через `updateProject` с
+  `ProjectUpdateInput = Partial<ProjectCreateInput>`; тело
+  `buildProjectUpdateInput` содержит все четыре поля:
+  `{ name: trim(), description: null при пустом после trim, color_id, icon }`.
+  Оптимистичного обновления нет: экран ждёт ответ.
+- `useUpdateProject` при успехе обновляет `["projects","detail",id]`
+  ответом, вставляет/заменяет проект в закэшированных `["projects"]` и
+  `["projects","overview"]` (если кэш есть) через `insertProjectSorted`
+  (сначала активные, затем архивные; внутри — `lower(name)`, затем `id`),
+  инвалидирует `["projects"]`, вызывает success haptic и toast «Проект
+  изменён». Затем — `navigate(-1)` при наличии истории, иначе
+  `/tasks/projects` (replace); из архива обычный возврат идёт по истории
+  на архив. `["tasks"]` и `["task-series"]` не инвалидируются. Если
+  экран размонтирован до ответа, кэш и toast обновляются, но
+  принудительного перехода нет.
+- Ошибки: error haptic, экран остаётся открытым, значения не
+  сбрасываются. `409` — под полем названия «Проект с таким названием уже
+  есть» без общей ошибки, очищается при изменении названия; `400/422` —
+  «Проверьте название, описание и цвет проекта и попробуйте ещё раз.»;
+  `429` — «Слишком много запросов. Попробуйте позже.»; `5xx` — «Сервис
+  временно недоступен. Попробуйте ещё раз.»; сеть — «Не удалось
+  подключиться. Проверьте сеть и попробуйте ещё раз.»; `404` — «Проект
+  не найден», дополнительно инвалидируются детальный ключ и
+  `["projects"]`; прочее — «Не удалось изменить проект. Попробуйте ещё
+  раз.». Общая ошибка показывается над «Сохранить» и очищается при
+  изменении названия или описания.
+- `RouteSkeleton` имеет точную ветку `/tasks/projects/:id/edit` (и
+  вариант с завершающим `/`) и рендерит
+  `ProjectCreateSkeleton mode="edit"`. SSR отдаёт только скелетон и
+  публичный `meta`; значений проекта, полей, палитры и иконок в разметке
+  нет.
+
 ## Загрузка, ошибки и архив
 
 - Начальная загрузка — `ProjectsPageSkeleton` (`aria-label="Загружаем
@@ -232,20 +319,23 @@
 ## SSR и проверки
 
 - SSR отдаёт только скелетон (`AuthGate` в состоянии `booting`): в `<body>`
-  нет названий, прогресса и статистики проектов, а на `/tasks/projects/new`
-  — формы, полей и палитры; публичные `meta` всех трёх маршрутов в `<head>`
-  допускаются.
+  нет названий, прогресса и статистики проектов, а на
+  `/tasks/projects/new` и `/tasks/projects/:id/edit` — формы, полей,
+  значений проекта, палитры и иконок; публичные `meta` всех маршрутов в
+  `<head>` допускаются.
 - Тесты — Vitest в среде `node`, `*.test.ts` рядом с модулем; компоненты
   рендерятся через `renderToStaticMarkup`, мутации проверяются фабриками
   опций с реальным `QueryClient`, без jsdom и Testing Library. Ручные
   проверки в Telegram обязательны.
 - Проверки — в `docs/agents/qa.md` (разделы «`/tasks/projects`»,
-  «`/tasks/projects/new`» и «`/tasks/projects/archive`»).
+  «`/tasks/projects/new`», «`/tasks/projects/:id/edit`» и
+  «`/tasks/projects/archive`»).
 
 ## Связанные общие правила
 
 - Сегменты и нижняя навигация — `docs/agents/features/today-tasks.md` и
   `docs/agents/features/search.md`.
+- Краткий роутер по редактированию проекта — `docs/agents/features/project-edit.md`.
 - Токены, карточки и меню — `docs/agents/ui.md`.
 - Кэш, мутации и инвалидации — `docs/agents/data-and-state.md`.
 - API проектов — `docs/api.md` §7 (не менять в этой итерации).
