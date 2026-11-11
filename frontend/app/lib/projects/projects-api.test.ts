@@ -5,9 +5,11 @@ import {
   archiveProject,
   createProject,
   deleteProject,
+  fetchProject,
   fetchProjectOverview,
   fetchProjects,
   unarchiveProject,
+  updateProject,
 } from "./projects-api";
 import type { ProjectResponse } from "./types";
 
@@ -72,6 +74,32 @@ describe("createProject", () => {
     expect(apiRequestMock).toHaveBeenCalledWith("/projects", {
       method: "POST",
       body: input,
+      signal: undefined,
+    });
+  });
+});
+
+describe("fetchProject", () => {
+  it("fetches a single project", async () => {
+    apiRequestMock.mockResolvedValue(project());
+
+    await fetchProject(7);
+
+    expect(apiRequestMock).toHaveBeenCalledWith("/projects/7", {
+      signal: undefined,
+    });
+  });
+});
+
+describe("updateProject", () => {
+  it("updates a project with PATCH", async () => {
+    apiRequestMock.mockResolvedValue(project());
+
+    await updateProject(7, { name: "Работа" });
+
+    expect(apiRequestMock).toHaveBeenCalledWith("/projects/7", {
+      method: "PATCH",
+      body: { name: "Работа" },
       signal: undefined,
     });
   });

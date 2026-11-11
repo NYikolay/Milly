@@ -1,6 +1,10 @@
 import { apiRequest } from "~/lib/api/client";
 
-import type { ProjectCreateInput, ProjectResponse } from "./types";
+import type {
+  ProjectCreateInput,
+  ProjectResponse,
+  ProjectUpdateInput,
+} from "./types";
 
 interface ProjectsListResponse {
   items: ProjectResponse[];
@@ -34,6 +38,25 @@ export function createProject(
 ): Promise<ProjectResponse> {
   return apiRequest<ProjectResponse>("/projects", {
     method: "POST",
+    body: input,
+    signal,
+  });
+}
+
+export function fetchProject(
+  projectId: number,
+  signal?: AbortSignal,
+): Promise<ProjectResponse> {
+  return apiRequest<ProjectResponse>(`/projects/${projectId}`, { signal });
+}
+
+export function updateProject(
+  projectId: number,
+  input: ProjectUpdateInput,
+  signal?: AbortSignal,
+): Promise<ProjectResponse> {
+  return apiRequest<ProjectResponse>(`/projects/${projectId}`, {
+    method: "PATCH",
     body: input,
     signal,
   });

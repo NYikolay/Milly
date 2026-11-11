@@ -7,6 +7,7 @@ import {
   showProjectDeletedToast,
   showProjectUnarchivedToast,
   showProjectUnarchiveErrorToast,
+  showProjectUpdatedToast,
 } from "./project-toasts";
 
 const sonner = vi.hoisted(() => ({
@@ -55,6 +56,12 @@ describe("project toasts", () => {
     showProjectCreatedToast();
 
     expect(sonner.success).toHaveBeenCalledWith("Проект создан");
+  });
+
+  it("shows a success toast after updating a project", () => {
+    showProjectUpdatedToast();
+
+    expect(sonner.success).toHaveBeenCalledWith("Проект изменён");
   });
 
   it("shows an unarchive error toast without an icon", () => {

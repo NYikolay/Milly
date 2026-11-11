@@ -24,3 +24,5 @@ export interface ProjectCreateInput {
   color_id: number;
   icon: string;
 }
+
+export type ProjectUpdateInput = Partial<ProjectCreateInput>;

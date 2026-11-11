@@ -1,9 +1,24 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
-import { fetchProjectOverview, fetchProjects } from "./projects-api";
+import {
+  fetchProject,
+  fetchProjectOverview,
+  fetchProjects,
+} from "./projects-api";
 
 export const PROJECTS_QUERY_KEY = ["projects"] as const;
 export const PROJECT_OVERVIEW_QUERY_KEY = ["projects", "overview"] as const;
+
+export function projectDetailQueryKey(projectId: number) {
+  return ["projects", "detail", projectId] as const;
+}
+
+export function projectDetailQueryOptions(projectId: number) {
+  return queryOptions({
+    queryKey: projectDetailQueryKey(projectId),
+    queryFn: ({ signal }) => fetchProject(projectId, signal),
+  });
+}
 
 export const projectsQueryOptions = queryOptions({
   queryKey: PROJECTS_QUERY_KEY,

@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 
 export const PROJECT_CREATED_TOAST_MESSAGE = "Проект создан";
+export const PROJECT_UPDATED_TOAST_MESSAGE = "Проект изменён";
 export const PROJECT_ARCHIVED_TOAST_MESSAGE = "Проект перенесён в архив";
 export const PROJECT_UNARCHIVED_TOAST_MESSAGE = "Проект восстановлен";
 export const PROJECT_DELETED_TOAST_MESSAGE = "Проект удалён";
@@ -13,6 +14,10 @@ export const PROJECT_DELETE_ERROR =
 
 export function showProjectCreatedToast(): void {
   toast.success(PROJECT_CREATED_TOAST_MESSAGE);
+}
+
+export function showProjectUpdatedToast(): void {
+  toast.success(PROJECT_UPDATED_TOAST_MESSAGE);
 }
 
 export function showProjectArchivedToast(): void {
