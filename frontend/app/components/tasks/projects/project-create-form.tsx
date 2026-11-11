@@ -12,7 +12,10 @@ import {
   PROJECT_DESCRIPTION_MAX_LENGTH,
   PROJECT_NAME_MAX_LENGTH,
 } from "~/lib/projects/project-create";
-import type { ProjectCreateFormValues } from "~/lib/projects/project-create";
+import type {
+  ProjectCreateFormValues,
+  ProjectFormMode,
+} from "~/lib/projects/project-create";
 import { getProjectIcon } from "~/lib/projects/project-icons";
 
 import { ProjectColorGrid } from "./project-color-grid";
@@ -26,6 +29,7 @@ const ERROR_CLASSES = "text-[13px] leading-[1.4] text-app-destructive";
 
 export interface ProjectCreateFormProps {
   form: UseFormReturn<ProjectCreateFormValues>;
+  mode?: ProjectFormMode;
   colorState: ColorPickerState;
   colors: readonly ColorResponse[];
   selectedColorId: number | null;
@@ -43,6 +47,7 @@ export interface ProjectCreateFormProps {
 
 export function ProjectCreateForm({
   form,
+  mode = "create",
   colorState,
   colors,
   selectedColorId,
@@ -62,6 +67,7 @@ export function ProjectCreateForm({
   const descriptionId = useId();
   const descriptionErrorId = useId();
 
+  const isEdit = mode === "edit";
   const nameError =
     serverNameError ?? form.formState.errors.name?.message ?? null;
   const descriptionError =
@@ -77,7 +83,7 @@ export function ProjectCreateForm({
 
   return (
     <form
-      aria-label="Создание проекта"
+      aria-label={isEdit ? "Редактирование проекта" : "Создание проекта"}
       className="flex flex-1 flex-col gap-2"
       noValidate
       onSubmit={onSubmit}
@@ -184,7 +190,13 @@ export function ProjectCreateForm({
           disabled={!canSubmit}
           type="submit"
         >
-          {isPending ? "Создаём…" : "Создать"}
+          {isEdit
+            ? isPending
+              ? "Сохраняем…"
+              : "Сохранить"
+            : isPending
+              ? "Создаём…"
+              : "Создать"}
         </BottomSheetPrimaryAction>
       </div>
     </form>

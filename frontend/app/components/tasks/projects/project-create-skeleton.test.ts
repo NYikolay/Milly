@@ -14,4 +14,12 @@ describe("ProjectCreateSkeleton", () => {
     expect(html).toContain("h-[50px]");
     expect(html).toContain("h-[279px]");
   });
+
+  it("labels the edit skeleton", () => {
+    const html = renderToStaticMarkup(
+      createElement(ProjectCreateSkeleton, { mode: "edit" }),
+    );
+
+    expect(html).toContain('aria-label="Загружаем проект"');
+  });
 });

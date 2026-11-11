@@ -11,16 +11,19 @@ export interface ProjectCreateViewProps extends ProjectCreateFormProps {
 }
 
 export function ProjectCreateView({
+  mode = "create",
   onSelectSegment,
   ...formProps
 }: ProjectCreateViewProps): ReactElement {
   return (
     <div className="flex flex-1 flex-col gap-2">
-      <h1 className="sr-only">Создание проекта</h1>
+      <h1 className="sr-only">
+        {mode === "edit" ? "Редактирование проекта" : "Создание проекта"}
+      </h1>
       <div className="pb-[15px] pt-[15px]">
         <TaskSegments onSelect={onSelectSegment} value="projects" />
       </div>
-      <ProjectCreateForm {...formProps} />
+      <ProjectCreateForm {...formProps} mode={mode} />
     </div>
   );
 }

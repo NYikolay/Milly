@@ -164,6 +164,21 @@ describe("ProjectCreateForm", () => {
     ).toHaveLength(24);
   });
 
+  it("uses edit copy in edit mode", () => {
+    const html = render({ mode: "edit" });
+
+    expect(html).toContain('aria-label="Редактирование проекта"');
+    expect(html).toContain("Сохранить");
+    expect(html).not.toContain("Создать");
+  });
+
+  it("keeps create copy by default", () => {
+    const html = render();
+
+    expect(html).toContain('aria-label="Создание проекта"');
+    expect(html).toContain("Создать");
+  });
+
   it("uses app tokens and no dark variants", () => {
     const html = render({ initialName: "Работа" });
 

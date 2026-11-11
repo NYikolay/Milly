@@ -1,12 +1,21 @@
 import type { ReactElement } from "react";
 
 import { Skeleton } from "~/components/ui/skeleton";
+import type { ProjectFormMode } from "~/lib/projects/project-create";
 
-export function ProjectCreateSkeleton(): ReactElement {
+export interface ProjectCreateSkeletonProps {
+  mode?: ProjectFormMode;
+}
+
+export function ProjectCreateSkeleton({
+  mode = "create",
+}: ProjectCreateSkeletonProps): ReactElement {
   return (
     <div
       aria-busy="true"
-      aria-label="Загружаем создание проекта"
+      aria-label={
+        mode === "edit" ? "Загружаем проект" : "Загружаем создание проекта"
+      }
       className="flex flex-1 flex-col gap-2"
       role="status"
     >

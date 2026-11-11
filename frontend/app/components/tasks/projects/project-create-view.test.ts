@@ -71,6 +71,13 @@ describe("ProjectCreateView", () => {
     expect(html).toContain("Создать");
   });
 
+  it("renders the edit title in edit mode", () => {
+    const html = render({ mode: "edit" });
+
+    expect(html).toContain("Редактирование проекта");
+    expect(html).toContain('aria-label="Редактирование проекта"');
+  });
+
   it("does not render bottom navigation or dark variants", () => {
     const html = render();
 

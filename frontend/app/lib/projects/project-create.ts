@@ -8,6 +8,8 @@ import type { ProjectCreateInput, ProjectResponse } from "./types";
 export const PROJECT_NAME_MAX_LENGTH = 120;
 export const PROJECT_DESCRIPTION_MAX_LENGTH = 5000;
 
+export type ProjectFormMode = "create" | "edit";
+
 export interface ProjectCreateFormValues {
   name: string;
   description: string;
