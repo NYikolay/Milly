@@ -17,7 +17,12 @@ vi.mock("~/components/tasks/search/search-tasks-page-skeleton", () => ({
 }));
 
 vi.mock("~/components/tasks/detail/task-detail-skeleton", () => ({
-  TaskDetailSkeleton: () => createElement("div", null, "DETAIL_SKELETON"),
+  TaskDetailSkeleton: ({ variant = "view" }: { variant?: "view" | "edit" }) =>
+    createElement(
+      "div",
+      null,
+      variant === "edit" ? "TASK_EDIT_SKELETON" : "DETAIL_SKELETON",
+    ),
 }));
 
 vi.mock("~/components/tasks/reminders/task-reminders-skeleton", () => ({
@@ -89,6 +94,20 @@ describe("RouteSkeleton", () => {
     expect(html).toContain("DETAIL_SKELETON");
     expect(html).not.toContain("TASKS_SKELETON");
     expect(html).not.toContain("SEARCH_SKELETON");
+  });
+
+  it("renders the edit task skeleton on an edit path", () => {
+    const html = renderAt("/tasks/42/edit");
+
+    expect(html).toContain("TASK_EDIT_SKELETON");
+    expect(html).not.toContain("DETAIL_SKELETON");
+  });
+
+  it("renders the edit task skeleton with a trailing slash", () => {
+    const html = renderAt("/tasks/42/edit/");
+
+    expect(html).toContain("TASK_EDIT_SKELETON");
+    expect(html).not.toContain("DETAIL_SKELETON");
   });
 
   it("renders the reminders skeleton on a reminders path", () => {

@@ -29,6 +29,7 @@ export function RouteSkeleton(): ReactElement {
   const isTaskPriority = /^\/tasks\/[^/]+\/priority\/?$/.test(pathname);
   const isTaskProject = /^\/tasks\/[^/]+\/project\/?$/.test(pathname);
   const isTaskLabels = /^\/tasks\/[^/]+\/labels\/?$/.test(pathname);
+  const isTaskEdit = /^\/tasks\/[^/]+\/edit\/?$/.test(pathname);
   const isTaskDetail = pathname.startsWith("/tasks/") && !isSearch;
 
   if (pathname.startsWith("/tasks")) {
@@ -54,6 +55,8 @@ export function RouteSkeleton(): ReactElement {
             <TaskPrioritySkeleton />
           ) : isTaskReminders ? (
             <TaskRemindersSkeleton />
+          ) : isTaskEdit ? (
+            <TaskDetailSkeleton variant="edit" />
           ) : isTaskDetail ? (
             <TaskDetailSkeleton />
           ) : (

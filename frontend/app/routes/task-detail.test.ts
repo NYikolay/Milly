@@ -24,6 +24,7 @@ interface TaskDetailViewState {
   isPastDueWarning?: boolean;
   onToggleCompleted: () => void;
   onDueClick?: () => void;
+  onEditClick?: () => void;
   onLabelsClick?: () => void;
   onPriorityClick?: () => void;
   onProjectClick?: () => void;
@@ -150,6 +151,10 @@ vi.mock("~/components/tasks/detail/task-detail-view", () => ({
 
     return createElement("div", null, "VIEW");
   },
+}));
+
+vi.mock("~/components/tasks/detail/task-edit-screen", () => ({
+  TaskEditScreen: () => null,
 }));
 
 vi.mock("~/components/tasks/detail/task-detail-error", () => ({
@@ -615,6 +620,13 @@ describe("TaskDetail route", () => {
     renderRoute();
     routeState.viewProps?.onPriorityClick?.();
     expect(routeState.navigate).toHaveBeenCalledWith("/tasks/42/priority");
+  });
+
+  it("opens task editing from the edit content row", () => {
+    renderRoute();
+    routeState.viewProps?.onEditClick?.();
+
+    expect(routeState.navigate).toHaveBeenCalledWith("/tasks/42/edit");
   });
 
   it("opens the project screen from the project row", () => {

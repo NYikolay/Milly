@@ -1,0 +1,353 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "~/lib/api/errors";
+import type { TaskResponse, TaskUpdateInput } from "~/lib/tasks/types";
+
+interface TaskQueryState {
+  isPending: boolean;
+  data: TaskResponse | undefined;
+  error: Error | null;
+  refetch: () => void;
+}
+
+interface ToggleState {
+  isPending: boolean;
+  isError: boolean;
+  error: unknown;
+  mutate: (variables: { taskId: number; nextCompleted: boolean }) => void;
+  reset: () => void;
+}
+
+interface TaskDetailViewState {
+  isPastDueWarning?: boolean;
+  onToggleCompleted: () => void;
+  onEditClick?: () => void;
+}
+
+interface TaskEditScreenState {
+  task: TaskResponse;
+  onSaved: (updated: TaskResponse) => void;
+}
+
+interface TaskDueSheetState {
+  open: boolean;
+  task: TaskResponse;
+  timeZone: string;
+  isPending: boolean;
+  error: string | null;
+  onSave: (input: TaskUpdateInput) => void;
+  onOpenChange: (open: boolean) => void;
+}
+
+const routeState = vi.hoisted(() => ({
+  params: { id: "42" } as Record<string, string | undefined>,
+  taskArgs: undefined as [number, boolean] | undefined,
+  task: undefined as TaskQueryState | undefined,
+  toggle: {
+    isPending: false,
+    isError: false,
+    error: null,
+    mutate: (_variables: {
+      taskId: number;
+      nextCompleted: boolean;
+    }): void => {},
+    reset: (): void => {},
+  } as ToggleState,
+  dueOpen: undefined as boolean | undefined,
+  dueProps: undefined as TaskDueSheetState | undefined,
+  dueMutate: ((_input: TaskUpdateInput): void => {}) as (
+    input: TaskUpdateInput,
+  ) => void,
+  dueReset: (): void => {},
+  duePending: false,
+  dueError: false,
+  onUpdated: undefined as (() => void) | undefined,
+  editProps: undefined as TaskEditScreenState | undefined,
+  viewProps: undefined as TaskDetailViewState | undefined,
+  skeletonVariant: undefined as string | undefined,
+  navigate: vi.fn(),
+  bottomNavActive: undefined as string | undefined,
+  onDeleted: undefined as (() => void) | undefined,
+  onConfirmDelete: undefined as (() => void) | undefined,
+  onBack: undefined as (() => void) | undefined,
+  onRetry: undefined as (() => void) | undefined,
+  showSeriesWarning: undefined as boolean | undefined,
+}));
+
+vi.mock("@tanstack/react-query", () => ({
+  queryOptions: (options: unknown) => options,
+  useQuery: () => ({ data: [] }),
+}));
+
+vi.mock("react-router", () => ({
+  useParams: () => routeState.params,
+  useNavigate: () => routeState.navigate,
+}));
+
+vi.mock("~/hooks/use-task-detail", () => ({
+  useTaskDetail: (taskId: number, enabled: boolean) => {
+    routeState.taskArgs = [taskId, enabled];
+    return routeState.task;
+  },
+  useToggleTaskDetailCompletion: () => routeState.toggle,
+  useDeleteTask: (_taskId: number, onDeleted: () => void) => {
+    routeState.onDeleted = onDeleted;
+
+    return {
+      mutate: () => onDeleted(),
+      isPending: false,
+      isError: false,
+      error: null,
+      reset: vi.fn(),
+    };
+  },
+}));
+
+vi.mock("~/hooks/use-update-task-due", () => ({
+  useUpdateTaskDue: (_taskId: number, onUpdated: () => void) => {
+    routeState.onUpdated = onUpdated;
+
+    return {
+      mutate: routeState.dueMutate,
+      reset: routeState.dueReset,
+      isPending: routeState.duePending,
+      isError: routeState.dueError,
+    };
+  },
+}));
+
+vi.mock("~/hooks/use-bottom-navigation", () => ({
+  useBottomNavigation: () => () => undefined,
+}));
+
+vi.mock("~/hooks/use-telegram-back-button", () => ({
+  useTelegramBackButton: () => undefined,
+}));
+
+vi.mock("~/providers/auth-provider", () => ({
+  useAuth: () => ({ user: { timezone: "UTC" } }),
+}));
+
+vi.mock("~/providers/telegram-provider", () => ({
+  useTelegram: () => ({
+    haptics: {
+      selection: () => undefined,
+      impact: () => undefined,
+    },
+  }),
+}));
+
+vi.mock("~/components/home/bottom-navigation-dock", () => ({
+  BottomNavigationDock: ({ active }: { active?: string }) => {
+    routeState.bottomNavActive = active;
+
+    return null;
+  },
+}));
+
+vi.mock("~/components/tasks/detail/task-detail-view", () => ({
+  TaskDetailView: (props: TaskDetailViewState) => {
+    routeState.viewProps = props;
+
+    return createElement("div", null, "VIEW");
+  },
+}));
+
+vi.mock("~/components/tasks/detail/task-edit-screen", () => ({
+  TaskEditScreen: (props: TaskEditScreenState) => {
+    routeState.editProps = props;
+    return createElement("div", null, "EDIT_VIEW");
+  },
+}));
+
+vi.mock("~/components/tasks/detail/task-detail-error", () => ({
+  TaskDetailError: ({
+    kind,
+    onBack,
+    onRetry,
+  }: {
+    kind: string;
+    onBack: () => void;
+    onRetry: () => void;
+  }) => {
+    routeState.onBack = onBack;
+    routeState.onRetry = onRetry;
+
+    return createElement("div", null, `ERROR:${kind}`);
+  },
+}));
+
+vi.mock("~/components/tasks/detail/task-due-sheet", () => ({
+  TaskDueSheet: (props: TaskDueSheetState) => {
+    routeState.dueProps = props;
+    routeState.dueOpen = props.open;
+
+    return null;
+  },
+}));
+
+vi.mock("~/components/tasks/detail/task-detail-skeleton", () => ({
+  TaskDetailSkeleton: ({ variant }: { variant?: string }) => {
+    routeState.skeletonVariant = variant;
+
+    return createElement("div", null, "SKELETON");
+  },
+}));
+
+vi.mock("~/components/tasks/detail/delete-task-modal", () => ({
+  DeleteTaskModal: ({
+    onConfirm,
+    showSeriesWarning,
+  }: {
+    onConfirm: () => void;
+    showSeriesWarning: boolean;
+  }) => {
+    routeState.onConfirmDelete = onConfirm;
+    routeState.showSeriesWarning = showSeriesWarning;
+
+    return null;
+  },
+}));
+
+import TaskEdit from "./task-edit";
+
+function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
+  return {
+    id: 42,
+    series_id: null,
+    project_id: null,
+    title: "Записаться к доктору",
+    description: null,
+    priority: "neither",
+    recurrence: "one_off",
+    due_at: "2026-11-08T12:00:00.000Z",
+    completed_at: null,
+    reminders_enabled: false,
+    labels: [],
+    reminders: [],
+    created_at: "2026-11-08T09:00:00.000Z",
+    updated_at: "2026-11-08T09:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function renderRoute(): string {
+  return renderToStaticMarkup(createElement(TaskEdit));
+}
+
+describe("TaskEdit route", () => {
+  beforeEach(() => {
+    routeState.params = { id: "42" };
+    routeState.taskArgs = undefined;
+    routeState.task = {
+      isPending: false,
+      data: task(),
+      error: null,
+      refetch: vi.fn(),
+    };
+    routeState.toggle = {
+      isPending: false,
+      isError: false,
+      error: null,
+      mutate: vi.fn(),
+      reset: vi.fn(),
+    };
+    routeState.dueOpen = undefined;
+    routeState.dueProps = undefined;
+    routeState.dueMutate = vi.fn();
+    routeState.dueReset = vi.fn();
+    routeState.duePending = false;
+    routeState.dueError = false;
+    routeState.onUpdated = undefined;
+    routeState.editProps = undefined;
+    routeState.viewProps = undefined;
+    routeState.skeletonVariant = undefined;
+    routeState.navigate.mockClear();
+    routeState.bottomNavActive = undefined;
+    routeState.onDeleted = undefined;
+    routeState.onConfirmDelete = undefined;
+    routeState.onBack = undefined;
+    routeState.onRetry = undefined;
+    routeState.showSeriesWarning = undefined;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("shows the edit skeleton while the task is loading", () => {
+    routeState.task = {
+      isPending: true,
+      data: undefined,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const html = renderRoute();
+
+    expect(html).toContain("SKELETON");
+    expect(routeState.skeletonVariant).toBe("edit");
+  });
+
+  it("shows not found for a 404", () => {
+    routeState.task = {
+      isPending: false,
+      data: undefined,
+      error: new ApiError("Not found", {
+        status: 404,
+        code: "not_found",
+        requestId: "test",
+      }),
+      refetch: vi.fn(),
+    };
+
+    expect(renderRoute()).toContain("ERROR:not-found");
+  });
+
+  it("shows a load error for a non-404 failure", () => {
+    routeState.task = {
+      isPending: false,
+      data: undefined,
+      error: new ApiError("Server error", {
+        status: 500,
+        code: "internal_error",
+        requestId: "test",
+      }),
+      refetch: vi.fn(),
+    };
+
+    expect(renderRoute()).toContain("ERROR:load-error");
+  });
+
+  it("shows the edit screen when the task is loaded", () => {
+    const html = renderRoute();
+
+    expect(html).toContain("EDIT_VIEW");
+    expect(routeState.editProps?.task.id).toBe(42);
+    expect(routeState.viewProps).toBeUndefined();
+    expect(routeState.bottomNavActive).toBe("tasks");
+  });
+
+  it("goes back after saving when history allows", () => {
+    vi.stubGlobal("window", { history: { state: { idx: 1 } } });
+
+    renderRoute();
+    routeState.editProps?.onSaved(task({ title: "Новое название" }));
+
+    expect(routeState.navigate).toHaveBeenCalledWith(-1);
+  });
+
+  it("replaces with the detail path after saving without history", () => {
+    vi.stubGlobal("window", { history: { state: {} } });
+
+    renderRoute();
+    routeState.editProps?.onSaved(task({ title: "Новое название" }));
+
+    expect(routeState.navigate).toHaveBeenCalledWith("/tasks/42", {
+      replace: true,
+    });
+  });
+});
