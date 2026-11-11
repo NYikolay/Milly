@@ -3,7 +3,6 @@ import type { ReactElement, ReactNode } from "react";
 import { TaskSegments } from "~/components/tasks/task-segments";
 import type { TaskSegmentId } from "~/components/tasks/task-segments";
 import {
-  CREATE_PROJECT_HINT,
   PROJECTS_EMPTY_TEXT,
   PROJECTS_STATS_PLANNED_LABEL,
   PROJECTS_SUBTITLE,
@@ -13,7 +12,6 @@ import type { ProjectOverview } from "~/lib/projects/project-overview";
 import type { ProjectResponse } from "~/lib/projects/types";
 
 import { ArchiveProjectsRow } from "./archive-projects-row";
-import { CreateProjectButton } from "./create-project-button";
 import { EmptyProjectsCard } from "./empty-projects-card";
 import { ProjectCard } from "./project-card";
 import { ProjectStatsCard } from "./project-stats-card";
@@ -25,7 +23,6 @@ export interface ProjectsViewProps {
   openMenuProjectId: number | null;
   inlineError: ReactNode;
   onSelectSegment: (id: TaskSegmentId) => void;
-  onCreate: () => void;
   onOpenArchive: () => void;
   onShowAll: () => void;
   onOpenMenu: (projectId: number) => void;
@@ -40,7 +37,6 @@ export function ProjectsView({
   openMenuProjectId,
   inlineError,
   onSelectSegment,
-  onCreate,
   onOpenArchive,
   onShowAll,
   onOpenMenu,
@@ -82,21 +78,9 @@ export function ProjectsView({
             count={overview.archived.length}
             onOpen={onOpenArchive}
           />
-          <div className="flex flex-col gap-[10px]">
-            <CreateProjectButton onCreate={onCreate} />
-            <p className="text-[13px] leading-[1.4] text-app-text-secondary">
-              {CREATE_PROJECT_HINT}
-            </p>
-          </div>
         </>
       ) : (
         <>
-          <div className="flex flex-col gap-[10px]">
-            <CreateProjectButton onCreate={onCreate} />
-            <p className="text-[13px] leading-[1.4] text-app-text-secondary">
-              {CREATE_PROJECT_HINT}
-            </p>
-          </div>
           <ArchiveProjectsRow
             count={overview.archived.length}
             onOpen={onOpenArchive}

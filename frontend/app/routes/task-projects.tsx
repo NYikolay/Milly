@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
 import { BottomNavigationDock } from "~/components/home/bottom-navigation-dock";
+import { CreateProjectFab } from "~/components/tasks/projects/create-project-fab";
 import { DeleteProjectModal } from "~/components/tasks/projects/delete-project-modal";
 import { ProjectsErrorView } from "~/components/tasks/projects/projects-error-view";
 import { ProjectsInlineError } from "~/components/tasks/projects/projects-inline-error";
@@ -12,7 +13,7 @@ import { useArchiveProject } from "~/hooks/use-archive-project";
 import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
 import { useProjectDeleteFlow } from "~/hooks/use-project-delete-flow";
 import { useTaskSegmentNavigation } from "~/hooks/use-task-segment-navigation";
-import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
+import { CONTENT_BOTTOM_PADDING_WITH_FAB } from "~/lib/layout";
 import { buildProjectOverview } from "~/lib/projects/project-overview";
 import { projectsOverviewQueryOptions } from "~/lib/projects/projects-query";
 import type { ProjectResponse } from "~/lib/projects/types";
@@ -73,7 +74,7 @@ export default function TaskProjects() {
     <main className="flex flex-1 flex-col">
       <div
         className="flex flex-1 flex-col gap-2 px-4"
-        style={{ paddingBottom: CONTENT_BOTTOM_PADDING }}
+        style={{ paddingBottom: CONTENT_BOTTOM_PADDING_WITH_FAB }}
       >
         {query.isPending ? (
           <ProjectsPageSkeleton />
@@ -92,7 +93,6 @@ export default function TaskProjects() {
             }
             onArchive={handleArchive}
             onCloseMenu={() => setOpenMenuProjectId(null)}
-            onCreate={handleCreate}
             onDelete={handleDelete}
             onOpenArchive={handleOpenArchive}
             onOpenMenu={handleOpenMenu}
@@ -107,6 +107,7 @@ export default function TaskProjects() {
           />
         )}
       </div>
+      <CreateProjectFab onClick={handleCreate} />
       <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
       <DeleteProjectModal {...deleteFlow.modalProps} />
     </main>

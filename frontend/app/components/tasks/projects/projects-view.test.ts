@@ -73,7 +73,6 @@ function render(props: Partial<RenderProps> & { overview: ProjectOverview }): st
         openMenuProjectId: null,
         inlineError: null,
         onSelectSegment: () => undefined,
-        onCreate: () => undefined,
         onOpenArchive: () => undefined,
         onShowAll: () => undefined,
         onOpenMenu: () => undefined,
@@ -96,15 +95,6 @@ function projectTab(html: string): string {
   return tab ?? "";
 }
 
-function button(html: string, label: string): string {
-  const buttons = html.match(/<button[\s\S]*?<\/button>/g) ?? [];
-  const match = buttons.find((entry) => entry.includes(label));
-
-  expect(match).toBeDefined();
-
-  return match ?? "";
-}
-
 function cardCount(html: string): number {
   return html.match(/role="progressbar"/g)?.length ?? 0;
 }
@@ -122,18 +112,16 @@ describe("ProjectsView", () => {
     expect(html).toContain(">4<");
     expect(html).toContain(">18<");
     expect(html).toContain("задач в планах");
-    expect(html).toContain("Создать проект");
-    expect(html).toContain("Разделяйте большие планы на маленькие шаги.");
+    expect(html).not.toContain("Создать проект");
+    expect(html).not.toContain("Разделяйте большие планы на маленькие шаги.");
     expect(html).toContain("Архив проектов");
     expect(html).toContain(">2<");
     expect(html).toContain("Мои проекты");
     expect(cardCount(html)).toBe(4);
 
-    const create = html.indexOf("Создать проект");
     const archive = html.indexOf("Архив проектов");
     const section = html.indexOf("Мои проекты");
 
-    expect(create).toBeLessThan(archive);
     expect(archive).toBeLessThan(section);
   });
 
@@ -144,16 +132,14 @@ describe("ProjectsView", () => {
     expect(html).toContain("Действующие проекты отсутствуют");
     expect(html).toContain("Архив проектов");
     expect(cardCount(html)).toBe(0);
+    expect(html).not.toContain("Создать проект");
+    expect(html).not.toContain("Разделяйте большие планы на маленькие шаги.");
     expect(html).not.toContain("Посмотреть все");
 
     const empty = html.indexOf("Действующие проекты отсутствуют");
     const archive = html.indexOf("Архив проектов");
-    const create = html.indexOf("Создать проект");
-    const hint = html.indexOf("Разделяйте большие планы на маленькие шаги.");
 
     expect(empty).toBeLessThan(archive);
-    expect(archive).toBeLessThan(create);
-    expect(create).toBeLessThan(hint);
 
     expect(html).toMatch(
       /<section[^>]*class="[^"]*pt-4[^"]*"[^>]*>[\s\S]*?Действующие проекты отсутствуют[\s\S]*?<\/section>/,
@@ -177,16 +163,6 @@ describe("ProjectsView", () => {
 
     expect(cardCount(expanded)).toBe(5);
     expect(expanded).not.toContain("Посмотреть все");
-  });
-
-  it("renders an active create button", () => {
-    const html = render({
-      overview: overviewOf(activeProjects(2), []),
-    });
-
-    expect(button(html, "Создать проект")).not.toContain(
-      'aria-disabled="true"',
-    );
   });
 
   it("renders the inline error between the header and the stats", () => {

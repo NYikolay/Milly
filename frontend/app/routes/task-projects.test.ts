@@ -32,7 +32,6 @@ interface ProjectsViewState {
   openMenuProjectId: number | null;
   inlineError: ReactNode;
   onSelectSegment: (id: TaskSegmentId) => void;
-  onCreate: () => void;
   onOpenArchive: () => void;
   onShowAll: () => void;
   onOpenMenu: (projectId: number) => void;
@@ -70,6 +69,7 @@ const routeState = vi.hoisted(() => ({
   errorProps: undefined as ProjectsErrorViewState | undefined,
   inlineErrorProps: undefined as InlineErrorState | undefined,
   modalProps: undefined as DeleteModalState | undefined,
+  fabOnClick: undefined as (() => void) | undefined,
   bottomNavActive: undefined as string | undefined,
   bottomNavSelect: undefined as ((id: string) => void) | undefined,
   onSelectTab: vi.fn(),
@@ -177,6 +177,14 @@ vi.mock("~/components/tasks/projects/projects-page-skeleton", () => ({
   ProjectsPageSkeleton: () => createElement("div", null, "SKELETON"),
 }));
 
+vi.mock("~/components/tasks/projects/create-project-fab", () => ({
+  CreateProjectFab: ({ onClick }: { onClick: () => void }) => {
+    routeState.fabOnClick = onClick;
+
+    return createElement("div", null, "FAB");
+  },
+}));
+
 vi.mock("~/components/tasks/projects/projects-error-view", () => ({
   ProjectsErrorView: (props: ProjectsErrorViewState) => {
     routeState.errorProps = props;
@@ -259,6 +267,7 @@ describe("TaskProjects route", () => {
     routeState.errorProps = undefined;
     routeState.inlineErrorProps = undefined;
     routeState.modalProps = undefined;
+    routeState.fabOnClick = undefined;
     routeState.bottomNavActive = undefined;
     routeState.bottomNavSelect = undefined;
     routeState.onSelectTab.mockClear();
@@ -334,6 +343,7 @@ describe("TaskProjects route", () => {
     const html = renderRoute();
 
     expect(html).toContain("VIEW");
+    expect(html).toContain("calc(145px");
     expect(routeState.queryOptions).toBe(projectsOverviewQueryOptions);
     expect(routeState.viewProps?.overview.active.map((item) => item.id)).toEqual(
       [10, 11],
@@ -382,7 +392,7 @@ describe("TaskProjects route", () => {
   it("opens project creation with a selection haptic", () => {
     renderRoute();
 
-    routeState.viewProps?.onCreate();
+    routeState.fabOnClick?.();
 
     expect(routeState.selection).toHaveBeenCalledTimes(1);
     expect(routeState.navigate).toHaveBeenCalledWith("/tasks/projects/new");
