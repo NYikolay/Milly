@@ -80,6 +80,13 @@ function render(props: Partial<TaskDetailCardProps> = {}): string {
   );
 }
 
+function projectRowOpeningTag(html: string): string {
+  const labelIndex = html.indexOf(">Проект<");
+  const rowStart = html.lastIndexOf("<div", labelIndex);
+
+  return html.slice(rowStart, html.indexOf(">", rowStart) + 1);
+}
+
 describe("TaskDetailCard", () => {
   it("renders all five property rows and their values", () => {
     const html = render({
@@ -110,7 +117,7 @@ describe("TaskDetailCard", () => {
     expect(html).toContain("calendar.svg");
     expect(html).toContain("bell.svg");
     expect(html).toContain("flag.svg");
-    expect(html).toContain("tag.svg");
+    expect(html).not.toContain("tag.svg");
     expect(html).toContain("tag-raw.svg");
     expect(html).toContain("folder.svg");
     expect(html).toContain("chevron-right.svg");
@@ -203,7 +210,7 @@ describe("TaskDetailCard", () => {
     });
     expect(html).toContain("Нет");
     expect(html).toContain("Без проекта");
-    expect(html).not.toContain("tag-raw.svg");
+    expect(html.match(/tag-raw\.svg/g)?.length).toBe(2);
   });
 
   it("falls back to app-success for an unknown label color", () => {
@@ -252,5 +259,35 @@ describe("TaskDetailCard", () => {
 
     expect(dueRow).toContain("text-app-accent");
     expect(dueRow).not.toContain("text-app-destructive");
+  });
+
+  it("uses the outline tag icon for the labels row", () => {
+    const html = render({ task: task({ labels: [{ id: 3, name: "Личное" }] }) });
+
+    expect(html.match(/tag-raw\.svg/g)?.length).toBe(4);
+    expect(html).not.toContain("tag.svg");
+  });
+
+  it("renders the edit content row and keeps the project divider", () => {
+    const html = render({ onEditClick: () => undefined });
+
+    expect(html).toContain('aria-label="Изменить название и описание задачи"');
+    expect(html).toContain("Изменить название и описание задачи");
+    expect(html).toContain("edit.svg");
+    expect(html).toContain("text-app-accent");
+    expect(html).toContain("border-t border-app-stroke");
+    expect(projectRowOpeningTag(html)).toContain(
+      "border-b border-app-stroke",
+    );
+  });
+
+  it("does not render the edit content row without a handler", () => {
+    const html = render();
+
+    expect(html).not.toContain("Изменить название и описание задачи");
+    expect(html).not.toContain("edit.svg");
+    expect(projectRowOpeningTag(html)).not.toContain(
+      "border-b border-app-stroke",
+    );
   });
 });

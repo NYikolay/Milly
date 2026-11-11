@@ -3,9 +3,9 @@ import type { ReactElement, ReactNode } from "react";
 import bellIcon from "~/assets/icons/bell.svg?no-inline";
 import calendarIcon from "~/assets/icons/calendar.svg?no-inline";
 import chevronRightIcon from "~/assets/icons/chevron-right.svg?no-inline";
+import editIcon from "~/assets/icons/edit.svg?no-inline";
 import flagIcon from "~/assets/icons/flag.svg?no-inline";
 import folderIcon from "~/assets/icons/folder.svg?no-inline";
-import tagIcon from "~/assets/icons/tag.svg?no-inline";
 import tagRawIcon from "~/assets/icons/tag-raw.svg?no-inline";
 
 import { AssetIcon } from "~/components/ui/asset-icon";
@@ -29,6 +29,7 @@ export interface TaskDetailCardProps {
   timeZone: string;
   now: Date;
   isDueDateWarning?: boolean;
+  onEditClick?: () => void;
   onDueClick?: () => void;
   onLabelsClick?: () => void;
   onPriorityClick?: () => void;
@@ -115,6 +116,7 @@ export function TaskDetailCard({
   timeZone,
   now,
   isDueDateWarning = false,
+  onEditClick,
   onDueClick,
   onLabelsClick,
   onPriorityClick,
@@ -172,7 +174,7 @@ export function TaskDetailCard({
       />
       <DetailRow
         ariaLabel="Изменить метки"
-        iconSrc={tagIcon}
+        iconSrc={tagRawIcon}
         isLast={false}
         label="Метки"
         onClick={onLabelsClick}
@@ -181,12 +183,25 @@ export function TaskDetailCard({
       <DetailRow
         ariaLabel="Изменить проект"
         iconSrc={folderIcon}
-        isLast
+        isLast={onEditClick === undefined}
         label="Проект"
         onClick={onProjectClick}
         value={project?.name ?? "Без проекта"}
         valueClassName="text-app-text-secondary"
       />
+      {onEditClick ? (
+        <button
+          aria-label="Изменить название и описание задачи"
+          className="flex h-[47px] w-full items-center gap-[5px] border-t border-app-stroke text-left text-app-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70"
+          onClick={onEditClick}
+          type="button"
+        >
+          <AssetIcon className="size-[18px] shrink-0" src={editIcon} />
+          <span className="text-[15px] leading-[1.3]">
+            Изменить название и описание задачи
+          </span>
+        </button>
+      ) : null}
     </div>
   );
 }
