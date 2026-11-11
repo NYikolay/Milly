@@ -66,7 +66,7 @@ describe("ProjectCreateView", () => {
 
     expect(html).toContain('aria-label="Разделы задач"');
     expect(html).toContain(">Проекты<");
-    expect(html).toContain("Создание проекта");
+    expect(html).toContain(">Создание проекта</h1>");
     expect(html).toContain('placeholder="Название"');
     expect(html).toContain("Создать");
   });
@@ -74,7 +74,8 @@ describe("ProjectCreateView", () => {
   it("renders the edit title in edit mode", () => {
     const html = render({ mode: "edit" });
 
-    expect(html).toContain("Редактирование проекта");
+    expect(html).toContain(">Редактирование проекта</h1>");
+    expect(html).not.toContain(">Создание проекта</h1>");
     expect(html).toContain('aria-label="Редактирование проекта"');
   });
 
