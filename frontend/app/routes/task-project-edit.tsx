@@ -97,13 +97,7 @@ export default function TaskProjectEdit() {
   let content: ReactNode;
 
   if (!isValidId || isNotFound) {
-    content = (
-      <ProjectEditError
-        kind="not-found"
-        onBack={handleBack}
-        onRetry={handleBack}
-      />
-    );
+    content = <ProjectEditError kind="not-found" onBack={handleBack} />;
   } else if (query.isPending) {
     content = <ProjectCreateSkeleton mode="edit" />;
   } else if (query.data === undefined) {

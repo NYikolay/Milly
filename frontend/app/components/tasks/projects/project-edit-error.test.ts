@@ -10,7 +10,6 @@ describe("ProjectEditError", () => {
       createElement(ProjectEditError, {
         kind: "not-found",
         onBack: () => undefined,
-        onRetry: () => undefined,
       }),
     );
 

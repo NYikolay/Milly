@@ -7,7 +7,9 @@ app/
     errors/                   # ErrorScreen, AppErrorPage, AppErrorBoundary
     home/                     # секции главного экрана
     layout/app-shell.tsx      # каркас с safe-area и max-w-md
-    tasks/detail/             # экран деталей, карточка, модалка удаления
+    tasks/detail/             # экран деталей и редактирования, карточка, модалка удаления
+      task-detail-screen.tsx  # оболочка /tasks/:id и /tasks/:id/edit: данные, удаление, навигация
+      task-edit-screen.tsx    # форма редактирования названия/описания и сохранение
       task-due-sheet.tsx      # шторка «Дата и время задачи»
     tasks/labels/             # экран «Выбор меток задачи»
       create-label-sheet.tsx  # шторка создания метки: шаги формы и цвета
@@ -15,10 +17,10 @@ app/
       label-color-step.tsx    # шаг выбора цвета из палитры
     tasks/priority/           # экран «Приоритет задачи»
     tasks/project/            # экран «Выбор проекта»
-    tasks/projects/           # экраны «Проекты», «Создание проекта» и «Архив проектов»:
-                              #   статистика, карточки, меню, модалка удаления, форма
-                              #   создания, скелетоны, ошибки
-      project-create-view.tsx     # экран создания: сегменты и форма
+    tasks/projects/           # экраны «Проекты», «Создание проекта», «Редактирование проекта»
+                              #   и «Архив проектов»: статистика, карточки, меню, модалка
+                              #   удаления, формы создания/редактирования, скелетоны, ошибки
+      project-create-view.tsx     # экран создания/редактирования: сегменты и форма
       project-create-form.tsx     # предпросмотр, поля, сетки, submit
       project-color-grid.tsx      # палитра цветов, состояния и выбор
       project-icon-grid.tsx       # 22 иконки проекта и выбор
@@ -50,6 +52,8 @@ app/
     use-task-segment-navigation.ts  # навигация «Сегодня»/«Поиск задач»/«Проекты»
     use-telegram-back-button.ts  # Telegram BackButton 6.1+ с колбэком возврата
     use-today-tasks.ts        # данные и завершение задач на сегодня
+    use-update-project.ts     # PATCH /projects/{id}, кэш детали и списков, haptics и toast
+    use-update-task-content.ts  # PATCH названия/описания задачи, кэш, haptics
     use-update-task-due.ts    # PATCH срока, кэш, haptics
     use-update-task-labels.ts  # PATCH меток, оптимистичный кэш, scope
     use-update-task-priority.ts  # PATCH приоритета, оптимистичный кэш, haptics
@@ -69,13 +73,14 @@ app/
       label-create.ts         # схема формы, шаги шторки и тексты ошибок
       label-toasts.ts         # toast «Метка создана»
       labels-query.ts         # ключ и query options меток
-    projects/                 # API проектов: список и обзор с архивом, create,
+    projects/                 # API проектов: список, обзор, create, update, detail,
                               #   archive/unarchive/delete, помощники обзора, иконки, тосты и типы
       project-create.ts       # схема формы создания, payload, сортировка вставки, ошибки
+      project-update.ts       # payload PATCH и тексты ошибок редактирования проекта
       project-overview.ts     # split active/archived, статистика и подписи карточек
       project-icons.ts        # маппинг иконок проектов и fallback file.svg
-      project-toasts.ts       # success/error тосты создания, архива и удаления
-      projects-query.ts       # ключи ["projects"] и ["projects","overview"], query options
+      project-toasts.ts       # success/error тосты создания, редактирования, архива и удаления
+      projects-query.ts       # ключи ["projects"], ["projects","overview"], ["projects","detail",id]
     telegram/                 # client, types, bot-link
     tasks/                    # модель формы, payload, API задач/серий, date-time,
                               #   priority и временный источник данных главного экрана
@@ -83,6 +88,7 @@ app/
       today-tasks-cache.ts    # кэш и оптимистичное завершение задач
       task-detail.ts          # форматирование деталей: срок, создание, напоминания, метки
       task-detail-cache.ts    # ключ ["tasks","detail",id], оптимистичное завершение, приоритет, проект и метки
+      task-edit.ts            # схема формы, payload и ошибки редактирования названия/описания
       task-due.ts             # начальный черновик и payload срока
       reminders.ts            # модель, payload и опции правил напоминаний
       search-tasks-cache.ts   # кэш и оптимистичное завершение задач поиска
@@ -104,11 +110,13 @@ app/
     home.tsx                  # главный экран на /
     tasks.tsx                 # экран «Задачи на сегодня» на /tasks
     task-detail.tsx           # экран деталей на /tasks/:id
+    task-edit.tsx             # экран редактирования задачи на /tasks/:id/edit
     task-labels.tsx           # экран «Выбор меток задачи» на /tasks/:id/labels
     task-reminders.tsx        # экран «Автоматические напоминания» на /tasks/:id/reminders
     task-priority.tsx         # экран «Приоритет задачи» на /tasks/:id/priority
     task-project.tsx          # экран «Выбор проекта» на /tasks/:id/project
     task-project-create.tsx   # экран «Создание проекта» на /tasks/projects/new
+    task-project-edit.tsx     # экран «Редактирование проекта» на /tasks/projects/:id/edit
     task-projects.tsx         # экран «Проекты» на /tasks/projects
     task-projects-archive.tsx # экран «Архив проектов» на /tasks/projects/archive
     task-search.tsx           # экран «Поиск задач» на /tasks/search

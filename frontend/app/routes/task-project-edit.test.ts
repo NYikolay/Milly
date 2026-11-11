@@ -51,7 +51,7 @@ interface ViewState {
 interface ErrorState {
   kind: "not-found" | "load-error";
   onBack: () => void;
-  onRetry: () => void;
+  onRetry?: () => void;
 }
 
 interface SkeletonState {
@@ -469,7 +469,7 @@ describe("TaskProjectEdit route", () => {
 
     expect(renderRoute()).toContain("ERROR:load-error");
 
-    routeState.errorProps?.onRetry();
+    routeState.errorProps?.onRetry?.();
 
     expect(refetch).toHaveBeenCalledTimes(1);
   });

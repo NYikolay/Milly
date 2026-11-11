@@ -74,7 +74,44 @@ const routeState = vi.hoisted(() => ({
   onBack: undefined as (() => void) | undefined,
   onRetry: undefined as (() => void) | undefined,
   showSeriesWarning: undefined as boolean | undefined,
+  effectCleanups: [] as Array<() => void>,
+  stateSlots: [] as unknown[],
+  stateCursor: 0,
 }));
+
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>();
+
+  return {
+    ...actual,
+    useState: (initial: unknown) => {
+      const index = routeState.stateCursor++;
+
+      if (!(index in routeState.stateSlots)) {
+        routeState.stateSlots[index] =
+          typeof initial === "function" ? (initial as () => unknown)() : initial;
+      }
+
+      function setState(next: unknown): void {
+        const previous = routeState.stateSlots[index];
+
+        routeState.stateSlots[index] =
+          typeof next === "function"
+            ? (next as (previous: unknown) => unknown)(previous)
+            : next;
+      }
+
+      return [routeState.stateSlots[index], setState];
+    },
+    useEffect: (effect: () => void | (() => void)) => {
+      const cleanup = effect();
+
+      if (typeof cleanup === "function") {
+        routeState.effectCleanups.push(cleanup);
+      }
+    },
+  };
+});
 
 vi.mock("@tanstack/react-query", () => ({
   queryOptions: (options: unknown) => options,
@@ -234,6 +271,8 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
 }
 
 function renderRoute(): string {
+  routeState.stateCursor = 0;
+
   return renderToStaticMarkup(createElement(TaskEdit));
 }
 
@@ -271,6 +310,9 @@ describe("TaskEdit route", () => {
     routeState.onBack = undefined;
     routeState.onRetry = undefined;
     routeState.showSeriesWarning = undefined;
+    routeState.effectCleanups.length = 0;
+    routeState.stateSlots.length = 0;
+    routeState.stateCursor = 0;
   });
 
   afterEach(() => {
@@ -364,5 +406,15 @@ describe("TaskEdit route", () => {
     expect(routeState.navigate).toHaveBeenCalledWith("/tasks/42", {
       replace: true,
     });
+  });
+
+  it("does not force navigation after unmount", () => {
+    vi.stubGlobal("window", { history: { state: { idx: 1 } } });
+
+    renderRoute();
+    routeState.effectCleanups.forEach((cleanup) => cleanup());
+    routeState.editProps?.onSaved(task({ title: "Новое название" }));
+
+    expect(routeState.navigate).not.toHaveBeenCalled();
   });
 });

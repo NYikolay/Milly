@@ -1,17 +1,11 @@
 import type { ReactElement } from "react";
 
-export interface ProjectEditErrorProps {
-  kind: "not-found" | "load-error";
-  onBack: () => void;
-  onRetry: () => void;
-}
+export type ProjectEditErrorProps =
+  | { kind: "not-found"; onBack: () => void }
+  | { kind: "load-error"; onBack: () => void; onRetry: () => void };
 
-export function ProjectEditError({
-  kind,
-  onBack,
-  onRetry,
-}: ProjectEditErrorProps): ReactElement {
-  const isNotFound = kind === "not-found";
+export function ProjectEditError(props: ProjectEditErrorProps): ReactElement {
+  const isNotFound = props.kind === "not-found";
 
   return (
     <div className="pt-4">
@@ -24,7 +18,7 @@ export function ProjectEditError({
         </p>
         <button
           className="self-start text-[15px] font-semibold text-app-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
-          onClick={isNotFound ? onBack : onRetry}
+          onClick={props.kind === "not-found" ? props.onBack : props.onRetry}
           type="button"
         >
           {isNotFound ? "Назад" : "Повторить"}

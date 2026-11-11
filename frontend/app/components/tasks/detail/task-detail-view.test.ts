@@ -90,6 +90,7 @@ describe("TaskDetailView", () => {
     });
 
     expect(html).toContain("FOOTER_ACTION");
+    expect(html).toContain('<div class="pt-[15px]">');
     expect(html.indexOf("FOOTER_ACTION")).toBeGreaterThan(
       html.indexOf("Удалить задачу"),
     );

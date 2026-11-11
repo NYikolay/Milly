@@ -115,6 +115,8 @@ export function TaskDetailScreen({
   }
 
   function handleSaved() {
+    if (!isMountedRef.current) return;
+
     if (shouldGoBack(window.history.state)) {
       void navigate(-1);
       return;

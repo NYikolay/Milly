@@ -131,7 +131,7 @@ export function TaskDetailView({
           Удалить задачу
         </button>
       </div>
-      {footerAction ? <div className="pt-[10px]">{footerAction}</div> : null}
+      {footerAction ? <div className="pt-[15px]">{footerAction}</div> : null}
     </div>
   );
 }

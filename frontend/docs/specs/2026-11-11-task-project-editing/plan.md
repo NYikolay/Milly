@@ -252,7 +252,7 @@ Expected: FAIL — новых пропов нет, edit row не прокиды�
 - после `<div className="flex flex-col gap-[10px] pt-[15px]">` с двумя кнопками рендерить:
 
 ```tsx
-{footerAction ? <div className="pt-[10px]">{footerAction}</div> : null}
+{footerAction ? <div className="pt-[15px]">{footerAction}</div> : null}
 ```
 
 - [ ] **Step 4: Запустить тесты view**
