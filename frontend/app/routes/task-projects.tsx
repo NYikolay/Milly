@@ -59,6 +59,12 @@ export default function TaskProjects() {
     setOpenMenuProjectId(projectId);
   }
 
+  function handleEdit(projectId: number) {
+    haptics.selection();
+    setOpenMenuProjectId(null);
+    void navigate(`/tasks/projects/${projectId}/edit`);
+  }
+
   function handleArchive(projectId: number) {
     haptics.selection();
     setOpenMenuProjectId(null);
@@ -94,6 +100,7 @@ export default function TaskProjects() {
             onArchive={handleArchive}
             onCloseMenu={() => setOpenMenuProjectId(null)}
             onDelete={handleDelete}
+            onEdit={handleEdit}
             onOpenArchive={handleOpenArchive}
             onOpenMenu={handleOpenMenu}
             onSelectSegment={onSelectSegment}

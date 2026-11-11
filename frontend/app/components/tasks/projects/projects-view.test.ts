@@ -1,14 +1,35 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildProjectOverview } from "~/lib/projects/project-overview";
 import type { ProjectOverview } from "~/lib/projects/project-overview";
 import type { ProjectResponse } from "~/lib/projects/types";
 
+import type { ProjectCardProps } from "./project-card";
 import { ProjectsView } from "./projects-view";
 import type { ProjectsViewProps } from "./projects-view";
+
+const cardState = vi.hoisted(() => ({
+  props: [] as ProjectCardProps[],
+}));
+
+vi.mock("./project-card", () => ({
+  ProjectCard: (props: ProjectCardProps) => {
+    cardState.props.push(props);
+
+    return createElement(
+      "div",
+      { role: "progressbar" },
+      `CARD:${props.project.id}`,
+    );
+  },
+}));
+
+beforeEach(() => {
+  cardState.props.length = 0;
+});
 
 function project(
   id: number,
@@ -77,6 +98,7 @@ function render(props: Partial<RenderProps> & { overview: ProjectOverview }): st
         onShowAll: () => undefined,
         onOpenMenu: () => undefined,
         onCloseMenu: () => undefined,
+        onEdit: () => undefined,
         onArchive: () => undefined,
         onDelete: () => undefined,
         ...props,
@@ -186,5 +208,17 @@ describe("ProjectsView", () => {
 
     expect(html).not.toContain("dark:");
     expect(html).not.toContain("Основная навигация");
+  });
+
+  it("forwards edit actions with the project id", () => {
+    const onEdit = vi.fn();
+
+    render({ overview: overviewOf(activeProjects(2), []), onEdit });
+
+    const card = cardState.props.find((props) => props.project.id === 2);
+
+    card?.onEdit();
+
+    expect(onEdit).toHaveBeenCalledWith(2);
   });
 });

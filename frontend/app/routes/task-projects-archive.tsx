@@ -62,6 +62,12 @@ export default function TaskProjectsArchive() {
     setOpenMenuProjectId(projectId);
   }
 
+  function handleEdit(projectId: number) {
+    haptics.selection();
+    setOpenMenuProjectId(null);
+    void navigate(`/tasks/projects/${projectId}/edit`);
+  }
+
   function handleUnarchive(projectId: number) {
     haptics.selection();
     setOpenMenuProjectId(null);
@@ -96,6 +102,7 @@ export default function TaskProjectsArchive() {
             }
             onCloseMenu={() => setOpenMenuProjectId(null)}
             onDelete={handleDelete}
+            onEdit={handleEdit}
             onOpenMenu={handleOpenMenu}
             onSelectSegment={onSelectSegment}
             onUnarchive={handleUnarchive}

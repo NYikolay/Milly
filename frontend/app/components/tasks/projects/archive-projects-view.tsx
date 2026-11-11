@@ -23,6 +23,7 @@ export interface ArchiveProjectsViewProps {
   onSelectSegment: (id: TaskSegmentId) => void;
   onOpenMenu: (projectId: number) => void;
   onCloseMenu: () => void;
+  onEdit: (projectId: number) => void;
   onUnarchive: (projectId: number) => void;
   onDelete: (project: ProjectResponse) => void;
 }
@@ -34,6 +35,7 @@ export function ArchiveProjectsView({
   onSelectSegment,
   onOpenMenu,
   onCloseMenu,
+  onEdit,
   onUnarchive,
   onDelete,
 }: ArchiveProjectsViewProps): ReactElement {
@@ -72,6 +74,7 @@ export function ArchiveProjectsView({
                 onArchive={() => undefined}
                 onCloseMenu={onCloseMenu}
                 onDelete={() => onDelete(project)}
+                onEdit={() => onEdit(project.id)}
                 onOpenMenu={() => onOpenMenu(project.id)}
                 onUnarchive={() => onUnarchive(project.id)}
                 project={project}

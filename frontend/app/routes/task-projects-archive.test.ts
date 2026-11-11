@@ -33,6 +33,7 @@ interface ArchiveProjectsViewState {
   onSelectSegment: (id: TaskSegmentId) => void;
   onOpenMenu: (projectId: number) => void;
   onCloseMenu: () => void;
+  onEdit: (projectId: number) => void;
   onUnarchive: (projectId: number) => void;
   onDelete: (project: ProjectResponse) => void;
 }
@@ -402,6 +403,20 @@ describe("TaskProjectsArchive route", () => {
 
     expect(routeState.navigate).toHaveBeenCalledWith(-1);
     expect(routeState.selection).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens project editing with a selection haptic and closes the menu", () => {
+    renderRoute();
+    routeState.viewProps?.onOpenMenu(1);
+    renderRoute();
+    routeState.viewProps?.onEdit(1);
+
+    expect(routeState.selection).toHaveBeenCalledTimes(2);
+    expect(routeState.navigate).toHaveBeenCalledWith("/tasks/projects/1/edit");
+
+    renderRoute();
+
+    expect(routeState.viewProps?.openMenuProjectId).toBeNull();
   });
 
   it("unarchives a project and closes the menu", () => {

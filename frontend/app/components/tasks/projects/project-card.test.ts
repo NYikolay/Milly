@@ -1,10 +1,27 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ProjectResponse } from "~/lib/projects/types";
 
+import type { ProjectActionsMenuProps } from "./project-actions-menu";
 import { ProjectCard } from "./project-card";
+
+const menuState = vi.hoisted(() => ({
+  props: undefined as ProjectActionsMenuProps | undefined,
+}));
+
+vi.mock("./project-actions-menu", () => ({
+  ProjectActionsMenu: (props: ProjectActionsMenuProps) => {
+    menuState.props = props;
+
+    return createElement("div", null, "MENU");
+  },
+}));
+
+beforeEach(() => {
+  menuState.props = undefined;
+});
 
 function project(overrides: Partial<ProjectResponse> = {}): ProjectResponse {
   return {
@@ -30,6 +47,7 @@ describe("ProjectCard", () => {
         menuOpen: false,
         onOpenMenu: () => undefined,
         onCloseMenu: () => undefined,
+        onEdit: () => undefined,
         onArchive: () => undefined,
         onUnarchive: () => undefined,
         onDelete: () => undefined,
@@ -54,6 +72,7 @@ describe("ProjectCard", () => {
         menuOpen: false,
         onOpenMenu: () => undefined,
         onCloseMenu: () => undefined,
+        onEdit: () => undefined,
         onArchive: () => undefined,
         onUnarchive: () => undefined,
         onDelete: () => undefined,
@@ -62,5 +81,25 @@ describe("ProjectCard", () => {
 
     expect(html).toContain("Задач нет");
     expect(html).toContain("width:4px");
+  });
+
+  it("forwards the edit handler to the actions menu", () => {
+    const onEdit = vi.fn();
+    const html = renderToStaticMarkup(
+      createElement(ProjectCard, {
+        project: project(),
+        menuMode: "active",
+        menuOpen: true,
+        onOpenMenu: () => undefined,
+        onCloseMenu: () => undefined,
+        onEdit,
+        onArchive: () => undefined,
+        onUnarchive: () => undefined,
+        onDelete: () => undefined,
+      }),
+    );
+
+    expect(html).toContain("MENU");
+    expect(menuState.props?.onEdit).toBe(onEdit);
   });
 });

@@ -27,6 +27,7 @@ export interface ProjectsViewProps {
   onShowAll: () => void;
   onOpenMenu: (projectId: number) => void;
   onCloseMenu: () => void;
+  onEdit: (projectId: number) => void;
   onArchive: (projectId: number) => void;
   onDelete: (project: ProjectResponse) => void;
 }
@@ -41,6 +42,7 @@ export function ProjectsView({
   onShowAll,
   onOpenMenu,
   onCloseMenu,
+  onEdit,
   onArchive,
   onDelete,
 }: ProjectsViewProps): ReactElement {
@@ -100,6 +102,7 @@ export function ProjectsView({
                   onArchive={() => onArchive(project.id)}
                   onCloseMenu={onCloseMenu}
                   onDelete={() => onDelete(project)}
+                  onEdit={() => onEdit(project.id)}
                   onOpenMenu={() => onOpenMenu(project.id)}
                   onUnarchive={() => undefined}
                   project={project}

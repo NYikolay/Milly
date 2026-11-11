@@ -36,6 +36,7 @@ interface ProjectsViewState {
   onShowAll: () => void;
   onOpenMenu: (projectId: number) => void;
   onCloseMenu: () => void;
+  onEdit: (projectId: number) => void;
   onArchive: (projectId: number) => void;
   onDelete: (project: ProjectResponse) => void;
 }
@@ -428,6 +429,20 @@ describe("TaskProjects route", () => {
     expect(routeState.viewProps?.openMenuProjectId).toBe(10);
 
     routeState.viewProps?.onCloseMenu();
+
+    renderRoute();
+
+    expect(routeState.viewProps?.openMenuProjectId).toBeNull();
+  });
+
+  it("opens project editing with a selection haptic and closes the menu", () => {
+    renderRoute();
+    routeState.viewProps?.onOpenMenu(1);
+    renderRoute();
+    routeState.viewProps?.onEdit(1);
+
+    expect(routeState.selection).toHaveBeenCalledTimes(2);
+    expect(routeState.navigate).toHaveBeenCalledWith("/tasks/projects/1/edit");
 
     renderRoute();
 

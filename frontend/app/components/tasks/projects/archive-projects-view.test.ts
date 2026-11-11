@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildProjectOverview } from "~/lib/projects/project-overview";
 import type { ProjectOverview } from "~/lib/projects/project-overview";
@@ -8,6 +8,27 @@ import type { ProjectResponse } from "~/lib/projects/types";
 
 import { ArchiveProjectsView } from "./archive-projects-view";
 import type { ArchiveProjectsViewProps } from "./archive-projects-view";
+import type { ProjectCardProps } from "./project-card";
+
+const cardState = vi.hoisted(() => ({
+  props: [] as ProjectCardProps[],
+}));
+
+vi.mock("./project-card", () => ({
+  ProjectCard: (props: ProjectCardProps) => {
+    cardState.props.push(props);
+
+    return createElement(
+      "div",
+      { role: "progressbar" },
+      `CARD:${props.project.id}`,
+    );
+  },
+}));
+
+beforeEach(() => {
+  cardState.props.length = 0;
+});
 
 function project(
   id: number,
@@ -70,6 +91,7 @@ function render(props: Partial<RenderProps> & { overview: ProjectOverview }): st
       onSelectSegment: () => undefined,
       onOpenMenu: () => undefined,
       onCloseMenu: () => undefined,
+      onEdit: () => undefined,
       onUnarchive: () => undefined,
       onDelete: () => undefined,
       ...props,
@@ -126,17 +148,31 @@ describe("ArchiveProjectsView", () => {
     expect(cardCount(html)).toBe(0);
   });
 
-  it("renders archived card menus in the archived mode", () => {
+  it("renders archived cards in the archived mode", () => {
     const archived = archivedProjects(2);
-    const html = render({
+
+    render({
       overview: overviewOf([], archived),
       openMenuProjectId: archived[0]?.id ?? null,
     });
 
-    expect(html).toContain('role="menu"');
-    expect(html).toContain("Восстановить из архива");
-    expect(html).toContain("Удалить");
-    expect(html).not.toContain("Перенести в архив");
+    expect(cardState.props).toHaveLength(2);
+    expect(
+      cardState.props.every((props) => props.menuMode === "archived"),
+    ).toBe(true);
+    expect(cardState.props[0]?.menuOpen).toBe(true);
+  });
+
+  it("forwards edit actions with the project id", () => {
+    const onEdit = vi.fn();
+
+    render({ overview: overviewOf([], archivedProjects(2)), onEdit });
+
+    const card = cardState.props.find((props) => props.project.id === 101);
+
+    card?.onEdit();
+
+    expect(onEdit).toHaveBeenCalledWith(101);
   });
 
   it("renders the inline error between the header and the stats", () => {

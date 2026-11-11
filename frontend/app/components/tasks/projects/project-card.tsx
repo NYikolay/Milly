@@ -18,6 +18,7 @@ export interface ProjectCardProps {
   menuOpen: boolean;
   onOpenMenu: () => void;
   onCloseMenu: () => void;
+  onEdit: () => void;
   onArchive: () => void;
   onUnarchive: () => void;
   onDelete: () => void;
@@ -29,6 +30,7 @@ export function ProjectCard({
   menuOpen,
   onOpenMenu,
   onCloseMenu,
+  onEdit,
   onArchive,
   onUnarchive,
   onDelete,
@@ -100,6 +102,7 @@ export function ProjectCard({
           onArchive={onArchive}
           onClose={onCloseMenu}
           onDelete={onDelete}
+          onEdit={onEdit}
           onUnarchive={onUnarchive}
           open
           triggerRef={triggerRef}

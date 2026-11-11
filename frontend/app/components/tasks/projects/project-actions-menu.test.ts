@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ProjectActionsMenu } from "./project-actions-menu";
 
@@ -14,13 +14,14 @@ function menuItem(html: string, label: string): string {
 }
 
 describe("ProjectActionsMenu", () => {
-  it("renders active project actions with a disabled edit item", () => {
+  it("renders active project actions with an enabled edit item", () => {
     const html = renderToStaticMarkup(
       createElement(ProjectActionsMenu, {
         mode: "active",
         open: true,
         triggerRef: { current: null },
         onClose: () => undefined,
+        onEdit: () => undefined,
         onArchive: () => undefined,
         onUnarchive: () => undefined,
         onDelete: () => undefined,
@@ -31,7 +32,7 @@ describe("ProjectActionsMenu", () => {
     expect(html).toContain("Редактировать");
     expect(html).toContain("Перенести в архив");
     expect(html).toContain("Удалить");
-    expect(html).toContain('aria-disabled="true"');
+    expect(html).not.toContain('aria-disabled="true"');
     expect(html).toContain("focus-visible:outline-app-accent");
 
     const editItem = menuItem(html, "Редактировать");
@@ -46,6 +47,27 @@ describe("ProjectActionsMenu", () => {
     expect(deleteItem).not.toContain("text-app-text");
   });
 
+  it("enables the edit action and calls onEdit", () => {
+    const onEdit = vi.fn();
+    const html = renderToStaticMarkup(
+      createElement(ProjectActionsMenu, {
+        mode: "active",
+        open: true,
+        triggerRef: { current: null },
+        onClose: () => undefined,
+        onEdit,
+        onArchive: () => undefined,
+        onUnarchive: () => undefined,
+        onDelete: () => undefined,
+      }),
+    );
+
+    const editItem = menuItem(html, "Редактировать");
+
+    expect(editItem).not.toContain('aria-disabled="true"');
+    expect(editItem).toContain("edit.svg");
+  });
+
   it("renders the unarchive action for archived projects", () => {
     const html = renderToStaticMarkup(
       createElement(ProjectActionsMenu, {
@@ -53,6 +75,7 @@ describe("ProjectActionsMenu", () => {
         open: true,
         triggerRef: { current: null },
         onClose: () => undefined,
+        onEdit: () => undefined,
         onArchive: () => undefined,
         onUnarchive: () => undefined,
         onDelete: () => undefined,
@@ -71,6 +94,7 @@ describe("ProjectActionsMenu", () => {
           open: false,
           triggerRef: { current: null },
           onClose: () => undefined,
+          onEdit: () => undefined,
           onArchive: () => undefined,
           onUnarchive: () => undefined,
           onDelete: () => undefined,

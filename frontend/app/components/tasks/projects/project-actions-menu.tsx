@@ -15,6 +15,7 @@ export interface ProjectActionsMenuProps {
   open: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
+  onEdit: () => void;
   onArchive: () => void;
   onUnarchive: () => void;
   onDelete: () => void;
@@ -33,6 +34,7 @@ export function ProjectActionsMenu({
   open,
   triggerRef,
   onClose,
+  onEdit,
   onArchive,
   onUnarchive,
   onDelete,
@@ -155,8 +157,8 @@ export function ProjectActionsMenu({
       style={position ?? { visibility: "hidden" }}
     >
       <button
-        aria-disabled="true"
         className={MENU_ITEM_TEXT_CLASSES}
+        onClick={() => runAction(onEdit)}
         ref={firstItemRef}
         role="menuitem"
         type="button"
