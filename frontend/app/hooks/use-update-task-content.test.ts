@@ -1,0 +1,162 @@
+import { QueryClient } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "~/lib/api/errors";
+import { taskDetailQueryKey } from "~/lib/tasks/task-detail-cache";
+import { updateTask } from "~/lib/tasks/tasks-api";
+import type { TaskResponse } from "~/lib/tasks/types";
+import type { TelegramHaptics } from "~/providers/telegram-provider";
+
+import { createUpdateTaskContentMutationOptions } from "./use-update-task-content";
+
+vi.mock("~/lib/tasks/tasks-api", () => ({ updateTask: vi.fn() }));
+
+const updateTaskMock = vi.mocked(updateTask);
+const TASK_ID = 42;
+const queryKey = taskDetailQueryKey(TASK_ID);
+
+function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
+  return {
+    id: TASK_ID,
+    series_id: null,
+    project_id: null,
+    title: "Задача",
+    description: null,
+    priority: "neither",
+    recurrence: "one_off",
+    due_at: "2026-11-08T13:00:00.000Z",
+    completed_at: null,
+    reminders_enabled: false,
+    labels: [],
+    reminders: [],
+    created_at: "2026-11-08T09:00:00.000Z",
+    updated_at: "2026-11-08T09:00:00.000Z",
+    ...overrides,
+  };
+}
+
+let queryClient: QueryClient;
+let haptics: TelegramHaptics;
+
+beforeEach(() => {
+  queryClient = new QueryClient();
+  haptics = { impact: vi.fn(), notification: vi.fn(), selection: vi.fn() };
+  updateTaskMock.mockReset();
+});
+
+describe("createUpdateTaskContentMutationOptions", () => {
+  it("calls PATCH with only title and description", async () => {
+    updateTaskMock.mockResolvedValue(task({ title: "Новое" }));
+    const options = createUpdateTaskContentMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      onUpdated: () => undefined,
+    });
+
+    await options.mutationFn({ title: "Новое", description: null });
+
+    expect(updateTaskMock).toHaveBeenCalledWith(TASK_ID, {
+      title: "Новое",
+      description: null,
+    });
+  });
+
+  it("updates the detail cache and invalidates task queries", async () => {
+    const updated = task({ title: "Новое" });
+    queryClient.setQueryData(queryKey, task());
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const onUpdated = vi.fn();
+    const options = createUpdateTaskContentMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      onUpdated,
+    });
+
+    options.onSuccess(updated);
+
+    expect(queryClient.getQueryData(queryKey)).toEqual(updated);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tasks"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["task-series"] });
+    expect(haptics.notification).toHaveBeenCalledWith("success");
+    expect(onUpdated).toHaveBeenCalledWith(updated);
+  });
+
+  it("does not invalidate project queries", () => {
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const options = createUpdateTaskContentMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      onUpdated: () => undefined,
+    });
+
+    options.onSuccess(task());
+
+    const invalidatedRoots = invalidate.mock.calls.map(
+      ([filters]) => filters?.queryKey?.[0],
+    );
+
+    expect(invalidatedRoots).not.toContain("projects");
+  });
+
+  it("does not overwrite the detail cache when the response has another id", () => {
+    const current = task();
+    const updated = task({ id: 99, title: "Новое" });
+    queryClient.setQueryData(queryKey, current);
+    const options = createUpdateTaskContentMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      onUpdated: () => undefined,
+    });
+
+    options.onSuccess(updated);
+
+    expect(queryClient.getQueryData(queryKey)).toEqual(current);
+  });
+
+  it("invalidates details on a 404 and emits an error haptic", () => {
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const options = createUpdateTaskContentMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      onUpdated: () => undefined,
+    });
+
+    options.onError(
+      new ApiError("Not found", {
+        status: 404,
+        code: "not_found",
+        requestId: "test",
+      }),
+    );
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey });
+    expect(haptics.notification).toHaveBeenCalledWith("error");
+  });
+
+  it("only emits an error haptic for a non-404 error", () => {
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const options = createUpdateTaskContentMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      onUpdated: () => undefined,
+    });
+
+    options.onError(
+      new ApiError("Server error", {
+        status: 500,
+        code: "internal_error",
+        requestId: "test",
+      }),
+    );
+
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(haptics.notification).toHaveBeenCalledWith("error");
+  });
+});
