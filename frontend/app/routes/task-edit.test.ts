@@ -292,6 +292,21 @@ describe("TaskEdit route", () => {
     expect(routeState.skeletonVariant).toBe("edit");
   });
 
+  it("falls back to /tasks for an invalid id without history", () => {
+    routeState.params = { id: "abc" };
+    vi.stubGlobal("window", { history: { state: {} } });
+
+    const html = renderRoute();
+
+    expect(html).toContain("ERROR:not-found");
+    expect(routeState.taskArgs).toEqual([0, false]);
+
+    routeState.onBack?.();
+
+    expect(routeState.navigate).toHaveBeenCalledWith("/tasks");
+    expect(routeState.navigate).not.toHaveBeenCalledWith("/tasks/0");
+  });
+
   it("shows not found for a 404", () => {
     routeState.task = {
       isPending: false,

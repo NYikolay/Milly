@@ -96,7 +96,9 @@ export function TaskDetailScreen({
       void navigate(-1);
       return;
     }
-    void navigate(mode === "edit" ? `/tasks/${taskId}` : "/tasks");
+    void navigate(
+      mode === "edit" && isValidId ? `/tasks/${taskId}` : "/tasks",
+    );
   }
 
   function handleDeleted() {
