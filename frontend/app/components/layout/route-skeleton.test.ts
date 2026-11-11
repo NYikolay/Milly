@@ -54,8 +54,19 @@ vi.mock("~/components/tasks/projects/archive-projects-skeleton", () => ({
 }));
 
 vi.mock("~/components/tasks/projects/project-create-skeleton", () => ({
-  ProjectCreateSkeleton: () =>
-    createElement("div", null, "PROJECT_CREATE_SKELETON"),
+  ProjectCreateSkeleton: ({
+    mode = "create",
+  }: {
+    mode?: "create" | "edit";
+  }) =>
+    createElement(
+      "div",
+      {
+        "aria-label":
+          mode === "edit" ? "Загружаем проект" : "Загружаем создание проекта",
+      },
+      mode === "edit" ? "PROJECT_EDIT_SKELETON" : "PROJECT_CREATE_SKELETON",
+    ),
 }));
 
 import { RouteSkeleton } from "./route-skeleton";
@@ -166,6 +177,25 @@ describe("RouteSkeleton", () => {
     expect(html).not.toContain("DETAIL_SKELETON");
   });
 
+  it("renders the project edit skeleton on the project edit path", () => {
+    const html = renderAt("/tasks/projects/7/edit");
+
+    expect(html).toContain("PROJECT_EDIT_SKELETON");
+    expect(html).toContain('aria-label="Загружаем проект"');
+    expect(html).not.toContain("PROJECT_CREATE_SKELETON");
+    expect(html).not.toContain("TASK_EDIT_SKELETON");
+    expect(html).not.toContain("DETAIL_SKELETON");
+    expect(html).not.toMatch(/>PROJECTS_SKELETON</);
+  });
+
+  it("renders the project edit skeleton with a trailing slash", () => {
+    const html = renderAt("/tasks/projects/7/edit/");
+
+    expect(html).toContain("PROJECT_EDIT_SKELETON");
+    expect(html).toContain('aria-label="Загружаем проект"');
+    expect(html).not.toContain("TASK_EDIT_SKELETON");
+  });
+
   it("renders the projects skeleton on the projects path", () => {
     const html = renderAt("/tasks/projects");
 
@@ -198,6 +228,7 @@ describe("RouteSkeleton", () => {
     const html = renderAt("/tasks/projects/new");
 
     expect(html).toContain("PROJECT_CREATE_SKELETON");
+    expect(html).toContain('aria-label="Загружаем создание проекта"');
     expect(html).not.toContain("DETAIL_SKELETON");
     expect(html).not.toMatch(/>PROJECTS_SKELETON</);
   });

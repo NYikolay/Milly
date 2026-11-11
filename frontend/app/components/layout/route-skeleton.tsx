@@ -24,6 +24,7 @@ export function RouteSkeleton(): ReactElement {
   const isProjectCreate =
     pathname === "/tasks/projects/new" ||
     pathname === "/tasks/projects/new/";
+  const isProjectEdit = /^\/tasks\/projects\/[^/]+\/edit\/?$/.test(pathname);
   const isSearch = pathname.startsWith("/tasks/search");
   const isTaskReminders = /^\/tasks\/[^/]+\/reminders\/?$/.test(pathname);
   const isTaskPriority = /^\/tasks\/[^/]+\/priority\/?$/.test(pathname);
@@ -43,6 +44,8 @@ export function RouteSkeleton(): ReactElement {
             <ProjectsPageSkeleton />
           ) : isProjectsArchive ? (
             <ArchiveProjectsSkeleton />
+          ) : isProjectEdit ? (
+            <ProjectCreateSkeleton mode="edit" />
           ) : isProjectCreate ? (
             <ProjectCreateSkeleton />
           ) : isSearch ? (

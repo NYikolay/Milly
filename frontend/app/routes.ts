@@ -13,6 +13,7 @@ export default [
     route("tasks/projects", "routes/task-projects.tsx"),
     route("tasks/projects/new", "routes/task-project-create.tsx"),
     route("tasks/projects/archive", "routes/task-projects-archive.tsx"),
+    route("tasks/projects/:id/edit", "routes/task-project-edit.tsx"),
     route("tasks/:id/edit", "routes/task-edit.tsx"),
     route("tasks/:id", "routes/task-detail.tsx"),
     route("tasks/:id/reminders", "routes/task-reminders.tsx"),
