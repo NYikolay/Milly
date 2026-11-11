@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { TaskDetailCard } from "~/components/tasks/detail/task-detail-card";
 import { cn } from "~/lib/cn";
@@ -24,6 +24,9 @@ export interface TaskDetailViewProps {
   onPriorityClick?: () => void;
   onProjectClick?: () => void;
   onReminderClick?: () => void;
+  onEditClick?: () => void;
+  header?: ReactNode;
+  footerAction?: ReactNode;
 }
 
 export function TaskDetailView({
@@ -42,31 +45,41 @@ export function TaskDetailView({
   onPriorityClick,
   onProjectClick,
   onReminderClick,
+  onEditClick,
+  header,
+  footerAction,
 }: TaskDetailViewProps): ReactElement {
   const description = task.description?.trim() ?? "";
 
   return (
     <div className="flex flex-1 flex-col gap-2">
-      <div className="px-[15px] py-[15px]">
-        <h1 className="break-words text-[24px] font-bold leading-[29px] tracking-[-0.8px] text-app-text">
-          {task.title}
-        </h1>
-      </div>
-      {description ? (
-        <div className="flex flex-col gap-[5px] px-[15px] pb-[15px]">
-          <h2 className="text-[15px] font-semibold leading-[1.4] text-app-text">
-            Описание
-          </h2>
-          <p className="whitespace-pre-wrap break-words text-[13px] leading-[1.4] text-app-text-secondary">
-            {description}
-          </p>
-        </div>
-      ) : null}
+      {header !== undefined ? (
+        header
+      ) : (
+        <>
+          <div className="px-[15px] py-[15px]">
+            <h1 className="break-words text-[24px] font-bold leading-[29px] tracking-[-0.8px] text-app-text">
+              {task.title}
+            </h1>
+          </div>
+          {description ? (
+            <div className="flex flex-col gap-[5px] px-[15px] pb-[15px]">
+              <h2 className="text-[15px] font-semibold leading-[1.4] text-app-text">
+                Описание
+              </h2>
+              <p className="whitespace-pre-wrap break-words text-[13px] leading-[1.4] text-app-text-secondary">
+                {description}
+              </p>
+            </div>
+          ) : null}
+        </>
+      )}
       <TaskDetailCard
         isDueDateWarning={isPastDueWarning}
         labels={labels}
         now={now}
         onDueClick={onDueClick}
+        onEditClick={onEditClick}
         onLabelsClick={onLabelsClick}
         onPriorityClick={onPriorityClick}
         onProjectClick={onProjectClick}
@@ -118,6 +131,7 @@ export function TaskDetailView({
           Удалить задачу
         </button>
       </div>
+      {footerAction ? <div className="pt-[10px]">{footerAction}</div> : null}
     </div>
   );
 }

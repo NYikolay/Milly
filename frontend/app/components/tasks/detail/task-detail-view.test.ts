@@ -61,6 +61,40 @@ describe("TaskDetailView", () => {
     expect(html).not.toContain("Изменить название и описание задачи");
   });
 
+  it("renders the edit content row when onEditClick is provided", () => {
+    expect(render({ onEditClick: () => undefined })).toContain(
+      "Изменить название и описание задачи",
+    );
+    expect(render()).not.toContain("Изменить название и описание задачи");
+  });
+
+  it("replaces the title and description with a header slot", () => {
+    const html = render({
+      header: createElement("div", null, "HEADER_SLOT"),
+    });
+
+    expect(html).toContain("HEADER_SLOT");
+    expect(html).not.toContain(
+      "Записаться к доктору наук по теоретическому занятию",
+    );
+    expect(html).not.toContain("Собрать результаты за октябрь.");
+  });
+
+  it("renders a footer action after the detail actions", () => {
+    const html = render({
+      footerAction: createElement(
+        "button",
+        { type: "submit" },
+        "FOOTER_ACTION",
+      ),
+    });
+
+    expect(html).toContain("FOOTER_ACTION");
+    expect(html.indexOf("FOOTER_ACTION")).toBeGreaterThan(
+      html.indexOf("Удалить задачу"),
+    );
+  });
+
   it("forwards the due row handler to the card", () => {
     expect(render({ onDueClick: () => {} })).toContain(
       'aria-label="Изменить срок"',
