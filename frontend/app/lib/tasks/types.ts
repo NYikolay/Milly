@@ -35,6 +35,8 @@ export interface TaskCreateInput {
 }
 
 export interface TaskUpdateInput {
+  title?: string;
+  description?: string | null;
   priority?: Priority;
   due_at?: string;
   recurrence?: TaskRecurrence;
