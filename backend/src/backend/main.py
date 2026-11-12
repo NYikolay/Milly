@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import cast
 
+import structlog
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from starlette.middleware.cors import CORSMiddleware
@@ -29,6 +30,8 @@ from backend.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from backend.db.session import Database
+
+logger = structlog.get_logger(__name__)
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
@@ -59,17 +62,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     Manage application startup and shutdown resources.
 
     Purpose:
-        Start the task broker and release it together with the shared database
-        when the application stops.
+        Log application lifecycle events, start the task broker, and release it
+        together with the shared database when the application stops.
 
     Args:
-        app: Application whose state provides the database instance created
-            during assembly.
+        app: Application whose state provides the settings and the database
+            instance created during assembly.
 
     Yields:
         None: Control returns to the server while the application runs.
 
     Notes:
+        - ``app.startup`` is emitted after the broker starts and carries the
+          environment, debug, docs, and rate-limit flags.
+        - ``app.shutdown`` is emitted before the broker and database are
+          released.
         - ``app.state.settings``, ``app.state.token_verifier``, and
           ``app.state.db`` are set by ``create_app`` before startup; the
           database is created during application assembly, not by the lifespan.
@@ -80,6 +87,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
           the broker nor dispose the database.
         - The database is disposed even if broker shutdown fails.
     """
+    settings = app.state.settings
     database: Database = app.state.db
     broker = cast(
         AsyncBroker,
@@ -87,9 +95,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
 
     await broker.startup()
+    logger.info(
+        "app.startup",
+        environment=settings.app_env,
+        debug=settings.debug,
+        docs_enabled=settings.docs_enabled,
+        rate_limit_enabled=settings.rate_limit_enabled,
+    )
     try:
         yield
     finally:
+        logger.info("app.shutdown")
         try:
             await broker.shutdown()
         finally:

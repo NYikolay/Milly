@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import structlog
 from taskiq import TaskiqEvents, TaskiqState
 
 from backend.core.config import get_settings
@@ -12,15 +13,18 @@ from backend.tasks.generation import generate_task_series  # noqa: F401
 settings = get_settings()
 configure_logging(settings, service="worker")
 
+logger = structlog.get_logger(__name__)
+
 
 @broker.on_event(TaskiqEvents.WORKER_STARTUP)
 async def startup(state: TaskiqState) -> None:
     """
-    Create the worker database engine.
+    Log worker startup and create the worker database engine.
 
     Purpose:
         Store a process-wide ``Database`` on the broker state so task
-        dependencies can open sessions without creating their own engines.
+        dependencies can open sessions without creating their own engines, and
+        emit ``worker.startup`` with the environment.
 
     Args:
         state: Worker state populated by taskiq on startup.
@@ -29,19 +33,22 @@ async def startup(state: TaskiqState) -> None:
         None: This coroutine only assigns the database.
 
     Notes:
+        - ``worker.startup`` carries the ``environment`` field.
         - Engine creation is lazy; no database connection is opened here.
         - The database is disposed by the matching shutdown event.
     """
+    logger.info("worker.startup", environment=settings.app_env)
     state.db = Database(settings)
 
 
 @broker.on_event(TaskiqEvents.WORKER_SHUTDOWN)
 async def shutdown(state: TaskiqState) -> None:
     """
-    Dispose the worker database engine.
+    Log worker shutdown and dispose the worker database engine.
 
     Purpose:
-        Release pooled database connections when the worker stops.
+        Emit ``worker.shutdown`` and release pooled database connections when
+        the worker stops.
 
     Args:
         state: Worker state containing the database created on startup.
@@ -52,4 +59,5 @@ async def shutdown(state: TaskiqState) -> None:
     Notes:
         - Assumes the startup event ran and populated ``state.db``.
     """
+    logger.info("worker.shutdown")
     await state.db.dispose()

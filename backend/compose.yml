@@ -232,7 +232,7 @@ services:
     command:
       - "taskiq"
       - "scheduler"
-      - "backend.tasks.worker:scheduler"
+      - "backend.tasks.scheduler:scheduler"
       - "backend.tasks.generation"
       - "backend.tasks.delivery"
       - "--skip-first-run"
