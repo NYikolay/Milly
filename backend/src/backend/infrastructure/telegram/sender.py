@@ -72,7 +72,7 @@ def _telegram_error_code(error: HTTPError) -> int | None:
     """
     try:
         document = json.loads(error.read(4096).decode("utf-8"))
-    except OSError, HTTPException, ValueError:
+    except (OSError, HTTPException, ValueError):  # fmt: skip
         return None
     if not isinstance(document, dict):
         return None

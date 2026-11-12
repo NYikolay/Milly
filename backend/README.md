@@ -554,7 +554,7 @@ taskiq worker backend.tasks.worker:broker backend.tasks.generation backend.tasks
   --workers 2 --max-async-tasks 20 --wait-tasks-timeout 300 \
   --no-configure-logging
 
-taskiq scheduler backend.tasks.worker:scheduler backend.tasks.generation backend.tasks.delivery \
+taskiq scheduler backend.tasks.scheduler:scheduler backend.tasks.generation backend.tasks.delivery \
   --skip-first-run --no-configure-logging
 ```
 

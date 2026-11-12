@@ -135,9 +135,11 @@ class ReminderDispatcher:
               ``task.reminder_delivery_failed`` event with identifiers and
               diagnostics but no message content; successful sends are not
               logged individually.
-            - Every run ends with a ``task.reminder_dispatch_summary`` event
-              carrying outcome counters, the candidate count, the processed
-              count, deadline and batch flags, and the run duration.
+            - Every completed run after candidates are loaded ends with a
+              ``task.reminder_dispatch_summary`` event carrying outcome
+              counters, the candidate count, the processed count, deadline and
+              batch flags, and the run duration; a failure while listing due
+              reminders aborts before the summary.
         """
         now = self._clock()
         started = self._monotonic()
@@ -568,7 +570,29 @@ class ReminderDispatcher:
         reason: str | None = None,
         next_attempt_at: datetime | None = None,
     ) -> None:
-        """Emit one safe delivery-failure event without message content."""
+        """
+        Emit one safe delivery-failure event.
+
+        Purpose:
+            Record identifiers and safe diagnostics for a failed delivery
+            attempt without exposing the message content.
+
+        Args:
+            reminder: Reminder whose slot failed.
+            scheduled_for: Slot that failed.
+            attempts: Attempt number recorded on the delivery.
+            final: Whether this attempt was final.
+            error: Sender exception, when the failure came from the sender.
+            reason: Closed reason code for failures without a sender exception.
+            next_attempt_at: Scheduled retry instant for a non-final sender
+                failure.
+
+        Returns:
+            None: This method only emits a log event.
+
+        Notes:
+            - No message content, tokens, widget HTML, or chat data are logged.
+        """
         fields: dict[str, object] = {
             "reminder_id": reminder.id,
             "user_id": reminder.user_id,

@@ -30,7 +30,7 @@ async def startup(state: TaskiqState) -> None:
         state: Worker state populated by taskiq on startup.
 
     Returns:
-        None: This coroutine only assigns the database.
+        None: This coroutine logs ``worker.startup`` and assigns the database.
 
     Notes:
         - ``worker.startup`` carries the ``environment`` field.

@@ -36,7 +36,25 @@ def _runtime_context(service: str, environment: str) -> structlog.types.Processo
         method_name: str,
         event_dict: structlog.types.EventDict,
     ) -> structlog.types.EventDict:
-        """Add the runtime identity fields without overriding caller values."""
+        """
+        Add the runtime identity fields without overriding caller values.
+
+        Purpose:
+            Stamp every event with the process identity so API, worker, and
+            scheduler logs stay distinguishable after collection.
+
+        Args:
+            logger: Bound logger or wrapper that emitted the event.
+            method_name: Logging method name supplied by structlog.
+            event_dict: Event fields to enrich in place.
+
+        Returns:
+            structlog.types.EventDict: The same mapping with missing
+                ``service``, ``environment``, and ``pid`` fields added.
+
+        Notes:
+            - Fields already present in ``event_dict`` are preserved.
+        """
         event_dict.setdefault("service", service)
         event_dict.setdefault("environment", environment)
         event_dict.setdefault("pid", os.getpid())
@@ -50,7 +68,27 @@ def redact_sensitive_values(
     method_name: str,
     event_dict: structlog.types.EventDict,
 ) -> structlog.types.EventDict:
-    """Replace top-level sensitive log values with a redaction marker."""
+    """
+    Replace top-level sensitive log values with a redaction marker.
+
+    Purpose:
+        Provide defense in depth by hiding values logged under well-known
+        sensitive keys before rendering.
+
+    Args:
+        logger: Bound logger or wrapper that emitted the event.
+        method_name: Logging method name supplied by structlog.
+        event_dict: Event fields to redact in place.
+
+    Returns:
+        structlog.types.EventDict: The same mapping with sensitive top-level
+            values replaced by ``"[REDACTED]"``.
+
+    Notes:
+        - Only top-level keys matching ``SENSITIVE_LOG_KEYS``
+          (case-insensitive) are replaced.
+        - Nested mappings are not traversed.
+    """
     for key in list(event_dict):
         if key.lower() in SENSITIVE_LOG_KEYS:
             event_dict[key] = "[REDACTED]"
