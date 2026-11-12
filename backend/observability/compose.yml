@@ -22,6 +22,14 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     read_only: true
+    tmpfs:
+      - /tmp
+      - /run
+    entrypoint:
+      - /bin/sh
+      - -c
+    command:
+      - 'sed "s/\$${BIND_CONFIG}/[::]:2375 v4v6/g" /usr/local/etc/haproxy/haproxy.cfg.template > /tmp/haproxy.cfg && exec haproxy -W -db -f /tmp/haproxy.cfg'
     mem_limit: 32m
     networks:
       - observability
