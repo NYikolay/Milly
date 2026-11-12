@@ -134,7 +134,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
           inside it.
     """
     settings = settings or get_settings()
-    configure_logging(settings)
+    configure_logging(settings, service="api")
 
     app = FastAPI(
         title=settings.app_name,

@@ -10,7 +10,7 @@ from backend.tasks.delivery import dispatch_task_reminders  # noqa: F401
 from backend.tasks.generation import generate_task_series  # noqa: F401
 
 settings = get_settings()
-configure_logging(settings)
+configure_logging(settings, service="worker")
 
 
 @broker.on_event(TaskiqEvents.WORKER_STARTUP)

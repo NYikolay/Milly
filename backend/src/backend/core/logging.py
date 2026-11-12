@@ -1,14 +1,63 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 
 import structlog
 
 from backend.core.config import Settings
 
+SENSITIVE_LOG_KEYS = frozenset(
+    {
+        "access_token",
+        "authorization",
+        "bot_token",
+        "chat_data",
+        "cookie",
+        "html",
+        "init_data",
+        "initdata",
+        "password",
+        "refresh_token",
+        "secret",
+        "set-cookie",
+        "text",
+        "token",
+    }
+)
 
-def configure_logging(settings: Settings) -> None:
+
+def _runtime_context(service: str, environment: str) -> structlog.types.Processor:
+    """Return a processor that adds service, environment, and pid."""
+
+    def processor(
+        logger: object,
+        method_name: str,
+        event_dict: structlog.types.EventDict,
+    ) -> structlog.types.EventDict:
+        """Add the runtime identity fields without overriding caller values."""
+        event_dict.setdefault("service", service)
+        event_dict.setdefault("environment", environment)
+        event_dict.setdefault("pid", os.getpid())
+        return event_dict
+
+    return processor
+
+
+def redact_sensitive_values(
+    logger: object,
+    method_name: str,
+    event_dict: structlog.types.EventDict,
+) -> structlog.types.EventDict:
+    """Replace top-level sensitive log values with a redaction marker."""
+    for key in list(event_dict):
+        if key.lower() in SENSITIVE_LOG_KEYS:
+            event_dict[key] = "[REDACTED]"
+    return event_dict
+
+
+def configure_logging(settings: Settings, *, service: str = "api") -> None:
     """
     Configure structlog and route stdlib logs through one stdout handler.
 
@@ -19,12 +68,17 @@ def configure_logging(settings: Settings) -> None:
     Args:
         settings: Application settings providing the log level, output format,
             and SQL echo flag.
+        service: Service identity added to every event. Defaults to ``"api"``.
 
     Returns:
         None: This function configures global logging and returns nothing.
 
     Notes:
         - Repeated calls replace the previous configuration safely.
+        - Every event carries ``service``, ``environment``, and ``pid`` fields;
+          records produced through stdlib logging receive them as well.
+        - Top-level values whose keys match ``SENSITIVE_LOG_KEYS`` are replaced
+          with ``"[REDACTED]"``.
         - Uvicorn access logs are disabled because access logging is emitted by
           ``RequestContextMiddleware``.
         - When ``sql_echo`` is false, the SQLAlchemy engine logger is raised to
@@ -32,10 +86,13 @@ def configure_logging(settings: Settings) -> None:
     """
     shared_processors: list[structlog.types.Processor] = [
         structlog.contextvars.merge_contextvars,
-        structlog.processors.add_log_level,
+        structlog.stdlib.add_log_level,
+        structlog.stdlib.add_logger_name,
+        _runtime_context(service, settings.app_env),
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         structlog.processors.StackInfoRenderer(),
         structlog.processors.format_exc_info,
+        redact_sensitive_values,
     ]
     renderer: structlog.types.Processor = (
         structlog.processors.JSONRenderer()
