@@ -209,6 +209,28 @@ class AccountRepository(Protocol):
         """
         ...
 
+    async def get_bot_api_version(self, user_id: int) -> str | None:
+        """
+        Load the Telegram Bot API version reported by a user's client.
+
+        Purpose:
+            Select a reminder transport that the user's Telegram client can
+            render.
+
+        Args:
+            user_id: Internal user identifier.
+
+        Returns:
+            str | None: The stored ``telegram_profiles.bot_api_version``, or
+                ``None`` when the user has no profile or never reported it.
+
+        Notes:
+            - The value is untrusted client metadata and is parsed by the
+              caller before use.
+            - Performs no writes and does not commit.
+        """
+        ...
+
 
 class ProjectRepository(Protocol):
     """

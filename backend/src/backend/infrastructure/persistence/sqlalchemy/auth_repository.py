@@ -99,7 +99,12 @@ class SqlAlchemyAuthRepository:
         user.telegram_profile = profile
         return TelegramIdentity(user=user, profile=profile)
 
-    async def create_user_with_profile(self, data: TelegramUser) -> TelegramIdentity:
+    async def create_user_with_profile(
+        self,
+        data: TelegramUser,
+        *,
+        bot_api_version: str | None = None,
+    ) -> TelegramIdentity:
         """
         Create a user and its Telegram profile.
 
@@ -109,6 +114,8 @@ class SqlAlchemyAuthRepository:
 
         Args:
             data: Validated Telegram user payload.
+            bot_api_version: Optional client-reported Telegram Bot API version
+                stored on the profile. Defaults to ``None``.
 
         Returns:
             TelegramIdentity: The persisted user/profile pair with generated
@@ -136,6 +143,7 @@ class SqlAlchemyAuthRepository:
             added_to_attachment_menu=data.added_to_attachment_menu,
             allows_write_to_pm=data.allows_write_to_pm,
             photo_url=data.photo_url,
+            bot_api_version=bot_api_version,
         )
         self._session.add(profile_row)
         await self._session.flush()
@@ -148,6 +156,8 @@ class SqlAlchemyAuthRepository:
         self,
         profile: TelegramProfile,
         data: TelegramUser,
+        *,
+        bot_api_version: str | None = None,
     ) -> None:
         """
         Refresh mutable Telegram profile fields from validated init data.
@@ -159,6 +169,8 @@ class SqlAlchemyAuthRepository:
         Args:
             profile: Existing profile to update.
             data: Fresh validated Telegram user payload.
+            bot_api_version: Optional client-reported Telegram Bot API version.
+                ``None`` preserves the stored version.
 
         Returns:
             None: The profile is updated in the current unit of work.
@@ -184,6 +196,8 @@ class SqlAlchemyAuthRepository:
         profile.added_to_attachment_menu = data.added_to_attachment_menu
         profile.allows_write_to_pm = data.allows_write_to_pm
         profile.photo_url = data.photo_url
+        if bot_api_version is not None:
+            profile.bot_api_version = bot_api_version
         apply_profile(profile, row)
         await self._session.flush()
 

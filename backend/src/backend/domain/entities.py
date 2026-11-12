@@ -30,6 +30,7 @@ class TelegramProfile:
     last_name: str | None = None
     username: str | None = None
     language_code: str | None = None
+    bot_api_version: str | None = None
     is_premium: bool = False
     added_to_attachment_menu: bool | None = None
     allows_write_to_pm: bool | None = None

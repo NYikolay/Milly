@@ -85,7 +85,12 @@ class AuthService:
         if self._settings.telegram_bot_token is None or self._settings.auth_jwt_secret is None:
             raise AuthNotConfiguredError()
 
-    async def login(self, raw_init_data: str) -> LoginResult:
+    async def login(
+        self,
+        raw_init_data: str,
+        *,
+        bot_api_version: str | None = None,
+    ) -> LoginResult:
         """
         Authenticate a Telegram Mini App launch and issue tokens.
 
@@ -95,6 +100,8 @@ class AuthService:
 
         Args:
             raw_init_data: Raw ``Telegram.WebApp.initData`` query string.
+            bot_api_version: Optional client-reported Telegram Bot API version.
+                Defaults to ``None`` when an older client omits it.
 
         Returns:
             LoginResult: The user, profile, issued tokens, and whether the user
@@ -114,6 +121,9 @@ class AuthService:
               active.
             - Only the refresh-token hash is persisted; the raw token is
               returned to the caller only.
+            - ``bot_api_version`` is untrusted client metadata: it never
+              bypasses init-data validation and a ``None`` value preserves the
+              stored version on update.
             - Does not commit; the request unit of work owns the transaction
               boundary.
             - Raw init data and tokens are never logged.
@@ -127,9 +137,16 @@ class AuthService:
         identity = await self._repository.get_identity_by_telegram_id(data.id)
         is_new = identity is None
         if identity is None:
-            identity = await self._repository.create_user_with_profile(data)
+            identity = await self._repository.create_user_with_profile(
+                data,
+                bot_api_version=bot_api_version,
+            )
         else:
-            await self._repository.update_profile(identity.profile, data)
+            await self._repository.update_profile(
+                identity.profile,
+                data,
+                bot_api_version=bot_api_version,
+            )
 
         await self._repository.revoke_user_sessions(identity.user.id, now)
         refresh_token = generate_refresh_token()

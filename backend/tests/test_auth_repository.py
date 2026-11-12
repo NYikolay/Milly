@@ -417,6 +417,51 @@ async def test_update_profile_requires_a_tracked_profile() -> None:
     assert session.commit_count == 0
 
 
+async def test_create_user_with_profile_persists_bot_api_version() -> None:
+    """Store the client Bot API version on a newly created profile."""
+    session = RecordingSession(assigned_ids=[NEW_USER_ID, NEW_PROFILE_ID])
+    repository = make_repository(session)
+
+    await repository.create_user_with_profile(
+        TelegramUser(id=TELEGRAM_ID, first_name="Ivan"),
+        bot_api_version="8.0",
+    )
+
+    profile_row = cast(TelegramProfileRow, session.added[1])
+    assert profile_row.bot_api_version == "8.0"
+
+
+async def test_update_profile_overwrites_bot_api_version_when_supplied() -> None:
+    """Overwrite the stored version when a fresh value is supplied."""
+    profile_row = make_profile_row(bot_api_version="7.0")
+    profile = profile_to_entity(profile_row)
+    session = RecordingSession(get_results=[profile_row])
+    repository = make_repository(session)
+
+    await repository.update_profile(
+        profile,
+        TelegramUser(id=TELEGRAM_ID, first_name="Ivan"),
+        bot_api_version="8.0",
+    )
+
+    assert profile_row.bot_api_version == "8.0"
+
+
+async def test_update_profile_preserves_bot_api_version_when_omitted() -> None:
+    """Keep the stored version when an older client omits the field."""
+    profile_row = make_profile_row(bot_api_version="7.0")
+    profile = profile_to_entity(profile_row)
+    session = RecordingSession(get_results=[profile_row])
+    repository = make_repository(session)
+
+    await repository.update_profile(
+        profile,
+        TelegramUser(id=TELEGRAM_ID, first_name="Ivan"),
+    )
+
+    assert profile_row.bot_api_version == "7.0"
+
+
 async def test_get_session_for_update_compiles_for_update() -> None:
     """Session lookup locks the row matching the hashed refresh token."""
     session_row = make_session_row()

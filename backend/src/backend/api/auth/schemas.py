@@ -10,9 +10,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class TelegramAuthRequest(BaseModel):
-    """Telegram Mini App login request carrying raw init data."""
+    """Telegram login request with raw init data and optional client-reported Bot API version."""
 
     init_data: str = Field(min_length=1, max_length=8192)
+    bot_api_version: str | None = Field(default=None, min_length=1, max_length=16)
 
 
 class TelegramProfileResponse(BaseModel):
@@ -30,6 +31,7 @@ class TelegramProfileResponse(BaseModel):
     added_to_attachment_menu: bool | None = None
     allows_write_to_pm: bool | None = None
     photo_url: str | None = None
+    bot_api_version: str | None = None
 
 
 class UserResponse(BaseModel):

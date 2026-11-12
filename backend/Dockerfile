@@ -8,6 +8,7 @@ COPY pyproject.toml poetry.lock README.md ./
 RUN poetry config virtualenvs.create false \
     && poetry install --no-root --only main
 COPY src ./src
+COPY static ./static
 RUN poetry install --only main
 
 FROM builder AS dev

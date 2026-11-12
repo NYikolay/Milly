@@ -1,22 +1,32 @@
 from __future__ import annotations
 
+import json
+import zlib
 from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
 
 from backend.application.task_management.project_reminders import ProjectReminderService
-from backend.application.task_management.reminder_presenter import build_reminder_text
+from backend.application.task_management.reminder_presenter import (
+    build_reminder_widget_state,
+    load_reminder_widget_html,
+    render_reminder_text,
+    render_reminder_widget_html,
+    supports_widget,
+)
 from backend.application.task_management.reminders import ReminderDispatcher
 from backend.domain.entities import Task, TaskReminder
 from backend.domain.enums import Priority, ReminderKind
-from backend.domain.task_management.models import ReminderContent
+from backend.domain.task_management.models import ReminderContent, ReminderLabel
 from backend.domain.task_management.policies import next_reminder_slot
 from tests.task_management_fakes import (
     FakeSender,
     FakeTaskManagementRepository,
     fixed_now,
     make_delivery,
+    make_label,
     make_project,
     make_reminder,
     make_series,
@@ -115,10 +125,15 @@ class EventRecordingSender(FakeSender):
         super().__init__(message_id=message_id, error=error)
         self._events = events
 
-    async def send(self, chat_id: int, text: str) -> int | None:
-        """Record a send and delegate to the fake sender."""
+    async def send_widget(self, chat_id: int, *, html: str, chat_data: str) -> int | None:
+        """Record a widget send and delegate to the fake sender."""
         self._events.append("send")
-        return await super().send(chat_id, text)
+        return await super().send_widget(chat_id, html=html, chat_data=chat_data)
+
+    async def send_text(self, chat_id: int, *, text: str) -> int | None:
+        """Record a text send and delegate to the fake sender."""
+        self._events.append("send")
+        return await super().send_text(chat_id, text=text)
 
 
 def make_dispatcher(
@@ -133,14 +148,20 @@ def make_dispatcher(
         repository,
         repository,
         repository,
+        repository,
         sender,
         clock=fixed_now,
     )
 
 
-def seed_telegram(repository: FakeTaskManagementRepository) -> None:
-    """Link a distinct Telegram chat identifier to the test user."""
+def seed_telegram(
+    repository: FakeTaskManagementRepository,
+    *,
+    bot_api_version: str | None = "10.4",
+) -> None:
+    """Link a distinct Telegram chat identifier and client version to the test user."""
     repository.telegram_ids[USER_ID] = TELEGRAM_ID
+    repository.bot_api_versions[USER_ID] = bot_api_version
 
 
 def make_scheduled_reminder(
@@ -174,43 +195,84 @@ def make_scheduled_reminder(
 def make_content(
     *,
     title: str = "Task Title",
-    description: str | None = None,
-    priority: str = Priority.NEITHER.value,
     due_at: datetime | None = None,
     project_name: str | None = None,
+    project_color: str | None = None,
+    project_icon: str | None = None,
+    priority: str = Priority.NEITHER.value,
+    labels: tuple[ReminderLabel, ...] = (),
 ) -> ReminderContent:
     """Build reminder content with deterministic defaults."""
     return ReminderContent(
         title=title,
-        description=description,
-        priority=priority,
         due_at=due_at,
         project_name=project_name,
+        project_color=project_color,
+        project_icon=project_icon,
+        priority=priority,
+        labels=labels,
     )
 
 
-def test_reminder_text_is_presented_by_application_not_domain() -> None:
-    """User-facing message rendering is an application presenter concern."""
-    import backend.domain.task_management.policies as policies
-    from backend.application.task_management.reminder_presenter import (
-        build_reminder_text as presenter_build_reminder_text,
+def widget_state(
+    content: ReminderContent,
+    *,
+    kind: ReminderKind = ReminderKind.SCHEDULED,
+    offset_minutes: int | None = None,
+    timezone_name: str | None = "UTC",
+) -> dict[str, Any]:
+    """Build and decode a reminder widget state for assertions."""
+    return cast(
+        dict[str, Any],
+        json.loads(
+            build_reminder_widget_state(
+                content,
+                kind=kind,
+                offset_minutes=offset_minutes,
+                now=fixed_now(),
+                timezone_name=timezone_name,
+            )
+        ),
     )
 
-    assert not hasattr(policies, "build_reminder_text")
-    assert callable(presenter_build_reminder_text)
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        ("10.4", True),
+        ("10.10", True),
+        ("10.4.1", True),
+        ("10.04", True),
+        ("10.3", True),
+        ("9.6", True),
+        ("9.6.1", True),
+        ("9.10", True),
+        ("9.5", False),
+        ("9.5.9", False),
+        ("8.0-beta+1", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_supports_widget_compares_numeric_bot_api_versions(
+    version: str | None,
+    expected: bool,
+) -> None:
+    """Widgets require a numeric Bot API version of at least 9.6."""
+    assert supports_widget(version) is expected
 
 
-def test_reminder_text_renders_full_card() -> None:
-    """A scheduled reminder renders title, description, due, priority, and project."""
+def test_render_reminder_text_includes_all_available_details() -> None:
+    """The fallback text carries the title, project, due date, rule, priority, and emojis."""
     content = make_content(
         title="Купить молоко",
-        description="Взять 2 литра",
-        priority=Priority.URGENT_IMPORTANT.value,
         due_at=datetime(2026, 11, 5, 18, 0, tzinfo=UTC),
         project_name="Дом",
+        priority=Priority.URGENT_IMPORTANT.value,
+        labels=(ReminderLabel(name="Срочно", color="#FF3B30"),),
     )
 
-    text = build_reminder_text(
+    text = render_reminder_text(
         content,
         kind=ReminderKind.SCHEDULED,
         offset_minutes=None,
@@ -219,42 +281,47 @@ def test_reminder_text_renders_full_card() -> None:
     )
 
     assert text == (
-        "⏰ Напоминание о задаче\n"
-        "\n"
+        "⏰ <b>Напоминание о задаче</b>\n\n"
         "📝 <b>Купить молоко</b>\n"
-        "Взять 2 литра\n"
-        "\n"
-        "📅 Завтра в 18:00\n"
-        "🔴 Срочные и важные\n"
-        "📁 Дом"
+        "📁 Проект: Дом\n"
+        "📅 Срок: завтра, 18:00\n"
+        "🔔 По расписанию\n"
+        "⭐ Приоритет: Срочные и важные\n"
+        "🏷 Метки: Срочно\n\n"
+        "✅ Откройте Milly, чтобы отметить задачу выполненной."
     )
 
 
-def test_reminder_text_omits_missing_optional_fields() -> None:
-    """Empty description, default priority, and no project leave no blank lines."""
-    content = make_content(due_at=datetime(2026, 11, 5, 12, 0, tzinfo=UTC))
-
-    text = build_reminder_text(
-        content,
+def test_render_reminder_text_omits_missing_optional_fields() -> None:
+    """A series reminder without project, due date, priority, or labels stays short."""
+    text = render_reminder_text(
+        make_content(title="Daily"),
         kind=ReminderKind.SCHEDULED,
         offset_minutes=None,
         now=fixed_now(),
         timezone_name="UTC",
     )
 
-    assert text == ("⏰ Напоминание о задаче\n\n📝 <b>Task Title</b>\n\n📅 Завтра в 12:00")
+    assert "📁" not in text
+    assert "📅" not in text
+    assert "⭐" not in text
+    assert "🏷" not in text
+    assert "🔔 По расписанию" in text
 
 
-def test_reminder_text_escapes_user_html() -> None:
-    """User-provided title and description are escaped for Telegram HTML."""
+def test_render_reminder_text_limits_labels_and_escapes_user_text() -> None:
+    """Only three labels are listed and HTML characters are escaped."""
     content = make_content(
-        title="<b>Важно</b> & срочно",
-        description="1 < 2 & 3 > 2",
-        due_at=datetime(2026, 11, 5, 12, 0, tzinfo=UTC),
-        project_name="R&D",
+        title="<b>Купить</b> & молоко",
+        labels=(
+            ReminderLabel(name="<срочно>", color=None),
+            ReminderLabel(name="дом", color=None),
+            ReminderLabel(name="работа", color=None),
+            ReminderLabel(name="личное", color=None),
+        ),
     )
 
-    text = build_reminder_text(
+    text = render_reminder_text(
         content,
         kind=ReminderKind.SCHEDULED,
         offset_minutes=None,
@@ -262,66 +329,168 @@ def test_reminder_text_escapes_user_html() -> None:
         timezone_name="UTC",
     )
 
-    assert "📝 <b>&lt;b&gt;Важно&lt;/b&gt; &amp; срочно</b>" in text
-    assert "1 &lt; 2 &amp; 3 &gt; 2" in text
-    assert "📁 R&amp;D" in text
+    assert "📝 <b>&lt;b&gt;Купить&lt;/b&gt; &amp; молоко</b>" in text
+    assert "🏷 Метки: &lt;срочно&gt;, дом, работа и ещё 1" in text
+    assert "<срочно>" not in text
 
 
-def test_reminder_text_truncates_long_description() -> None:
-    """A long description is cut to the display limit with an ellipsis."""
-    description = "д" * 250
+def test_reminder_widget_uses_project_static_template() -> None:
+    """The delivered document is the project-root static widget template."""
+    template = Path("static/reminder-widget.html")
+    assert template.is_file()
+
+    html = load_reminder_widget_html()
+
+    assert html == template.read_text(encoding="utf-8")
+    assert html.startswith("<!doctype html>")
+    assert 'id="widget"' in html
+    assert "TelegramWidget" in html
+    encoded = html.encode("utf-8")
+    assert len(encoded) <= 32768
+    assert len(zlib.compress(encoded, 9)) <= 4096
+
+
+def test_reminder_widget_inlines_selected_project_icon() -> None:
+    """A known project icon replaces the template placeholder."""
+    html = render_reminder_widget_html("briefcase")
+
+    assert "<!--MILLY_PROJECT_ICON-->" not in html
+    assert 'fill="currentColor"' in html
+    assert "M22 13.478" in html
+
+
+def test_reminder_widget_keeps_default_icon_for_unknown_project_icon() -> None:
+    """Missing or unknown project icons leave the default folder fallback."""
+    template = load_reminder_widget_html()
+
+    assert render_reminder_widget_html(None) == template
+    assert render_reminder_widget_html("not-a-project-icon") == template
+    assert render_reminder_widget_html("../briefcase") == template
+
+
+@pytest.mark.parametrize(
+    "icon_path",
+    sorted(Path("static/icons/projects-icons").glob("*.svg")),
+    ids=lambda path: path.stem,
+)
+def test_project_icon_widget_stays_within_telegram_limits(icon_path: Path) -> None:
+    """Every bundled project icon fits the immutable widget size limits."""
+    html = render_reminder_widget_html(icon_path.stem).encode("utf-8")
+
+    assert b"<!--MILLY_PROJECT_ICON-->" not in html
+    assert len(html) <= 32768
+    assert len(zlib.compress(html, 9)) <= 4096
+
+
+def test_project_icon_uses_current_color() -> None:
+    """Hard-coded icon colors are replaced so the icon contrasts with the badge."""
+    html = render_reminder_widget_html("cake")
+
+    assert 'fill="#000000"' not in html
+    assert 'fill="currentColor"' in html
+
+
+def test_reminder_widget_state_renders_scheduled_task() -> None:
+    """A scheduled reminder encodes task, project, color, due, rule, and status."""
     content = make_content(
-        description=description,
-        due_at=datetime(2026, 11, 5, 12, 0, tzinfo=UTC),
+        title="Купить молоко",
+        due_at=datetime(2026, 11, 5, 18, 0, tzinfo=UTC),
+        project_name="Дом",
+        project_color="#0A84FF",
     )
 
-    text = build_reminder_text(
-        content,
-        kind=ReminderKind.SCHEDULED,
-        offset_minutes=None,
-        now=fixed_now(),
-        timezone_name="UTC",
-    )
+    state = widget_state(content)
 
-    assert "д" * 200 + "…" in text
-    assert "д" * 201 not in text
+    assert state == {
+        "rev": 1,
+        "title": "Купить молоко",
+        "project": "Дом",
+        "color": "#0A84FF",
+        "due": "Срок завтра, 18:00",
+        "rule": "По расписанию",
+        "status": "pending",
+    }
 
 
-def test_reminder_text_formats_due_in_reminder_timezone() -> None:
-    """The due date is rendered in the reminder timezone, not UTC."""
+def test_reminder_widget_state_formats_due_in_reminder_timezone() -> None:
+    """The due label is rendered in the reminder timezone, not UTC."""
     content = make_content(due_at=datetime(2026, 11, 4, 18, 0, tzinfo=UTC))
 
-    text = build_reminder_text(
-        content,
-        kind=ReminderKind.SCHEDULED,
-        offset_minutes=None,
-        now=fixed_now(),
-        timezone_name="Europe/Moscow",
-    )
+    state = widget_state(content, timezone_name="Europe/Moscow")
 
-    assert "📅 Сегодня в 21:00" in text
+    assert state["due"] == "Срок сегодня, 21:00"
 
 
-def test_reminder_text_formats_far_due_date_with_month() -> None:
+def test_reminder_widget_state_formats_far_due_date_with_month() -> None:
     """A due date beyond tomorrow uses the day and month name."""
     content = make_content(due_at=datetime(2026, 12, 15, 10, 30, tzinfo=UTC))
 
-    text = build_reminder_text(
-        content,
-        kind=ReminderKind.SCHEDULED,
-        offset_minutes=None,
-        now=fixed_now(),
-        timezone_name="UTC",
-    )
+    state = widget_state(content)
 
-    assert "📅 15 декабря в 10:30" in text
+    assert state["due"] == "Срок 15 декабря, 10:30"
 
 
-def test_reminder_text_omits_due_line_without_due_at() -> None:
-    """A series reminder without a due instant renders only the title block."""
+def test_reminder_widget_state_omits_missing_optional_fields() -> None:
+    """A series reminder without a due instant or project leaves those rows empty."""
     content = make_content(title="Daily", due_at=None)
 
-    text = build_reminder_text(
+    state = widget_state(content)
+
+    assert state["due"] == ""
+    assert state["project"] == ""
+    assert state["color"] == "#007AFF"
+    assert state["rule"] == "По расписанию"
+
+
+def test_reminder_widget_state_renders_labels_and_priority() -> None:
+    """Assigned labels and a non-default priority reach the widget state."""
+    content = make_content(
+        labels=(
+            ReminderLabel(name="Работа", color="#FF3B30"),
+            ReminderLabel(name="Дом", color="#34C759"),
+        ),
+        priority=Priority.URGENT_IMPORTANT.value,
+    )
+
+    state = widget_state(content)
+
+    assert state["labels"] == [
+        {"name": "Работа", "color": "#FF3B30"},
+        {"name": "Дом", "color": "#34C759"},
+    ]
+    assert state["labels_more"] == 0
+    assert state["priority"] == {
+        "name": "Срочные и важные",
+        "color": "#FF3B30",
+    }
+
+
+def test_reminder_widget_state_limits_labels_to_three() -> None:
+    """Only three label names are sent while the rest are counted."""
+    labels = tuple(ReminderLabel(name=f"Метка {index}", color="#007AFF") for index in range(1, 6))
+
+    state = widget_state(make_content(labels=labels))
+
+    assert [label["name"] for label in state["labels"]] == [
+        "Метка 1",
+        "Метка 2",
+        "Метка 3",
+    ]
+    assert state["labels_more"] == 2
+
+
+def test_reminder_widget_state_fits_bot_api_limit_with_labels() -> None:
+    """Oversized multi-byte labels are shrunk or dropped to fit the state limit."""
+    content = make_content(
+        title="😀" * 120,
+        due_at=datetime(2026, 11, 5, 12, 0, tzinfo=UTC),
+        project_name="😀" * 120,
+        project_color="#0A84FF",
+        priority=Priority.URGENT_IMPORTANT.value,
+        labels=tuple(ReminderLabel(name="😀" * 60, color="#FF3B30") for _ in range(5)),
+    )
+
+    state = build_reminder_widget_state(
         content,
         kind=ReminderKind.SCHEDULED,
         offset_minutes=None,
@@ -329,64 +498,90 @@ def test_reminder_text_omits_due_line_without_due_at() -> None:
         timezone_name="UTC",
     )
 
-    assert text == "⏰ Напоминание о задаче\n\n📝 <b>Daily</b>"
+    decoded = json.loads(state)
+    assert len(state.encode("utf-8")) <= 1024
+    assert decoded["labels_more"] >= 2
 
 
 @pytest.mark.parametrize(
     ("offset_minutes", "expected"),
     [
-        (1, "⏳ До дедлайна 1 минута"),
-        (2, "⏳ До дедлайна 2 минуты"),
-        (5, "⏳ До дедлайна 5 минут"),
-        (30, "⏳ До дедлайна 30 минут"),
-        (60, "⏳ До дедлайна 1 час"),
-        (90, "⏳ До дедлайна 1 час 30 минут"),
-        (120, "⏳ До дедлайна 2 часа"),
-        (1440, "⏳ До дедлайна 1 день"),
-        (2880, "⏳ До дедлайна 2 дня"),
-        (7200, "⏳ До дедлайна 5 дней"),
+        (1, "За 1 минуту до срока"),
+        (2, "За 2 минуты до срока"),
+        (5, "За 5 минут до срока"),
+        (30, "За 30 минут до срока"),
+        (60, "За 1 час до срока"),
+        (90, "За 1 час 30 минут до срока"),
+        (120, "За 2 часа до срока"),
+        (1440, "За 1 день до срока"),
+        (2880, "За 2 дня до срока"),
+        (7200, "За 5 дней до срока"),
     ],
 )
-def test_reminder_text_before_due_shows_remaining_time(
+def test_reminder_widget_state_before_due_shows_remaining_time(
     offset_minutes: int,
     expected: str,
 ) -> None:
     """A before-due reminder shows the remaining time with Russian plurals."""
     content = make_content(due_at=fixed_now() + timedelta(minutes=offset_minutes))
 
-    text = build_reminder_text(
+    state = widget_state(
         content,
         kind=ReminderKind.BEFORE_DUE,
         offset_minutes=offset_minutes,
-        now=fixed_now(),
-        timezone_name=None,
     )
 
-    assert expected in text
+    assert state["rule"] == expected
 
 
-def test_reminder_text_before_due_marks_passed_deadline() -> None:
+def test_reminder_widget_state_before_due_marks_passed_deadline() -> None:
     """A before-due reminder sent after the deadline says the deadline passed."""
     content = make_content(due_at=fixed_now() - timedelta(minutes=5))
 
-    text = build_reminder_text(
+    state = widget_state(
         content,
         kind=ReminderKind.BEFORE_DUE,
         offset_minutes=30,
-        now=fixed_now(),
-        timezone_name=None,
     )
 
-    assert "⏳ Дедлайн наступил" in text
+    assert state["rule"] == "Срок наступил"
 
 
-def scheduled_text(title: str, due: str = "Завтра в 12:00") -> str:
-    """Render the expected scheduled reminder message for a fixture."""
-    return f"⏰ Напоминание о задаче\n\n📝 <b>{title}</b>\n\n📅 {due}"
+def test_reminder_widget_state_preserves_user_text() -> None:
+    """User text is carried as data and never interpreted as widget markup."""
+    content = make_content(title="<b>Важно</b> & срочно", project_name="R&D")
+
+    state = widget_state(content)
+
+    assert state["title"] == "<b>Важно</b> & срочно"
+    assert state["project"] == "R&D"
 
 
-async def test_dispatch_renders_task_details_in_message() -> None:
-    """The dispatcher renders description, priority, and project for a task."""
+def test_reminder_widget_state_fits_bot_api_limit() -> None:
+    """Oversized multi-byte state is truncated to the Bot API widget limit."""
+    content = make_content(
+        title="😀" * 120,
+        due_at=datetime(2026, 11, 5, 12, 0, tzinfo=UTC),
+        project_name="😀" * 120,
+        project_color="#0A84FF",
+    )
+
+    state = build_reminder_widget_state(
+        content,
+        kind=ReminderKind.SCHEDULED,
+        offset_minutes=None,
+        now=fixed_now(),
+        timezone_name="UTC",
+    )
+
+    decoded = json.loads(state)
+    assert len(state.encode("utf-8")) <= 1024
+    assert decoded["title"].endswith("…")
+    assert decoded["project"].endswith("…")
+
+
+async def test_dispatch_renders_task_details_in_widget_state() -> None:
+    """The dispatcher renders the task title, project, color, and due date."""
     repository = FakeTaskManagementRepository()
     seed_telegram(repository)
     project = repository.insert_project(make_project(project_id=1, name="Дом"))
@@ -419,23 +614,208 @@ async def test_dispatch_renders_task_details_in_message() -> None:
     sent = await dispatcher.dispatch_due()
 
     assert sent == 1
-    assert sender.calls == [
-        (
-            TELEGRAM_ID,
-            "⏰ Напоминание о задаче\n"
-            "\n"
-            "📝 <b>Купить молоко</b>\n"
-            "Взять 2 литра\n"
-            "\n"
-            "📅 Завтра в 18:00\n"
-            "🔴 Срочные и важные\n"
-            "📁 Дом",
+    assert sender.calls[0][0] == TELEGRAM_ID
+    state = sender.states[0]
+    assert state["title"] == "Купить молоко"
+    assert state["project"] == "Дом"
+    assert state["color"] == "#000000"
+    assert state["due"] == "Срок завтра, 18:00"
+    assert state["rule"] == "По расписанию"
+
+
+async def test_dispatch_renders_task_labels_and_priority_in_widget_state() -> None:
+    """Assigned task labels and priority reach the delivered widget state."""
+    repository = FakeTaskManagementRepository()
+    seed_telegram(repository)
+    project = repository.insert_project(make_project(project_id=1, name="Дом"))
+    label = repository.insert_label(make_label(label_id=1, name="Срочно"))
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            project_id=project.id,
+            title="Купить молоко",
+            priority=Priority.URGENT_IMPORTANT.value,
+            due_at=datetime(2026, 11, 5, 18, 0, tzinfo=UTC),
+            reminders_enabled=True,
         )
-    ]
+    )
+    repository.task_labels.add((task.id, label.id))
+    repository.insert_reminder(
+        make_reminder(
+            reminder_id=1,
+            task_id=task.id,
+            kind=ReminderKind.SCHEDULED,
+            offset_minutes=None,
+            interval_days=1,
+            time_of_day=time(9, 0),
+            timezone="UTC",
+            next_run_at=fixed_now() - timedelta(minutes=1),
+        )
+    )
+    sender = FakeSender()
+    dispatcher = make_dispatcher(repository, sender)
+
+    sent = await dispatcher.dispatch_due()
+
+    assert sent == 1
+    state = sender.states[0]
+    assert state["labels"] == [{"name": "Срочно", "color": "#000000"}]
+    assert state["labels_more"] == 0
+    assert state["priority"] == {
+        "name": "Срочные и важные",
+        "color": "#FF3B30",
+    }
+
+
+async def test_dispatch_renders_series_labels_and_priority_in_widget_state() -> None:
+    """Assigned series labels and priority reach the delivered widget state."""
+    repository = FakeTaskManagementRepository()
+    seed_telegram(repository)
+    label = repository.insert_label(make_label(label_id=1, name="Дом"))
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            title="Полить цветы",
+            priority=Priority.IMPORTANT_NOT_URGENT.value,
+            time_of_day=time(9, 0),
+            starts_on=fixed_now().date(),
+            reminders_enabled=True,
+        )
+    )
+    repository.series_labels.add((series.id, label.id))
+    repository.insert_reminder(
+        make_reminder(
+            reminder_id=1,
+            series_id=series.id,
+            kind=ReminderKind.SCHEDULED,
+            offset_minutes=None,
+            interval_days=1,
+            time_of_day=time(9, 0),
+            timezone="UTC",
+            next_run_at=fixed_now() - timedelta(minutes=1),
+        )
+    )
+    sender = FakeSender()
+    dispatcher = make_dispatcher(repository, sender)
+
+    sent = await dispatcher.dispatch_due()
+
+    assert sent == 1
+    state = sender.states[0]
+    assert state["labels"] == [{"name": "Дом", "color": "#000000"}]
+    assert state["priority"] == {
+        "name": "Важные, но не срочные",
+        "color": "#FFCC00",
+    }
+
+
+async def test_dispatch_inlines_project_icon_into_widget_html() -> None:
+    """The delivered HTML carries the icon selected by the project row."""
+    repository = FakeTaskManagementRepository()
+    seed_telegram(repository)
+    project = repository.insert_project(make_project(project_id=1, name="Дом", icon="briefcase"))
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            project_id=project.id,
+            title="Купить молоко",
+            due_at=datetime(2026, 11, 5, 18, 0, tzinfo=UTC),
+            reminders_enabled=True,
+        )
+    )
+    repository.insert_reminder(
+        make_reminder(
+            reminder_id=1,
+            task_id=task.id,
+            kind=ReminderKind.SCHEDULED,
+            offset_minutes=None,
+            interval_days=1,
+            time_of_day=time(9, 0),
+            timezone="UTC",
+            next_run_at=fixed_now() - timedelta(minutes=1),
+        )
+    )
+    sender = FakeSender()
+    dispatcher = make_dispatcher(repository, sender)
+
+    sent = await dispatcher.dispatch_due()
+
+    assert sent == 1
+    html = sender.widget_calls[0][1]
+    assert "<!--MILLY_PROJECT_ICON-->" not in html
+    assert "M22 13.478" in html
+
+
+async def test_dispatch_sends_packaged_widget_with_state() -> None:
+    """A due reminder is sent as the packaged widget with encoded state."""
+    repository = FakeTaskManagementRepository()
+    make_scheduled_reminder(repository)
+    sender = FakeSender()
+    dispatcher = make_dispatcher(repository, sender)
+
+    sent = await dispatcher.dispatch_due()
+
+    assert sent == 1
+    chat_id, html, chat_data = sender.widget_calls[0]
+    assert chat_id == TELEGRAM_ID
+    assert html == load_reminder_widget_html()
+    state = json.loads(chat_data)
+    assert state["title"] == "Task Title"
+    assert state["due"] == "Срок завтра, 12:00"
+    assert state["rule"] == "По расписанию"
+
+
+async def test_dispatch_sends_text_for_old_bot_api() -> None:
+    """A client below Bot API 9.6 receives text instead of a widget."""
+    repository = FakeTaskManagementRepository()
+    make_scheduled_reminder(repository)
+    repository.bot_api_versions[USER_ID] = "9.5"
+    sender = FakeSender(message_id=55)
+    dispatcher = make_dispatcher(repository, sender)
+
+    sent = await dispatcher.dispatch_due()
+
+    assert sent == 1
+    assert sender.widget_calls == []
+    chat_id, text = sender.text_calls[0]
+    assert chat_id == TELEGRAM_ID
+    assert "📝 <b>Task Title</b>" in text
+    assert repository.deliveries[1].status == "sent"
+    assert repository.deliveries[1].telegram_message_id == 55
+
+
+async def test_dispatch_sends_text_for_missing_bot_api_version() -> None:
+    """A null stored version falls back to text."""
+    repository = FakeTaskManagementRepository()
+    make_scheduled_reminder(repository)
+    repository.bot_api_versions.clear()
+    sender = FakeSender()
+    dispatcher = make_dispatcher(repository, sender)
+
+    sent = await dispatcher.dispatch_due()
+
+    assert sent == 1
+    assert sender.widget_calls == []
+    assert len(sender.text_calls) == 1
+
+
+async def test_dispatch_sends_text_for_invalid_bot_api_version() -> None:
+    """A non-numeric client version falls back to text."""
+    repository = FakeTaskManagementRepository()
+    make_scheduled_reminder(repository)
+    repository.bot_api_versions[USER_ID] = "8.0-beta+1"
+    sender = FakeSender()
+    dispatcher = make_dispatcher(repository, sender)
+
+    sent = await dispatcher.dispatch_due()
+
+    assert sent == 1
+    assert sender.widget_calls == []
+    assert len(sender.text_calls) == 1
 
 
 async def test_dispatch_renders_series_reminder_without_due_line() -> None:
-    """A series reminder without a due instant renders only the title block."""
+    """A series reminder without a due instant leaves the due and project rows empty."""
     repository = FakeTaskManagementRepository()
     seed_telegram(repository)
     series = repository.insert_series(
@@ -465,7 +845,12 @@ async def test_dispatch_renders_series_reminder_without_due_line() -> None:
     sent = await dispatcher.dispatch_due()
 
     assert sent == 1
-    assert sender.calls == [(TELEGRAM_ID, "⏰ Напоминание о задаче\n\n📝 <b>Daily</b>")]
+    state = sender.states[0]
+    assert state["title"] == "Daily"
+    assert state["due"] == ""
+    assert state["project"] == ""
+    assert state["color"] == "#007AFF"
+    assert state["rule"] == "По расписанию"
 
 
 def test_next_reminder_slot_jumps_over_many_intervals() -> None:
@@ -517,7 +902,7 @@ async def test_dispatch_creates_keyed_delivery_sends_and_advances_slot() -> None
     sent = await dispatcher.dispatch_due()
 
     assert sent == 1
-    assert sender.calls == [(TELEGRAM_ID, scheduled_text("Task Title"))]
+    assert [state["title"] for state in sender.states] == ["Task Title"]
     assert USER_ID != TELEGRAM_ID
     delivery = repository.deliveries[1]
     assert (delivery.reminder_id, delivery.scheduled_for) == (
@@ -551,6 +936,7 @@ async def test_dispatch_due_stops_at_deadline() -> None:
     sender = FakeSender()
     ticks = iter([0.0] + [240.0] * 10)
     dispatcher = ReminderDispatcher(
+        repository,
         repository,
         repository,
         repository,
@@ -604,6 +990,7 @@ async def test_dispatch_due_finishes_in_flight_send() -> None:
         repository,
         repository,
         repository,
+        repository,
         sender,
         clock=fixed_now,
         monotonic=lambda: next(ticks),
@@ -613,7 +1000,7 @@ async def test_dispatch_due_finishes_in_flight_send() -> None:
 
     assert sent == 1
     assert claims == [1]
-    assert sender.calls == [(TELEGRAM_ID, scheduled_text("Task Title"))]
+    assert [state["title"] for state in sender.states] == ["Task Title"]
     assert repository.deliveries[1].reminder_id == first_reminder.id
     assert 2 not in repository.deliveries
 
@@ -872,7 +1259,7 @@ async def test_unexpected_failure_keeps_earlier_delivery_and_continues() -> None
     sent = await dispatcher.dispatch_due()
 
     assert sent == 1
-    assert sender.calls == [(TELEGRAM_ID, scheduled_text("Task Title"))]
+    assert [state["title"] for state in sender.states] == ["Task Title"]
     assert repository.deliveries[1].status == "sent"
     assert first_reminder.next_run_at == datetime(2026, 11, 5, 9, 0, tzinfo=UTC)
     assert repository.rollbacks == 1
@@ -1015,10 +1402,7 @@ async def test_rollback_of_middle_candidate_still_processes_third() -> None:
     sent = await dispatcher.dispatch_due()
 
     assert sent == 2
-    assert sender.calls == [
-        (TELEGRAM_ID, scheduled_text("First")),
-        (TELEGRAM_ID, scheduled_text("Third")),
-    ]
+    assert [state["title"] for state in sender.states] == ["First", "Third"]
     assert repository.rollbacks == 1
     assert sorted(delivery.reminder_id for delivery in repository.deliveries.values()) == [1, 3]
 
@@ -1079,6 +1463,7 @@ async def test_dispatch_commits_sending_sent_and_slot_update() -> None:
         repository,
         repository,
         repository,
+        repository,
         uow,
         sender,
         clock=fixed_now,
@@ -1110,6 +1495,7 @@ async def test_dispatch_commits_when_claimed_candidate_is_skipped() -> None:
     uow = RecordingUnitOfWork(events)
     sender = EventRecordingSender(events)
     dispatcher = ReminderDispatcher(
+        repository,
         repository,
         repository,
         repository,
@@ -1156,7 +1542,7 @@ async def test_sent_mark_is_committed_before_slot_update(
     sent = await dispatcher.dispatch_due()
 
     assert sent == 0
-    assert sender.calls == [(TELEGRAM_ID, scheduled_text("Task Title"))]
+    assert [state["title"] for state in sender.states] == ["Task Title"]
     assert repository.deliveries[1].status == "sent"
     assert repository.rollbacks == 1
 

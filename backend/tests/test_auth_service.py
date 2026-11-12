@@ -213,6 +213,8 @@ class FakeAuthRepository:
         self.session: AuthSessionEntity | None = None
         self.revoked_sessions: list[AuthSessionEntity] = []
         self.revoked_families: list[UUID] = []
+        self.created_api_versions: list[str | None] = []
+        self.updated_api_versions: list[str | None] = []
         self.session_telegram_id = session_telegram_id
         self._next_session_id = next_session_id
         self._order = order
@@ -235,9 +237,15 @@ class FakeAuthRepository:
         self.events.append(("get_identity_by_telegram_id", telegram_id))
         return self.identity
 
-    async def create_user_with_profile(self, data: TelegramUser) -> TelegramIdentity:
+    async def create_user_with_profile(
+        self,
+        data: TelegramUser,
+        *,
+        bot_api_version: str | None = None,
+    ) -> TelegramIdentity:
         """Record user creation and return a new identity linked to a new user."""
         self.events.append(("create_user_with_profile", data.id))
+        self.created_api_versions.append(bot_api_version)
         user = User(id=42)
         profile = TelegramProfile(
             id=43,
@@ -246,6 +254,7 @@ class FakeAuthRepository:
             is_bot=data.is_bot,
             first_name=data.first_name,
             is_premium=data.is_premium,
+            bot_api_version=bot_api_version,
         )
         user.telegram_profile = profile
         identity = TelegramIdentity(user=user, profile=profile)
@@ -254,9 +263,16 @@ class FakeAuthRepository:
         self.profile = profile
         return identity
 
-    async def update_profile(self, profile: TelegramProfile, data: TelegramUser) -> None:
+    async def update_profile(
+        self,
+        profile: TelegramProfile,
+        data: TelegramUser,
+        *,
+        bot_api_version: str | None = None,
+    ) -> None:
         """Record a profile update request."""
         self.events.append(("update_profile", (profile, data)))
+        self.updated_api_versions.append(bot_api_version)
 
     async def create_session(
         self,
@@ -502,6 +518,40 @@ async def test_login_does_not_commit() -> None:
     await service.login("raw-init-data")
 
     assert uow.calls == []
+
+
+async def test_login_passes_bot_api_version_to_created_profile() -> None:
+    """Forward the client Bot API version when creating a new profile."""
+    repository = FakeAuthRepository()
+    service = make_service(repository)
+
+    await service.login("raw-init-data", bot_api_version="8.0")
+
+    assert repository.created_api_versions == ["8.0"]
+
+
+async def test_login_passes_bot_api_version_to_updated_profile() -> None:
+    """Forward the client Bot API version when refreshing an existing profile."""
+    user, profile = _user_and_profile()
+    repository = FakeAuthRepository(identity=TelegramIdentity(user=user, profile=profile))
+    service = make_service(repository)
+
+    await service.login("raw-init-data", bot_api_version="8.0")
+
+    assert repository.updated_api_versions == ["8.0"]
+
+
+async def test_login_rejects_invalid_init_data_even_with_bot_api_version() -> None:
+    """The separate version field never bypasses init-data validation."""
+    validator = FakeInitDataValidator()
+    validator.error = UnauthorizedError("Invalid init data")
+    repository = FakeAuthRepository()
+    service = make_service(repository, validator=validator)
+
+    with pytest.raises(UnauthorizedError):
+        await service.login("raw-init-data", bot_api_version="8.0")
+
+    assert "create_user_with_profile" not in repository.call_names
 
 
 async def test_get_user_delegates_to_repository() -> None:

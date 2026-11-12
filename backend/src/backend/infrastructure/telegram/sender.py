@@ -12,7 +12,8 @@ from urllib.request import Request, urlopen
 from backend.application.auth.errors import AuthNotConfiguredError
 from backend.core.config import Settings
 
-_API_URL = "https://api.telegram.org/bot{token}/sendMessage"
+_API_URL = "https://api.telegram.org/bot{token}/sendWidget"
+_MESSAGE_API_URL = "https://api.telegram.org/bot{token}/sendMessage"
 _REQUEST_TIMEOUT_SECONDS = 10.0
 _SAFE_ERROR = "Telegram message delivery failed"
 
@@ -49,16 +50,50 @@ class TelegramBotSender:
             raise AuthNotConfiguredError()
         self._token = token
 
-    async def send(self, chat_id: int, text: str) -> int | None:
+    async def send_widget(self, chat_id: int, *, html: str, chat_data: str) -> int | None:
         """
-        Send a text message through the Telegram Bot API.
+        Send an HTML widget with encoded state through the Telegram Bot API.
 
         Purpose:
             Deliver reminders without blocking the taskiq event loop.
 
         Args:
             chat_id: Telegram chat identifier from the user's profile.
-            text: Message text; never logged by this sender.
+            html: Complete Bot API widget HTML document.
+            chat_data: Encoded reminder state rendered by the widget.
+
+        Returns:
+            int | None: Telegram message identifier.
+
+        Raises:
+            RuntimeError: If the request fails, Telegram rejects the widget, or
+                the response lacks a message identifier.
+
+        Notes:
+            - The blocking HTTP request runs in a worker thread.
+            - Error messages are generic so the token, widget, and state cannot
+              leak through logs.
+        """
+        document = await asyncio.to_thread(
+            _post_widget,
+            self._token,
+            chat_id,
+            html,
+            chat_data,
+        )
+        return _message_id(document)
+
+    async def send_text(self, chat_id: int, *, text: str) -> int | None:
+        """
+        Send an HTML text message through the Telegram Bot API.
+
+        Purpose:
+            Deliver reminders to clients that cannot render widgets without
+            blocking the taskiq event loop.
+
+        Args:
+            chat_id: Telegram chat identifier from the user's profile.
+            text: HTML-formatted reminder text with escaped user values.
 
         Returns:
             int | None: Telegram message identifier.
@@ -68,23 +103,51 @@ class TelegramBotSender:
                 the response lacks a message identifier.
 
         Notes:
+            - The message is sent with ``parse_mode=HTML``.
             - The blocking HTTP request runs in a worker thread.
-            - Error messages are generic so the token and message text cannot
-              leak through logs.
+            - Error messages are generic so the token and text cannot leak
+              through logs.
         """
-        document = await asyncio.to_thread(_post_message, self._token, chat_id, text)
-        if document.get("ok") is not True:
-            raise RuntimeError(_SAFE_ERROR)
-        result = document.get("result")
-        message_id = result.get("message_id") if isinstance(result, dict) else None
-        if not isinstance(message_id, int):
-            raise RuntimeError(_SAFE_ERROR)
-        return message_id
+        document = await asyncio.to_thread(
+            _post_text,
+            self._token,
+            chat_id,
+            text,
+        )
+        return _message_id(document)
 
 
-def _post_message(token: str, chat_id: int, text: str) -> dict[str, Any]:
+def _message_id(document: dict[str, Any]) -> int:
     """
-    Post one message to the Telegram Bot API.
+    Extract the Telegram message identifier from a Bot API response.
+
+    Purpose:
+        Share response validation between widget and text deliveries.
+
+    Args:
+        document: Decoded Telegram response document.
+
+    Returns:
+        int: Telegram message identifier.
+
+    Raises:
+        RuntimeError: If Telegram reports failure or omits the identifier.
+
+    Notes:
+        - The raised error is generic and never includes response details.
+    """
+    if document.get("ok") is not True:
+        raise RuntimeError(_SAFE_ERROR)
+    result = document.get("result")
+    message_id = result.get("message_id") if isinstance(result, dict) else None
+    if not isinstance(message_id, int):
+        raise RuntimeError(_SAFE_ERROR)
+    return message_id
+
+
+def _post_widget(token: str, chat_id: int, html: str, chat_data: str) -> dict[str, Any]:
+    """
+    Post one widget message to the Telegram Bot API.
 
     Purpose:
         Encapsulate the blocking HTTP exchange so it can run in a worker thread.
@@ -92,7 +155,8 @@ def _post_message(token: str, chat_id: int, text: str) -> dict[str, Any]:
     Args:
         token: Telegram bot token.
         chat_id: Telegram chat identifier from the user's profile.
-        text: Message text.
+        html: Complete Bot API widget HTML document.
+        chat_data: Encoded reminder state rendered by the widget.
 
     Returns:
         dict[str, Any]: Decoded Telegram response document.
@@ -101,18 +165,77 @@ def _post_message(token: str, chat_id: int, text: str) -> dict[str, Any]:
         RuntimeError: If the request fails or the response is not a JSON object.
 
     Notes:
-        - The message is always sent with Telegram ``HTML`` parse mode.
+        - The widget payload is sent as form data without a caption.
+        - The raised error intentionally omits the token, widget, state, and
+          HTTP details.
+    """
+    return _post(
+        _API_URL.format(token=token),
+        {
+            "chat_id": str(chat_id),
+            "html": html,
+            "chat_data": chat_data,
+        },
+    )
+
+
+def _post_text(token: str, chat_id: int, text: str) -> dict[str, Any]:
+    """
+    Post one HTML text message to the Telegram Bot API.
+
+    Purpose:
+        Encapsulate the blocking text exchange so it can run in a worker thread.
+
+    Args:
+        token: Telegram bot token.
+        chat_id: Telegram chat identifier from the user's profile.
+        text: HTML-formatted reminder text.
+
+    Returns:
+        dict[str, Any]: Decoded Telegram response document.
+
+    Raises:
+        RuntimeError: If the request fails or the response is not a JSON object.
+
+    Notes:
+        - The text payload uses ``parse_mode=HTML``.
         - The raised error intentionally omits the token, text, and HTTP details.
     """
-    payload = urlencode(
+    return _post(
+        _MESSAGE_API_URL.format(token=token),
         {
             "chat_id": str(chat_id),
             "text": text,
             "parse_mode": "HTML",
-        }
-    ).encode("utf-8")
+        },
+    )
+
+
+def _post(url: str, fields: dict[str, str]) -> dict[str, Any]:
+    """
+    Post one form-encoded payload to the Telegram Bot API.
+
+    Purpose:
+        Share the blocking HTTP exchange and safe error handling between
+        widget and text messages.
+
+    Args:
+        url: Complete Bot API endpoint URL including the token.
+        fields: Form fields sent in the request body.
+
+    Returns:
+        dict[str, Any]: Decoded Telegram response document.
+
+    Raises:
+        RuntimeError: If the request fails or the response is not a JSON object.
+
+    Notes:
+        - The raised error intentionally omits the token, payload, and HTTP
+          details.
+    """
+    payload = urlencode(fields).encode("utf-8")
     request = Request(
-        _API_URL.format(token=token),
+        url,
         data=payload,
         headers={"Content-Type": "application/x-www-form-urlencoded"},
         method="POST",

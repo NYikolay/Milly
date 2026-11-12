@@ -104,10 +104,10 @@ def test_telegram_sender_requires_bot_token() -> None:
         TelegramBotSender(settings)
 
 
-async def test_telegram_sender_posts_and_returns_message_id(
+async def test_telegram_sender_posts_widget_and_returns_message_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The sender posts form data to the Bot API and returns the message ID."""
+    """The sender posts widget HTML with state and returns the message ID."""
     settings = Settings(_env_file=None, telegram_bot_token="123:secret")
     sender = TelegramBotSender(settings)
     captured: dict[str, Any] = {}
@@ -121,15 +121,49 @@ async def test_telegram_sender_posts_and_returns_message_id(
 
     monkeypatch.setattr(telegram_sender, "urlopen", fake_urlopen)
 
-    message_id = await sender.send(7, "Reminder text")
+    message_id = await sender.send_widget(
+        7,
+        html="<html>Card</html>",
+        chat_data='{"title":"Card"}',
+    )
 
     assert message_id == 42
+    assert captured["url"] == "https://api.telegram.org/bot123:secret/sendWidget"
+    assert captured["timeout"] is not None
+    data = cast(bytes, captured["data"]).decode("utf-8")
+    assert parse_qs(data) == {
+        "chat_id": ["7"],
+        "html": ["<html>Card</html>"],
+        "chat_data": ['{"title":"Card"}'],
+    }
+
+
+async def test_telegram_sender_posts_text_with_html_parse_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The sender posts HTML text and returns the message ID."""
+    settings = Settings(_env_file=None, telegram_bot_token="123:secret")
+    sender = TelegramBotSender(settings)
+    captured: dict[str, Any] = {}
+
+    def fake_urlopen(request: Request, timeout: float | None = None) -> FakeResponse:
+        """Capture the request and return a successful Telegram payload."""
+        captured["url"] = request.full_url
+        captured["data"] = request.data
+        captured["timeout"] = timeout
+        return FakeResponse(b'{"ok": true, "result": {"message_id": 43}}')
+
+    monkeypatch.setattr(telegram_sender, "urlopen", fake_urlopen)
+
+    message_id = await sender.send_text(7, text="<b>Напоминание</b>")
+
+    assert message_id == 43
     assert captured["url"] == "https://api.telegram.org/bot123:secret/sendMessage"
     assert captured["timeout"] is not None
     data = cast(bytes, captured["data"]).decode("utf-8")
     assert parse_qs(data) == {
         "chat_id": ["7"],
-        "text": ["Reminder text"],
+        "text": ["<b>Напоминание</b>"],
         "parse_mode": ["HTML"],
     }
 
@@ -148,7 +182,7 @@ async def test_telegram_sender_failure_message_is_safe(
     monkeypatch.setattr(telegram_sender, "urlopen", fake_urlopen)
 
     with pytest.raises(RuntimeError) as excinfo:
-        await sender.send(7, "Secret reminder text")
+        await sender.send_widget(7, html="<html>Card</html>", chat_data="Secret reminder text")
 
     message = str(excinfo.value)
     assert "123:secret" not in message
@@ -170,7 +204,7 @@ async def test_telegram_sender_network_failure_message_is_safe(
     monkeypatch.setattr(telegram_sender, "urlopen", failing_urlopen)
 
     with pytest.raises(RuntimeError) as excinfo:
-        await sender.send(7, "Secret reminder text")
+        await sender.send_widget(7, html="<html>Card</html>", chat_data="Secret reminder text")
 
     message = str(excinfo.value)
     assert "123:secret" not in message

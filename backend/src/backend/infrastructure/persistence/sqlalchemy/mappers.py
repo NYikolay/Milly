@@ -98,6 +98,7 @@ def profile_to_entity(row: TelegramProfileRow) -> TelegramProfileEntity:
         last_name=row.last_name,
         username=row.username,
         language_code=row.language_code,
+        bot_api_version=row.bot_api_version,
         is_premium=row.is_premium,
         added_to_attachment_menu=row.added_to_attachment_menu,
         allows_write_to_pm=row.allows_write_to_pm,
@@ -131,6 +132,7 @@ def apply_profile(entity: TelegramProfileEntity, row: TelegramProfileRow) -> Non
     row.last_name = entity.last_name
     row.username = entity.username
     row.language_code = entity.language_code
+    row.bot_api_version = entity.bot_api_version
     row.is_premium = entity.is_premium
     row.added_to_attachment_menu = entity.added_to_attachment_menu
     row.allows_write_to_pm = entity.allows_write_to_pm

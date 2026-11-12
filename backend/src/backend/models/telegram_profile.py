@@ -29,6 +29,7 @@ class TelegramProfile(Base):
     last_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     username: Mapped[str | None] = mapped_column(String(32), nullable=True)
     language_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    bot_api_version: Mapped[str | None] = mapped_column(String(16), nullable=True)
     is_premium: Mapped[bool] = mapped_column(
         Boolean,
         server_default=false(),

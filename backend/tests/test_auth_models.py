@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import CHAR, BigInteger, DefaultClause, Identity, Uuid
+from sqlalchemy import CHAR, BigInteger, DefaultClause, Identity, String, Uuid
 
 import backend.models  # noqa: F401
 from backend.db.base import Base
@@ -30,6 +30,9 @@ def test_all_primary_keys_use_identity() -> None:
 def test_telegram_profile_column_types_and_defaults() -> None:
     table = Base.metadata.tables["telegram_profiles"]
     assert isinstance(table.c.telegram_id.type, BigInteger)
+    assert isinstance(table.c.bot_api_version.type, String)
+    assert table.c.bot_api_version.type.length == 16
+    assert table.c.bot_api_version.nullable is True
     assert table.c.is_premium.nullable is False
     server_default = table.c.is_premium.server_default
     assert isinstance(server_default, DefaultClause)

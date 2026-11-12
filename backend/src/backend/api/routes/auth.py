@@ -55,7 +55,8 @@ async def telegram_login(
         in an HttpOnly cookie.
 
     Args:
-        payload: Raw Telegram ``initData`` query string.
+        payload: Raw Telegram ``initData`` query string and the optional
+            client-reported Bot API version.
         request: Incoming request carrying the application settings.
         response: Response used to attach the refresh cookie.
         service: Authentication service performing login.
@@ -75,10 +76,15 @@ async def telegram_login(
         - The refresh token is returned only as an HttpOnly cookie and never in
           the response body.
         - Raw init data and tokens are never logged.
+        - ``payload.bot_api_version`` is untrusted client metadata recorded for
+          diagnostics; it never affects init-data validation.
     """
     settings: Settings = request.app.state.settings
     validate_auth_origin(request, settings)
-    result = await service.login(payload.init_data)
+    result = await service.login(
+        payload.init_data,
+        bot_api_version=payload.bot_api_version,
+    )
     set_refresh_cookie(response, result.tokens.refresh_token, settings)
     return auth_response(result, settings.auth_access_ttl_seconds)
 

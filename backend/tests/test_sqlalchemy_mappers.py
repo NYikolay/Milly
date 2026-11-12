@@ -143,6 +143,7 @@ def test_profile_mapper_round_trip_preserves_persisted_fields() -> None:
         added_to_attachment_menu=False,
         allows_write_to_pm=True,
         photo_url="https://example.test/ada.png",
+        bot_api_version="8.0",
     )
 
     entity = profile_to_entity(row)
@@ -164,6 +165,7 @@ def test_profile_mapper_round_trip_preserves_persisted_fields() -> None:
             "added_to_attachment_menu": True,
             "allows_write_to_pm": False,
             "photo_url": None,
+            "bot_api_version": "9.1",
         },
     )
 

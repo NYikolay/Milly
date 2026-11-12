@@ -71,7 +71,12 @@ class AuthRepository(Protocol):
         """
         ...
 
-    async def create_user_with_profile(self, data: TelegramUser) -> TelegramIdentity:
+    async def create_user_with_profile(
+        self,
+        data: TelegramUser,
+        *,
+        bot_api_version: str | None = None,
+    ) -> TelegramIdentity:
         """
         Create a user and its Telegram profile.
 
@@ -81,6 +86,8 @@ class AuthRepository(Protocol):
 
         Args:
             data: Validated Telegram user payload.
+            bot_api_version: Optional client-reported Telegram Bot API version
+                stored on the profile. Defaults to ``None``.
 
         Returns:
             TelegramIdentity: The persisted user/profile pair with generated
@@ -95,6 +102,8 @@ class AuthRepository(Protocol):
         self,
         profile: TelegramProfile,
         data: TelegramUser,
+        *,
+        bot_api_version: str | None = None,
     ) -> None:
         """
         Refresh mutable Telegram profile fields from validated init data.
@@ -106,6 +115,8 @@ class AuthRepository(Protocol):
         Args:
             profile: Existing profile to update.
             data: Fresh validated Telegram user payload.
+            bot_api_version: Optional client-reported Telegram Bot API version.
+                ``None`` preserves the stored version.
 
         Returns:
             None: The profile is updated in the current unit of work.
@@ -113,7 +124,8 @@ class AuthRepository(Protocol):
         Notes:
             - Only ``first_name``, ``last_name``, ``username``,
               ``language_code``, ``is_premium``, ``added_to_attachment_menu``,
-              ``allows_write_to_pm``, and ``photo_url`` are changed.
+              ``allows_write_to_pm``, ``photo_url``, and a non-``None``
+              ``bot_api_version`` are changed.
             - ``telegram_id``, ``user_id``, and ``is_bot`` remain untouched.
             - Flushes but does not commit.
         """

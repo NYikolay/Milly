@@ -36,6 +36,7 @@ def _login_result() -> LoginResult:
         telegram_id=123,
         first_name="Ivan",
         is_premium=False,
+        bot_api_version="8.0",
     )
     user.telegram_profile = profile
     return LoginResult(
@@ -80,12 +81,19 @@ class FakeAuthService:
         self.logout_tokens: list[str | None] = []
         self.get_user_calls: list[int] = []
         self.timezone_calls: list[tuple[int, str]] = []
+        self.login_versions: list[str | None] = []
         self.login_error: Exception | None = None
         self.refresh_error: Exception | None = None
 
-    async def login(self, raw_init_data: str) -> LoginResult:
+    async def login(
+        self,
+        raw_init_data: str,
+        *,
+        bot_api_version: str | None = None,
+    ) -> LoginResult:
         """Record a login call and return or raise the prepared outcome."""
         self.login_calls += 1
+        self.login_versions.append(bot_api_version)
         if self.login_error is not None:
             raise self.login_error
         return self.result
@@ -163,6 +171,7 @@ async def test_login_returns_user_profile(auth_client: AsyncClient) -> None:
     assert body["user"]["id"] == 1
     assert body["user"]["timezone"] == "UTC"
     assert body["user"]["telegram_profile"]["telegram_id"] == 123
+    assert body["user"]["telegram_profile"]["bot_api_version"] == "8.0"
 
 
 async def test_login_does_not_return_refresh_in_body(auth_client: AsyncClient) -> None:
@@ -202,6 +211,60 @@ async def test_login_accepts_init_data_at_max_length(
     )
     assert response.status_code == 200
     assert fake_service.login_calls == 1
+
+
+async def test_login_forwards_bot_api_version(
+    auth_client: AsyncClient,
+    fake_service: FakeAuthService,
+) -> None:
+    """Pass the client-reported Bot API version to the auth service."""
+    response = await auth_client.post(
+        "/api/v1/auth/telegram",
+        json={"init_data": "valid", "bot_api_version": "8.0"},
+    )
+    assert response.status_code == 200
+    assert fake_service.login_versions == ["8.0"]
+
+
+async def test_login_without_bot_api_version_passes_none(
+    auth_client: AsyncClient,
+    fake_service: FakeAuthService,
+) -> None:
+    """Keep older clients working when the optional version is omitted."""
+    response = await auth_client.post(
+        "/api/v1/auth/telegram",
+        json={"init_data": "valid"},
+    )
+    assert response.status_code == 200
+    assert fake_service.login_versions == [None]
+
+
+async def test_login_accepts_non_numeric_bot_api_version(
+    auth_client: AsyncClient,
+    fake_service: FakeAuthService,
+) -> None:
+    """Store client version strings verbatim without format validation."""
+    response = await auth_client.post(
+        "/api/v1/auth/telegram",
+        json={"init_data": "valid", "bot_api_version": "8.0-beta+1"},
+    )
+    assert response.status_code == 200
+    assert fake_service.login_versions == ["8.0-beta+1"]
+
+
+async def test_login_rejects_oversized_bot_api_version(
+    auth_client: AsyncClient,
+    fake_service: FakeAuthService,
+) -> None:
+    """Reject versions longer than the column limit before calling the service."""
+    response = await auth_client.post(
+        "/api/v1/auth/telegram",
+        json={"init_data": "valid", "bot_api_version": "x" * 17},
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+    assert response.json()["details"]["fields"][0]["field"] == "body.bot_api_version"
+    assert fake_service.login_calls == 0
 
 
 async def test_login_invalid_init_data_returns_401(
@@ -320,6 +383,7 @@ async def test_me_returns_user(
     assert response.json()["id"] == 1
     assert response.json()["timezone"] == "UTC"
     assert response.json()["telegram_profile"]["telegram_id"] == 123
+    assert response.json()["telegram_profile"]["bot_api_version"] == "8.0"
 
 
 async def test_update_timezone_returns_updated_user(
@@ -415,6 +479,7 @@ def test_api_schema_serializes_domain_user() -> None:
     assert body.id == 1
     assert body.timezone == "UTC"
     assert body.telegram_profile.telegram_id == 123
+    assert body.telegram_profile.bot_api_version == "8.0"
 
 
 async def test_current_user_dependency_returns_domain_user() -> None:
@@ -448,11 +513,13 @@ def test_auth_mappers_serialize_domain_auth_results() -> None:
     assert login_body.user.id == 1
     assert login_body.user.timezone == "UTC"
     assert login_body.user.telegram_profile.telegram_id == 123
+    assert login_body.user.telegram_profile.bot_api_version == "8.0"
 
     profile_body = profile_response(result.profile)
     assert profile_body.telegram_id == 123
     assert profile_body.first_name == "Ivan"
     assert profile_body.is_premium is False
+    assert profile_body.bot_api_version == "8.0"
 
     user_body = user_response(result.user)
     assert user_body.id == 1

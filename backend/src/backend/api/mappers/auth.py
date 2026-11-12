@@ -37,6 +37,7 @@ def profile_response(profile: TelegramProfile) -> TelegramProfileResponse:
         added_to_attachment_menu=profile.added_to_attachment_menu,
         allows_write_to_pm=profile.allows_write_to_pm,
         photo_url=profile.photo_url,
+        bot_api_version=profile.bot_api_version,
     )
 
 

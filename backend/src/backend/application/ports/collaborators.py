@@ -259,7 +259,7 @@ class TaskReader(Protocol):
 
     Purpose:
         Replace a concrete task service dependency with the minimal task lookup
-        needed to resolve reminder content and ownership.
+        and label reads needed to resolve reminder content and ownership.
 
     Notes:
         - Implementations return ``None`` for missing or cross-user tasks.
@@ -293,6 +293,26 @@ class TaskReader(Protocol):
         """
         ...
 
+    async def list_task_labels(self, user_id: int, task_id: int) -> Sequence[Label]:
+        """
+        List non-deleted labels assigned to a task.
+
+        Purpose:
+            Resolve the label names and palette references shown in a reminder
+            widget.
+
+        Args:
+            user_id: Owner identifier.
+            task_id: Task identifier.
+
+        Returns:
+            Sequence[Label]: Assigned non-deleted labels ordered by identifier.
+
+        Notes:
+            - Performs no writes and does not commit.
+        """
+        ...
+
 
 class SeriesReader(Protocol):
     """
@@ -300,7 +320,7 @@ class SeriesReader(Protocol):
 
     Purpose:
         Replace a concrete series service dependency with the minimal series
-        lookup needed to resolve reminder content and ownership.
+        lookup and label reads needed to resolve reminder content and ownership.
 
     Notes:
         - Implementations return ``None`` for missing or cross-user series.
@@ -331,6 +351,26 @@ class SeriesReader(Protocol):
             TaskSeries | None: The matching series, or ``None`` including when
                 it belongs to another user or is soft-deleted while deletion is
                 not requested.
+
+        Notes:
+            - Performs no writes and does not commit.
+        """
+        ...
+
+    async def list_series_labels(self, user_id: int, series_id: int) -> Sequence[Label]:
+        """
+        List non-deleted labels assigned to a series.
+
+        Purpose:
+            Resolve the label names and palette references shown in a reminder
+            widget.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+
+        Returns:
+            Sequence[Label]: Assigned non-deleted labels ordered by identifier.
 
         Notes:
             - Performs no writes and does not commit.
@@ -716,7 +756,7 @@ class PalettePolicy(Protocol):
 
 class ReminderSender(Protocol):
     """
-    Delivery contract for sending a reminder message to a Telegram chat.
+    Delivery contract for sending a reminder widget to a Telegram chat.
 
     Purpose:
         Keep the reminder dispatcher independent of the Telegram transport.
@@ -726,16 +766,18 @@ class ReminderSender(Protocol):
           classifies them for retry.
     """
 
-    async def send(self, chat_id: int, text: str) -> int | None:
+    async def send_widget(self, chat_id: int, *, html: str, chat_data: str) -> int | None:
         """
-        Send a reminder message.
+        Send a reminder HTML widget with encoded state.
 
         Purpose:
-            Deliver rendered reminder text to the user's Telegram chat.
+            Deliver the rendered reminder card to the user's Telegram chat
+            without a caption.
 
         Args:
             chat_id: Telegram chat identifier from the user's profile.
-            text: Telegram HTML message text.
+            html: Complete Bot API widget HTML document.
+            chat_data: Encoded reminder state rendered by the widget.
 
         Returns:
             int | None: Telegram message identifier when available.
@@ -744,6 +786,30 @@ class ReminderSender(Protocol):
             Exception: Implementation-specific delivery failures.
 
         Notes:
+            - Has an external side effect; the dispatcher records the outcome
+              in a delivery row.
+        """
+        ...
+
+    async def send_text(self, chat_id: int, *, text: str) -> int | None:
+        """
+        Send a reminder as a formatted HTML text message.
+
+        Purpose:
+            Deliver reminders to Telegram clients that cannot render widgets.
+
+        Args:
+            chat_id: Telegram chat identifier from the user's profile.
+            text: HTML-formatted reminder text.
+
+        Returns:
+            int | None: Telegram message identifier when available.
+
+        Raises:
+            Exception: Implementation-specific delivery failures.
+
+        Notes:
+            - The caller must HTML-escape every user-provided string.
             - Has an external side effect; the dispatcher records the outcome
               in a delivery row.
         """

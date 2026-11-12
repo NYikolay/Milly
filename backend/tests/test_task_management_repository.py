@@ -1221,6 +1221,19 @@ async def test_get_telegram_id_reads_the_linked_profile() -> None:
     assert "telegram_profiles.user_id = 7" in sql
 
 
+async def test_get_bot_api_version_reads_the_linked_profile() -> None:
+    """Reminder targeting resolves the stored Telegram client version."""
+    session = RecordingSession(results=[RecordingResult(scalar="10.4")])
+    repository = make_account_repository(session)
+
+    version = await repository.get_bot_api_version(USER_ID)
+    sql = compile_statement(session.statements[-1])
+
+    assert version == "10.4"
+    assert "telegram_profiles.bot_api_version" in sql
+    assert "telegram_profiles.user_id = 7" in sql
+
+
 async def test_account_repository_reads_timezone_and_telegram_id() -> None:
     """Account reads return the stored timezone and Telegram chat identifier."""
     session = RecordingSession(

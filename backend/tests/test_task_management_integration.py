@@ -35,15 +35,6 @@ TELEGRAM_ID = 7007
 SECOND_REMINDER_AT = datetime(2026, 11, 6, 8, 30, tzinfo=UTC)
 THIRD_REMINDER_AT = datetime(2026, 11, 7, 8, 30, tzinfo=UTC)
 POST_HORIZON_NOW = fixed_now() + timedelta(days=HORIZON_DAYS + 1)
-REMINDER_TEXT = (
-    "⏰ Напоминание о задаче\n"
-    "\n"
-    "📝 <b>Daily review</b>\n"
-    "Review the day\n"
-    "\n"
-    "⏳ До дедлайна 30 минут\n"
-    "📁 Work"
-)
 
 
 def make_services(
@@ -129,6 +120,7 @@ def make_dispatcher(
         repository,
         repository,
         repository,
+        repository,
         sender,
         clock=clock,
     )
@@ -138,6 +130,7 @@ async def test_daily_series_lifecycle_end_to_end() -> None:
     """Drive a daily series through generation, reminders, archive, and delete."""
     repository = FakeTaskManagementRepository()
     repository.telegram_ids[USER_ID] = TELEGRAM_ID
+    repository.bot_api_versions[USER_ID] = "10.4"
     palette, projects, series_service, generation_service, task_service = make_services(repository)
 
     color = repository.insert_color(
@@ -206,7 +199,14 @@ async def test_daily_series_lifecycle_end_to_end() -> None:
     )
 
     assert await success_dispatcher.dispatch_due() == 1
-    assert success_sender.calls == [(TELEGRAM_ID, REMINDER_TEXT)]
+    assert success_sender.calls[0][0] == TELEGRAM_ID
+    success_state = success_sender.states[0]
+    assert success_state["title"] == "Daily review"
+    assert success_state["project"] == "Work"
+    assert success_state["color"] == "#0A84FF"
+    assert success_state["due"] == "Срок сегодня, 09:00"
+    assert success_state["rule"] == "За 30 минут до срока"
+    assert success_state["status"] == "pending"
     deliveries = list(repository.deliveries.values())
     assert len(deliveries) == 1
     sent_delivery = deliveries[0]
@@ -215,7 +215,7 @@ async def test_daily_series_lifecycle_end_to_end() -> None:
     assert sent_delivery.telegram_message_id == 321
 
     assert await success_dispatcher.dispatch_due() == 0
-    assert success_sender.calls == [(TELEGRAM_ID, REMINDER_TEXT)]
+    assert len(success_sender.calls) == 1
     assert len(repository.deliveries) == 1
 
     archived = await projects.archive(USER_ID, project.id)
@@ -255,7 +255,8 @@ async def test_daily_series_lifecycle_end_to_end() -> None:
     )
 
     assert await failure_dispatcher.dispatch_due() == 0
-    assert failure_sender.calls == [(TELEGRAM_ID, REMINDER_TEXT)]
+    assert failure_sender.calls[0][0] == TELEGRAM_ID
+    assert failure_sender.states[0]["title"] == "Daily review"
     pending = next(
         delivery
         for delivery in repository.deliveries.values()

@@ -42,6 +42,7 @@ ALL_AGGREGATE_METHODS = frozenset(
         "planned_tasks_count",
         "get_user_timezone",
         "get_telegram_id",
+        "get_bot_api_version",
         "list_tasks",
         "list_task_labels_for_tasks",
         "list_task_reminders_for_tasks",
@@ -132,6 +133,7 @@ AGGREGATE_METHODS = {
     "AccountRepository": {
         "get_user_timezone",
         "get_telegram_id",
+        "get_bot_api_version",
     },
     "ProjectRepository": {
         "list_projects",
@@ -225,8 +227,8 @@ COLLABORATOR_METHODS = {
         "today_progress",
     },
     "LabelReader": {"get_label", "get_labels_by_ids"},
-    "TaskReader": {"get_task"},
-    "SeriesReader": {"get_series"},
+    "TaskReader": {"get_task", "list_task_labels"},
+    "SeriesReader": {"get_series", "list_series_labels"},
     "SeriesOperations": {
         "get",
         "get_detail",
@@ -244,7 +246,7 @@ COLLABORATOR_METHODS = {
         "ensure_can_deactivate",
         "ensure_can_delete",
     },
-    "ReminderSender": {"send"},
+    "ReminderSender": {"send_widget", "send_text"},
 }
 
 AUTH_REPOSITORY_METHODS = {

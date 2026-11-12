@@ -351,13 +351,15 @@ POST /api/v1/auth/telegram ──► access_token (в память) + refresh co
 
 ```json
 {
-  "init_data": "query_id=...&user=...&auth_date=...&hash=..."
+  "init_data": "query_id=...&user=...&auth_date=...&hash=...",
+  "bot_api_version": "8.0"
 }
 ```
 
 | Поле | Тип | Обязательно | Ограничения |
 | --- | --- | --- | --- |
 | `init_data` | string | Да | 1…8192 символа; сырая строка `Telegram.WebApp.initData` |
+| `bot_api_version` | string | Нет | 1…16 символов; значение `Telegram.WebApp.version`; не участвует в проверке `initData` |
 
 Ответ `200`:
 
@@ -380,7 +382,8 @@ POST /api/v1/auth/telegram ──► access_token (в память) + refresh co
       "is_premium": false,
       "added_to_attachment_menu": null,
       "allows_write_to_pm": null,
-      "photo_url": null
+      "photo_url": null,
+      "bot_api_version": "8.0"
     }
   }
 }
@@ -397,6 +400,8 @@ POST /api/v1/auth/telegram ──► access_token (в память) + refresh co
 - `initDataUnsafe` не принимается.
 - Пустой или неподписанный `init_data` авторизовать нельзя.
 - При каждом логине создаётся новое семейство refresh-сессий.
+- При обновлении профиля `bot_api_version` без поля сохраняет ранее
+  записанное значение, а переданное значение перезаписывает его.
 - Сырые init data и токены не логируются.
 
 Ошибки:
