@@ -163,7 +163,7 @@ async def test_access_log_includes_client_ip_and_host(
     settings: Settings,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Include the client address and Host header in the access log."""
+    """Include the client address and Host header in access and error logs."""
     configure_logging(settings)
     root_logger = logging.getLogger()
     root_logger.addHandler(caplog.handler)
@@ -182,6 +182,14 @@ async def test_access_log_includes_client_ip_and_host(
     )
     assert event["client_ip"] == "127.0.0.1"
     assert event["host"] == "test"
+
+    error_event = next(
+        record.msg
+        for record in caplog.records
+        if isinstance(record.msg, dict) and record.msg.get("event") == "api.error"
+    )
+    assert error_event["client_ip"] == "127.0.0.1"
+    assert error_event["host"] == "test"
 
 
 async def test_disallowed_host_uses_error_envelope() -> None:
