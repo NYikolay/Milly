@@ -51,6 +51,12 @@ x-app-environment: &app-environment
   ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
   ADMIN_SESSION_MAX_AGE_SECONDS: ${ADMIN_SESSION_MAX_AGE_SECONDS:-43200}
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:18-alpine
@@ -154,6 +160,7 @@ services:
       db:
         condition: service_healthy
     restart: "no"
+    logging: *default-logging
     networks:
       - app
       - data
@@ -192,6 +199,7 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - app
 
@@ -223,6 +231,7 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - app
 
@@ -246,6 +255,7 @@ services:
       nats:
         condition: service_healthy
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - app
 

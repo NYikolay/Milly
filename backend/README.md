@@ -571,6 +571,145 @@ taskiq scheduler backend.tasks.scheduler:scheduler backend.tasks.generation back
 встроенный `asyncio.TimeoutError`) не роняет процесс воркера, а повторяет
 опрос.
 
+## Логи в production (Loki + Grafana)
+
+Production-стек `milly-observability` (каталог `observability/`) собирает
+stdout контейнеров проекта `milly-backend` через Alloy, хранит их в Loki и
+отдаёт поиск в Grafana. Стек живёт на том же Docker host, но в отдельном
+compose-проекте и собственной сети; приложение о нём не знает.
+
+### Запуск
+
+```bash
+cp observability/.env.example observability/.env
+# задайте в observability/.env GRAFANA_ADMIN_PASSWORD, GRAFANA_ROOT_URL и
+# GRAFANA_DOMAIN (внешний HTTPS-адрес)
+docker compose -f observability/compose.yml up -d
+```
+
+Grafana опубликована на `127.0.0.1:3000` (интерфейс меняется `GRAFANA_BIND`)
+и наружу сама не выходит. Проверка:
+
+```bash
+set -a; . observability/.env; set +a
+curl -u "$GRAFANA_ADMIN_USER:$GRAFANA_ADMIN_PASSWORD" \
+  http://127.0.0.1:3000/api/health
+```
+
+Ожидается JSON с `"database": "ok"`. Дашборд `milly-logs` и datasource Loki
+(`http://loki:3100`) провижнятся автоматически.
+
+### HTTPS reverse proxy
+
+TLS терминирует reverse proxy владельца сервера. Требования:
+
+- проксировать на `127.0.0.1:3000`; если прокси — контейнер, подключите его к
+  сети `milly-observability` либо задайте `GRAFANA_BIND=0.0.0.0` и закройте
+  порт файрволом;
+- передавать исходный `Host` и `X-Forwarded-Proto: https`, не срезать
+  `Authorization`;
+- поддержать WebSocket upgrade для `/api/live/ws` (Grafana Live);
+- `GRAFANA_ROOT_URL` должен совпадать с внешним URL, иначе ломаются ссылки,
+  редиректы и куки.
+
+Grafana остаётся со своим логином; дополнительный basic-auth на прокси
+опционален.
+
+### Что собирается
+
+Alloy читает stdout контейнеров проекта `milly-backend` (`api`, `worker`,
+`scheduler`, `migrate`) через read-only Docker API socket-proxy. Каждый поток
+имеет labels `compose_project="milly-backend"`, `compose_service` (имя сервиса
+Compose), `container` и `job="docker"`. JSON-поля `request_id`, `user_id`,
+`event`, `level`, `status_code`, `duration_ms` не выносятся в labels
+(high cardinality) и извлекаются в LogQL через `| json`.
+
+### Примеры LogQL
+
+Трассировка запроса по `request_id` (значение — из заголовка `X-Request-ID`):
+
+```logql
+{compose_project="milly-backend"} | json | request_id="<request_id>"
+```
+
+Ошибки и warnings:
+
+```logql
+{compose_project="milly-backend"} | json | level=~"error|warning"
+```
+
+5xx-ответы API:
+
+```logql
+{compose_service="api"} | json | event="http.request.completed" | status_code >= 500
+```
+
+Медленные запросы (> 1 с):
+
+```logql
+{compose_service="api"} | json | event="http.request.completed" | duration_ms > 1000
+```
+
+Сбои напоминаний и сводка доставки:
+
+```logql
+{compose_service="worker"} | json | event=~"task.reminder_delivery_failed|task.reminder_dispatch_summary"
+```
+
+Auth-события:
+
+```logql
+{compose_project="milly-backend"} | json | event=~"auth.login.failed|admin.login.failed|auth.refresh_rejected|admin.logout"
+```
+
+Упавшие задачи:
+
+```logql
+{compose_service=~"worker|scheduler"} | json | event="task.finished" | is_err=true
+```
+
+### Retention и диск
+
+- `LOKI_RETENTION` (по умолчанию `720h` = 30 дней) задаётся в
+  `observability/.env`; компактор удаляет старые данные автоматически.
+- Проверка занятого места:
+
+```bash
+docker system df -v
+du -sh /var/lib/docker/volumes/milly-observability_loki-data/_data
+```
+
+- Если место заканчивается, уменьшите `LOKI_RETENTION` (например, `336h` или
+  `168h`), выполните `docker compose -f observability/compose.yml up -d loki`
+  и держите на диске свободными не менее нескольких GB.
+
+### Ротация логов приложения
+
+В `compose.yml` для `api`, `worker`, `scheduler` и `migrate` включён драйвер
+`json-file` с `max-size: "10m"` и `max-file: "3"`: Docker хранит не более трёх
+файлов на контейнер, а история остаётся в Loki. Настройка применяется после
+пересоздания контейнеров:
+
+```bash
+docker compose -f compose.yml up -d
+```
+
+### Ограничения
+
+- Backfill отсутствует: видны только логи, которые Docker хранит с момента
+  запуска Alloy; уже удалённые ротацией или перезапуском логи не появятся.
+- `/ready` Loki в single-binary режиме может отвечать `503` («waiting for
+  15s after being ready») при работающем ingestion — это нормально; для
+  проверки используйте `/loki/api/v1/status/buildinfo` и реальные записи.
+- Доставка at-least-once: после перезапуска Alloy возможны редкие дубликаты.
+- WAL Alloy — experimental-возможность, поэтому Alloy запущен с
+  `--stability.level=experimental`.
+- Если логи не появляются, проверьте, что у `docker-socket-proxy` включён
+  `NETWORKS=1` (без него discovery падает с `403 Forbidden`), и что прокси
+  имеет доступ к `/var/run/docker.sock:ro`.
+- Одноразовый `migrate` может не попасть в сбор: discovery обновляется
+  периодически, гарантированный сбор его логов не предусмотрен.
+
 ## Тесты и проверки
 
 ```bash
