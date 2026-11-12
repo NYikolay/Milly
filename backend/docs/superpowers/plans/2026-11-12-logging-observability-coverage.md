@@ -22,7 +22,7 @@
 - `configure_logging(settings)` remains valid; the new `service` argument is keyword-only with default `"api"`.
 - No new runtime or dev dependencies.
 - Every new or changed function, method, and class needs an English docstring in the project template; stale docstrings are updated in the same change.
-- Do not commit. The human partner explicitly asked not to start implementation without a command.
+- Commit each task locally as its own commit; do not push, merge, or amend. The human partner approved local task commits for this run.
 
 ## Review Focus
 
@@ -850,8 +850,8 @@ async def test_telegram_sender_http_error_exposes_safe_status_codes(
 Extend the existing network-failure test with:
 
 ```python
-    assert excinfo.value.http_status is None
-    assert excinfo.value.telegram_error_code is None
+    assert getattr(excinfo.value, "http_status") is None
+    assert getattr(excinfo.value, "telegram_error_code") is None
 ```
 
 Extend the existing rejected-payload test with the same two assertions.
@@ -1090,7 +1090,7 @@ In `ReminderDispatcher`:
 - Increment `cancelled` when `_dispatchable_content` returns `None`.
 - In the missing-Telegram branch, call `_log_delivery_failure(..., final=True, reason="telegram_profile_missing")` and increment `failed_final`.
 - In the sender `except` branch, call `final = await self._record_failure(...)`; increment `failed_final` if `final` else `retry_scheduled`.
-- In the outer `except Exception`, increment `errors` and pass `exc_info=True` to `task.reminder_dispatch_failed`.
+- In the outer `except Exception`, increment `errors` and pass `exc_info=True` to `task.reminder_dispatch_failed`. Keep the existing `error` field and add `error_type` with the same exception type name, so existing dashboards and the spec both keep working.
 
 Add `_log_delivery_failure`:
 
@@ -1217,13 +1217,15 @@ Expected: FAIL because `user_id` is missing and `exc_info` is not passed.
 - [ ] **Step 3: Add the fields and traceback**
 
 In the `except Exception` block of `SeriesGenerationService.generate`, change
-the warning to:
+the warning to keep the existing `error` field and add `error_type` and the
+traceback:
 
 ```python
 logger.warning(
     "task.series_generation_failed",
     series_id=series_id,
     user_id=series_user_id,
+    error=type(error).__name__,
     error_type=type(error).__name__,
     exc_info=True,
 )
@@ -1277,5 +1279,6 @@ Expected: exit code 0.
 
 Run: `git status --short`
 
-Expected: only the files listed in Tasks 1-8 plus the spec and plan. Do not
-commit.
+Expected: only the files listed in Tasks 1-8 plus the spec and plan. Each task
+already committed its own changes; do not create a verification commit, push,
+or merge.
