@@ -603,9 +603,10 @@ curl -u "$GRAFANA_ADMIN_USER:$GRAFANA_ADMIN_PASSWORD" \
 
 TLS терминирует reverse proxy владельца сервера. Требования:
 
-- проксировать на `127.0.0.1:3000`; если прокси — контейнер, подключите его к
-  сети `milly-observability` либо задайте `GRAFANA_BIND=0.0.0.0` и закройте
-  порт файрволом;
+- проксировать на `127.0.0.1:3000` — основной путь для прокси на хосте. Если
+  прокси — контейнер, подключите его к сети
+  `milly-observability_observability` и проксируйте на `grafana:3000`; либо
+  задайте `GRAFANA_BIND=0.0.0.0` и закройте порт файрволом;
 - передавать исходный `Host` и `X-Forwarded-Proto: https`, не срезать
   `Authorization`;
 - поддержать WebSocket upgrade для `/api/live/ws` (Grafana Live);
