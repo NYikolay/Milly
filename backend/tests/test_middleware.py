@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import pytest
+import structlog
 from httpx import ASGITransport, AsyncClient
 from starlette.types import Message, Receive, Scope, Send
 
 from backend.core.config import Settings
 from backend.core.errors import PayloadTooLargeError, RateLimitedError
-from backend.core.middleware import BodySizeLimitMiddleware, RateLimitMiddleware
+from backend.core.middleware import (
+    BodySizeLimitMiddleware,
+    RateLimitMiddleware,
+    RequestContextMiddleware,
+)
 from backend.main import create_app
 
 
@@ -27,6 +32,36 @@ async def test_invalid_request_id_is_replaced(client: AsyncClient) -> None:
     response = await client.get("/health/live", headers={"X-Request-ID": "bad id!"})
     assert response.headers["X-Request-ID"] != "bad id!"
     assert len(response.headers["X-Request-ID"]) == 32
+
+
+async def test_request_context_tolerates_missing_client_and_host(
+    settings: Settings,
+) -> None:
+    """Omit client_ip and host instead of failing on a minimal ASGI scope."""
+    captured: list[dict[str, object]] = []
+
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        """Capture the bound context variables."""
+        captured.append(dict(structlog.contextvars.get_contextvars()))
+
+    async def receive() -> Message:
+        """Return a disconnect message."""
+        return {"type": "http.disconnect"}
+
+    async def send(message: Message) -> None:
+        """Discard outgoing messages."""
+
+    middleware = RequestContextMiddleware(inner)
+    scope: Scope = {
+        "type": "http",
+        "method": "GET",
+        "path": "/",
+        "headers": [],
+    }
+    await middleware(scope, receive, send)
+
+    assert "client_ip" not in captured[0]
+    assert "host" not in captured[0]
 
 
 async def test_security_headers(client: AsyncClient) -> None:

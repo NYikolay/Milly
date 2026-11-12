@@ -159,6 +159,31 @@ async def test_access_log_uses_rendered_status(
     assert completed_events[-1]["status_code"] == 400
 
 
+async def test_access_log_includes_client_ip_and_host(
+    settings: Settings,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Include the client address and Host header in the access log."""
+    configure_logging(settings)
+    root_logger = logging.getLogger()
+    root_logger.addHandler(caplog.handler)
+    transport = ASGITransport(app=_middleware_app(settings))
+    try:
+        with caplog.at_level(logging.INFO):
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                await client.get("/")
+    finally:
+        root_logger.removeHandler(caplog.handler)
+
+    event = next(
+        record.msg
+        for record in caplog.records
+        if isinstance(record.msg, dict) and record.msg.get("event") == "http.request.completed"
+    )
+    assert event["client_ip"] == "127.0.0.1"
+    assert event["host"] == "test"
+
+
 async def test_disallowed_host_uses_error_envelope() -> None:
     """Render a disallowed Host header as the flat error envelope."""
     app = create_app(

@@ -82,6 +82,9 @@ class RequestContextMiddleware:
             - Non-HTTP scopes pass through unchanged.
             - Context variables are cleared after every request to avoid
               leakage between requests.
+            - ``client_ip`` and ``host`` are bound only when the ASGI scope
+              carries a client address and the request carries a ``Host``
+              header.
             - The request ID is also stored in the scope state so exception
               handlers running outside this middleware can include it in error
               envelopes.
@@ -96,11 +99,18 @@ class RequestContextMiddleware:
         path = scope.get("path", "")
 
         structlog.contextvars.clear_contextvars()
-        structlog.contextvars.bind_contextvars(
-            request_id=request_id,
-            method=method,
-            path=path,
-        )
+        context: dict[str, object] = {
+            "request_id": request_id,
+            "method": method,
+            "path": path,
+        }
+        client = scope.get("client")
+        if client is not None:
+            context["client_ip"] = client[0]
+        host = Headers(scope=scope).get("host")
+        if host is not None:
+            context["host"] = host
+        structlog.contextvars.bind_contextvars(**context)
 
         started = time.perf_counter()
         status_code: int | None = None
