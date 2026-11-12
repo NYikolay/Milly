@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from io import BytesIO
 from types import TracebackType
 from typing import Any, cast
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs
 from urllib.request import Request
 
@@ -188,6 +189,8 @@ async def test_telegram_sender_failure_message_is_safe(
     assert "123:secret" not in message
     assert "Secret reminder text" not in message
     assert isinstance(excinfo.value.__cause__, type(None))
+    assert getattr(excinfo.value, "http_status") is None  # noqa: B009
+    assert getattr(excinfo.value, "telegram_error_code") is None  # noqa: B009
 
 
 async def test_telegram_sender_network_failure_message_is_safe(
@@ -211,3 +214,39 @@ async def test_telegram_sender_network_failure_message_is_safe(
     assert "Secret reminder text" not in message
     assert isinstance(excinfo.value.__cause__, type(None))
     assert excinfo.value.__suppress_context__ is True
+    assert getattr(excinfo.value, "http_status") is None  # noqa: B009
+    assert getattr(excinfo.value, "telegram_error_code") is None  # noqa: B009
+
+
+async def test_telegram_sender_http_error_exposes_safe_status_codes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Expose only safe Telegram diagnostics on an HTTP rejection."""
+    settings = Settings(_env_file=None, telegram_bot_token="123:secret")
+    sender = TelegramBotSender(settings)
+
+    def failing_urlopen(request: Request, timeout: float | None = None) -> FakeResponse:
+        """Raise an HTTP error carrying a Telegram error_code."""
+        raise HTTPError(
+            "https://api.telegram.org/bot123:secret/sendWidget",
+            403,
+            "Forbidden",
+            cast(Any, None),
+            BytesIO(
+                b'{"ok": false, "error_code": 403, '
+                b'"description": "Forbidden: bot was blocked by the user"}'
+            ),
+        )
+
+    monkeypatch.setattr(telegram_sender, "urlopen", failing_urlopen)
+
+    with pytest.raises(RuntimeError) as excinfo:
+        await sender.send_widget(7, html="<html>Card</html>", chat_data="Secret reminder text")
+
+    error = excinfo.value
+    assert getattr(error, "http_status") == 403  # noqa: B009
+    assert getattr(error, "telegram_error_code") == 403  # noqa: B009
+    assert "123:secret" not in repr(error)
+    assert "Secret reminder text" not in repr(error)
+    assert isinstance(error.__cause__, type(None))
+    assert error.__suppress_context__ is True

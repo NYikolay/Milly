@@ -6,6 +6,7 @@ import asyncio
 import json
 from http.client import HTTPException
 from typing import Any
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -18,6 +19,64 @@ _REQUEST_TIMEOUT_SECONDS = 10.0
 _SAFE_ERROR = "Telegram message delivery failed"
 
 __all__ = ["TelegramBotSender"]
+
+
+def _safe_runtime_error(
+    *,
+    http_status: int | None = None,
+    telegram_error_code: int | None = None,
+) -> RuntimeError:
+    """
+    Build the generic sender error with safe diagnostic attributes.
+
+    Purpose:
+        Expose only non-sensitive Telegram diagnostics to callers while keeping
+        the raised error type and message generic.
+
+    Args:
+        http_status: HTTP status of the rejected request, if one was received.
+        telegram_error_code: Integer error code reported by Telegram, if any.
+
+    Returns:
+        RuntimeError: Generic delivery error carrying the safe attributes.
+
+    Notes:
+        - The error message never includes the token, payload, description, or
+          response body.
+    """
+    error = RuntimeError(_SAFE_ERROR)
+    setattr(error, "http_status", http_status)  # noqa: B010
+    setattr(error, "telegram_error_code", telegram_error_code)  # noqa: B010
+    return error
+
+
+def _telegram_error_code(error: HTTPError) -> int | None:
+    """
+    Extract only the integer error_code from a bounded error body.
+
+    Purpose:
+        Provide a safe numeric Telegram diagnostic without exposing the error
+        description or any other response content.
+
+    Args:
+        error: HTTP error raised by the Telegram Bot API call.
+
+    Returns:
+        int | None: Telegram ``error_code`` when present and integer, otherwise
+            ``None``.
+
+    Notes:
+        - Reads at most 4096 bytes from the error body.
+        - Body decoding, JSON parsing, and shape failures yield ``None``.
+    """
+    try:
+        document = json.loads(error.read(4096).decode("utf-8"))
+    except OSError, ValueError:
+        return None
+    if not isinstance(document, dict):
+        return None
+    code = document.get("error_code")
+    return code if type(code) is int else None
 
 
 class TelegramBotSender:
@@ -67,12 +126,14 @@ class TelegramBotSender:
 
         Raises:
             RuntimeError: If the request fails, Telegram rejects the widget, or
-                the response lacks a message identifier.
+                the response lacks a message identifier. The error exposes only
+                the safe ``http_status`` and ``telegram_error_code``
+                attributes.
 
         Notes:
             - The blocking HTTP request runs in a worker thread.
-            - Error messages are generic so the token, widget, and state cannot
-              leak through logs.
+            - Error messages are generic so the token, widget, state,
+              description, and HTML cannot leak through logs.
         """
         document = await asyncio.to_thread(
             _post_widget,
@@ -100,13 +161,15 @@ class TelegramBotSender:
 
         Raises:
             RuntimeError: If the request fails, Telegram rejects the message, or
-                the response lacks a message identifier.
+                the response lacks a message identifier. The error exposes only
+                the safe ``http_status`` and ``telegram_error_code``
+                attributes.
 
         Notes:
             - The message is sent with ``parse_mode=HTML``.
             - The blocking HTTP request runs in a worker thread.
-            - Error messages are generic so the token and text cannot leak
-              through logs.
+            - Error messages are generic so the token, text, description, and
+              HTML cannot leak through logs.
         """
         document = await asyncio.to_thread(
             _post_text,
@@ -131,17 +194,20 @@ def _message_id(document: dict[str, Any]) -> int:
         int: Telegram message identifier.
 
     Raises:
-        RuntimeError: If Telegram reports failure or omits the identifier.
+        RuntimeError: If Telegram reports failure or omits the identifier. The
+            error exposes only the safe ``http_status`` and
+            ``telegram_error_code`` attributes.
 
     Notes:
-        - The raised error is generic and never includes response details.
+        - The raised error is generic and never includes response details,
+          description, token, text, or HTML.
     """
     if document.get("ok") is not True:
-        raise RuntimeError(_SAFE_ERROR)
+        raise _safe_runtime_error()
     result = document.get("result")
     message_id = result.get("message_id") if isinstance(result, dict) else None
     if not isinstance(message_id, int):
-        raise RuntimeError(_SAFE_ERROR)
+        raise _safe_runtime_error()
     return message_id
 
 
@@ -167,7 +233,7 @@ def _post_widget(token: str, chat_id: int, html: str, chat_data: str) -> dict[st
     Notes:
         - The widget payload is sent as form data without a caption.
         - The raised error intentionally omits the token, widget, state, and
-          HTTP details.
+          response description; only the safe numeric diagnostics are exposed.
     """
     return _post(
         _API_URL.format(token=token),
@@ -199,7 +265,8 @@ def _post_text(token: str, chat_id: int, text: str) -> dict[str, Any]:
 
     Notes:
         - The text payload uses ``parse_mode=HTML``.
-        - The raised error intentionally omits the token, text, and HTTP details.
+        - The raised error intentionally omits the token, text, and response
+          description; only the safe numeric diagnostics are exposed.
     """
     return _post(
         _MESSAGE_API_URL.format(token=token),
@@ -228,10 +295,12 @@ def _post(url: str, fields: dict[str, str]) -> dict[str, Any]:
 
     Raises:
         RuntimeError: If the request fails or the response is not a JSON object.
+            The error exposes only the safe ``http_status`` and
+            ``telegram_error_code`` attributes.
 
     Notes:
-        - The raised error intentionally omits the token, payload, and HTTP
-          details.
+        - The raised error intentionally omits the token, payload, response
+          description, and HTML; only the safe numeric diagnostics are exposed.
     """
     payload = urlencode(fields).encode("utf-8")
     request = Request(
@@ -243,8 +312,13 @@ def _post(url: str, fields: dict[str, str]) -> dict[str, Any]:
     try:
         with urlopen(request, timeout=_REQUEST_TIMEOUT_SECONDS) as response:
             document = json.loads(response.read().decode("utf-8"))
+    except HTTPError as error:
+        raise _safe_runtime_error(
+            http_status=error.code,
+            telegram_error_code=_telegram_error_code(error),
+        ) from None
     except (OSError, HTTPException, ValueError):  # fmt: skip
-        raise RuntimeError(_SAFE_ERROR) from None
+        raise _safe_runtime_error() from None
     if not isinstance(document, dict):
-        raise RuntimeError(_SAFE_ERROR)
+        raise _safe_runtime_error()
     return document
