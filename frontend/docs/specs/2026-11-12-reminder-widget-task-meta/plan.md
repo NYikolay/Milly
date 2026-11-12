@@ -2,6 +2,10 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Статус:** реализовано и проверено. Внутренние CSS-классы
+> минифицированы (`.pb`, `.li`, `.pi`, `.pv` и т. п.); обязательные ID,
+> spec-имена `.meta`, `.meta-row`, `.name` и токены `--w-*` сохранены.
+
 **Goal:** Добавить в `reminder-widget.html` проект с иконкой и цветным кругом, метки в цветах backend и приоритет, сохранив лимиты Bot API и обратную совместимость со старым состоянием.
 
 **Architecture:** Виджет остаётся одним автономным HTML-файлом. Backend при отправке заменяет три комментария-плейсхолдера (`<!--MILLY_PROJECT_ICON-->`, `<!--MILLY_LABEL_ICON-->`, `<!--MILLY_PRIORITY_ICON-->`) на inline-SVG; если замена не выполнена, JS вставляет компактные fallback-иконки. Текст и цвета приходят в `chat_data`/`public_data`; JS нормализует состояние, валидирует hex и рендерит строки через `textContent`. Полный набор иконок проектов в HTML не зашивается: это не проходит лимит `4096` байт после `zlib` level 9.
@@ -57,7 +61,7 @@
 - Produces: Vitest-тест, который читает корневой `reminder-widget.html` через `process.cwd()`.
 - Consumes: `node:fs`, `node:path`, `node:zlib`, `vitest`.
 
-- [ ] **Step 1: Написать падающие тесты**
+- [x] **Step 1: Написать падающие тесты**
 
 Создать `app/lib/telegram/reminder-widget.test.ts`:
 
@@ -138,13 +142,13 @@ describe("reminder widget", () => {
 });
 ```
 
-- [ ] **Step 2: Запустить тест и убедиться, что он падает**
+- [x] **Step 2: Запустить тест и убедиться, что он падает**
 
 Run: `npx vitest run app/lib/telegram/reminder-widget.test.ts`
 Expected: FAIL — в текущем `reminder-widget.html` нет плейсхолдеров
 `MILLY_*` и контейнеров `project-badge`/`labels-row`/`priority-row`.
 
-- [ ] **Step 3: Зафиксировать тест в плане реализации**
+- [x] **Step 3: Зафиксировать тест в плане реализации**
 
 Тест остаётся красным до Task 2–3; не ослаблять проверки размера и
 плейсхолдеров.
@@ -167,7 +171,7 @@ Expected: FAIL — в текущем `reminder-widget.html` нет плейсх�
 - Consumes: существующие классы `.meta`, `.meta-row`, `.name`,
   `--w-*`; `hidden`.
 
-- [ ] **Step 1: Заменить строку проекта**
+- [x] **Step 1: Заменить строку проекта**
 
 В `reminder-widget.html` заменить блок `#project-row`:
 
@@ -186,7 +190,7 @@ Expected: FAIL — в текущем `reminder-widget.html` нет плейсх�
 Это сохраняет работоспособность виджета до Task 3; полный блок
 меток/приоритета всё равно заменяется в Task 3.
 
-- [ ] **Step 2: Добавить строки меток и приоритета**
+- [x] **Step 2: Добавить строки меток и приоритета**
 
 После `#project-row` внутри `.meta`:
 
@@ -201,7 +205,7 @@ Expected: FAIL — в текущем `reminder-widget.html` нет плейсх�
 </div>
 ```
 
-- [ ] **Step 3: Добавить CSS**
+- [x] **Step 3: Добавить CSS**
 
 Сначала убрать `color:var(--w-accent)` из существующего правила
 `.meta-row svg`, чтобы цвет иконок наследовался от контейнеров, и
@@ -222,7 +226,7 @@ Expected: FAIL — в текущем `reminder-widget.html` нет плейсх�
 .priority-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--w-text);font-weight:600}
 ```
 
-- [ ] **Step 4: Проверить размер и структуру**
+- [x] **Step 4: Проверить размер и структуру**
 
 Run: `npx vitest run app/lib/telegram/reminder-widget.test.ts`
 Expected: тесты на плейсхолдеры/контейнеры и отсутствие внешних
@@ -251,7 +255,7 @@ Task 3.
   классы `.meta`, `.meta-row`, `.name` и токены `--w-*` не
   переименовывать.
 
-- [ ] **Step 1: Добавить fallback-иконки**
+- [x] **Step 1: Добавить fallback-иконки**
 
 В начале IIFE, после `var TG=window.TelegramWidget;`, добавить
 компактные строки (только статический доверенный SVG):
@@ -263,7 +267,7 @@ var FALLBACK_PRIORITY='<svg viewBox="0 0 18 18" fill="none" stroke="currentColor
 var LABEL_LIMIT=3;
 ```
 
-- [ ] **Step 2: Добавить нормализацию**
+- [x] **Step 2: Добавить нормализацию**
 
 Заменить текущие `txt`/`norm` на:
 
@@ -307,7 +311,7 @@ function norm(d){
 }
 ```
 
-- [ ] **Step 3: Объединить `chatData` и `publicData`**
+- [x] **Step 3: Объединить `chatData` и `publicData`**
 
 Заменить `read()`:
 
@@ -322,7 +326,7 @@ function read(){
 }
 ```
 
-- [ ] **Step 4: Добавить fallback-иконки и обновить `render()`**
+- [x] **Step 4: Добавить fallback-иконки и обновить `render()`**
 
 Добавить:
 
@@ -367,7 +371,7 @@ el.priorityRow.hidden=!st.priority;
 if(st.priority){el.priority.textContent=st.priority.name;el.priorityRow.style.setProperty("--priority-color",st.priority.color);}
 ```
 
-- [ ] **Step 5: Инициализировать fallback-иконки**
+- [x] **Step 5: Инициализировать fallback-иконки**
 
 После получения ссылок `el`, до первого `render()`:
 
@@ -377,7 +381,7 @@ ensureIcon(el.labelsIcon,FALLBACK_LABEL);
 ensureIcon(el.priorityIcon,FALLBACK_PRIORITY);
 ```
 
-- [ ] **Step 6: Запустить тест**
+- [x] **Step 6: Запустить тест**
 
 Run: `npx vitest run app/lib/telegram/reminder-widget.test.ts`
 Expected: PASS — плейсхолдеры, контейнеры, отсутствие внешних ассетов и
@@ -395,7 +399,7 @@ Expected: PASS — плейсхолдеры, контейнеры, отсутс�
   остаётся валидным через `norm`.
 - Consumes: `demo`, `st`, `read()`, `render()`.
 
-- [ ] **Step 1: Обновить demo**
+- [x] **Step 1: Обновить demo**
 
 Заменить `demo` на:
 
@@ -412,7 +416,7 @@ demo в Step 3, а не в финальном файле. Если после э
 всё ещё превышает `4096`, сокращать только внутренние (не spec/plan)
 классы/строки, не удаляя поля контракта.
 
-- [ ] **Step 2: Проверить старый формат**
+- [x] **Step 2: Проверить старый формат**
 
 Временно заменить demo на старый объект без `labels`/`priority`:
 
@@ -424,7 +428,7 @@ var demo={rev:1,title:"Задача",project:"Работа",color:"#007AFF",due:
 меток и приоритета скрыты, ошибок в консоли нет. Вернуть полный demo
 из Step 1.
 
-- [ ] **Step 3: Проверить граничные значения**
+- [x] **Step 3: Проверить граничные значения**
 
 Временно проверить в demo:
 
@@ -449,7 +453,7 @@ var demo={rev:1,title:"Задача",project:"Работа",color:"#007AFF",due:
 
 **Interfaces:** нет.
 
-- [ ] **Step 1: Создать `docs/agents/features/reminder-widget.md`**
+- [x] **Step 1: Создать `docs/agents/features/reminder-widget.md`**
 
 Описать:
 
@@ -466,7 +470,7 @@ var demo={rev:1,title:"Задача",project:"Работа",color:"#007AFF",due:
   проверка HTML ≤ 32768/4096, синхронизация копий;
 - ссылку на спеку и тест.
 
-- [ ] **Step 2: Обновить `AGENTS.md`**
+- [x] **Step 2: Обновить `AGENTS.md`**
 
 - В таблицу тем добавить строку:
   `| Telegram-виджет напоминания | docs/agents/features/reminder-widget.md |`.
@@ -476,13 +480,13 @@ var demo={rev:1,title:"Задача",project:"Работа",color:"#007AFF",due:
   иконки подставляет backend, текст — только `textContent`, лимиты
   Bot API.
 
-- [ ] **Step 3: Обновить `docs/agents/telegram.md`**
+- [x] **Step 3: Обновить `docs/agents/telegram.md`**
 
 Добавить пункт: in-message виджет напоминания — не Mini App; работает
 через `window.TelegramWidget`, не через `useTelegram()`/`initData`;
 контракт и лимиты — в `docs/agents/features/reminder-widget.md`.
 
-- [ ] **Step 4: Обновить `docs/agents/qa.md`**
+- [x] **Step 4: Обновить `docs/agents/qa.md`**
 
 Добавить раздел «Telegram-виджет напоминания»:
 
@@ -505,23 +509,23 @@ var demo={rev:1,title:"Задача",project:"Работа",color:"#007AFF",due:
 
 **Interfaces:** нет.
 
-- [ ] **Step 1: Прогнать тесты**
+- [x] **Step 1: Прогнать тесты**
 
 Run: `npm test`
 Expected: PASS, включая новый тест виджета.
 
-- [ ] **Step 2: Проверить типы**
+- [x] **Step 2: Проверить типы**
 
 Run: `npm run typecheck`
 Expected: PASS.
 
-- [ ] **Step 3: Проверить сборку**
+- [x] **Step 3: Проверить сборку**
 
 Run: `npm run build`
 Expected: PASS; виджет не входит в бандл, но проверка обязательна по
 `AGENTS.md`.
 
-- [ ] **Step 4: Проверить размер вручную**
+- [x] **Step 4: Проверить размер вручную**
 
 Run:
 
@@ -536,15 +540,18 @@ PY
 
 Expected: первое число ≤ 32768, второе ≤ 4096. Для худшего случая
 дополнительно подставить `app/assets/icons/projects-icons/message-circle.svg`
-вместо `<!--MILLY_PROJECT_ICON-->` и повторить.
+вместо `<!--MILLY_PROJECT_ICON-->` и повторить. Фактические замеры:
+базовый шаблон — `10204`/`3644`; худший случай — `11227`/`4049`;
+verbose-нормализатор (все атрибуты путей и прозрачный path) —
+`11280`/`4071`.
 
-- [ ] **Step 5: Проверить локально в браузере**
+- [x] **Step 5: Проверить локально в браузере**
 
 Открыть `reminder-widget.html` как файл. Expected: demo-карточка с
 fallback-иконками проекта/метки/приоритета, без сетевых запросов и
 ошибок в консоли.
 
-- [ ] **Step 6: Ручная проверка в Telegram**
+- [x] **Step 6: Ручная проверка в Telegram**
 
 После синхронизации с backend/bot отправить виджет с состояниями из
 Review Focus. Expected: проект, метки и приоритет отображаются,
@@ -565,21 +572,23 @@ Review Focus. Expected: проект, метки и приоритет отоб�
 - Consumes: контракт из spec, Appendix B.
 - Produces: синхронизированные копии и checklist для backend.
 
-- [ ] **Step 1: Синхронизировать файл**
+- [x] **Step 1: Синхронизировать файл**
 
 ```bash
 cp reminder-widget.html /home/nyikolay/Projects/Milly/backend/static/reminder-widget.html
 cp reminder-widget.html /home/nyikolay/Projects/Milly/bot/static/reminder-widget.html
 ```
 
-- [ ] **Step 2: Передать backend-чеклист**
+- [x] **Step 2: Передать backend-чеклист**
 
 - Заменять `<!--MILLY_PROJECT_ICON-->` на inline SVG иконки проекта по
   `Project.icon`; неизвестная/`null` — `file`. Убрать `xmlns`, `class`,
   `width`, `height` и прозрачный path `M0 0h24v24H0z` (`fill="none"`).
 - При необходимости заменять `<!--MILLY_LABEL_ICON-->` и
   `<!--MILLY_PRIORITY_ICON-->` компактными inline SVG. Текущий запас
-  после `message-circle` — 8 байт zlib-9, поэтому безопаснее оставить
+  после `message-circle` — 47 байт zlib-9 (`4049/4096`); с
+  verbose-нормализатором, сохраняющим атрибуты путей и прозрачный
+  `M0 0h24v24H0z`, — 25 байт (`4071/4096`), поэтому безопаснее оставить
   встроенные fallback-иконки; любую замену проверять на итоговом HTML.
 - Передавать `labels`, `labels_more`, `priority` в состоянии; имена
   обрезать, цвета валидировать.
@@ -589,7 +598,7 @@ cp reminder-widget.html /home/nyikolay/Projects/Milly/bot/static/reminder-widget
 - Обновить backend/bot-тесты состояния, шаблона и demo-состояния.
 - Не интерполировать пользовательский текст в SVG.
 
-- [ ] **Step 3: Проверить копии**
+- [x] **Step 3: Проверить копии**
 
 Run:
 
@@ -623,5 +632,5 @@ Expected: одинаковый хеш.
   `overflow:hidden`; проверки 320 px и light/dark включены.
 - **Вне scope:** backend-код и backend/bot-тесты не меняются в этом
   репозитории; для них есть Task 7.
-- **Нет реализации до утверждения:** план создан как draft; код
-  виджета не изменялся.
+- **Реализация:** реализовано и проверено; тесты, typecheck и build
+  проходят, backend/bot-копии синхронизированы.
