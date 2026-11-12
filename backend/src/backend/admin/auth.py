@@ -4,9 +4,12 @@ import hashlib
 import hmac
 import secrets
 
+import structlog
 from pydantic import SecretStr
 from sqladmin.authentication import AuthenticationBackend
 from starlette.requests import Request
+
+logger = structlog.get_logger(__name__)
 
 
 class AdminAuth(AuthenticationBackend):
@@ -73,6 +76,9 @@ class AdminAuth(AuthenticationBackend):
         Notes:
             - Both comparisons run to avoid short-circuiting on the username.
             - The session stores only the credential fingerprint.
+            - Emits ``admin.login.failed`` with ``reason="invalid_credentials"``
+              on mismatch and ``admin.login.succeeded`` on success; neither the
+              username nor the password is logged.
         """
         form = await request.form()
         username = str(form.get("username", ""))
@@ -86,7 +92,9 @@ class AdminAuth(AuthenticationBackend):
             self._password.encode("utf-8"),
         )
         if not (username_ok and password_ok):
+            logger.warning("admin.login.failed", reason="invalid_credentials")
             return False
+        logger.info("admin.login.succeeded")
         request.session.update({"authenticated": self._fingerprint})
         return True
 
@@ -102,7 +110,12 @@ class AdminAuth(AuthenticationBackend):
 
         Returns:
             bool: Always True so SQLAdmin redirects to the login page.
+
+        Notes:
+            - Emits ``admin.logout`` before clearing the session; no
+              credentials or session values are logged.
         """
+        logger.info("admin.logout")
         request.session.clear()
         return True
 

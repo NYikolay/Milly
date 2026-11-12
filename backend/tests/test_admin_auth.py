@@ -4,11 +4,13 @@ import hashlib
 import hmac
 from urllib.parse import urlencode
 
+import pytest
 from pydantic import SecretStr
 from starlette.requests import Request
 from starlette.types import Message, Scope
 
 from backend.admin.auth import AdminAuth
+from tests.logging_helpers import LogRecorder
 
 
 def _request(
@@ -122,3 +124,37 @@ async def test_non_ascii_password_is_supported() -> None:
     auth = _auth("пароль-владельца")
     request = _request(form={"username": "admin", "password": "пароль-владельца"})
     assert await auth.login(request) is True
+
+
+async def test_login_logs_success_and_failure_without_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Audit admin login outcomes without logging the username or password."""
+    recorder = LogRecorder()
+    monkeypatch.setattr("backend.admin.auth.logger", recorder)
+    auth = _auth()
+
+    assert await auth.login(_request(form={"username": "admin", "password": "wrong"})) is False
+    assert (
+        await auth.login(_request(form={"username": "admin", "password": "correct-horse-battery"}))
+        is True
+    )
+
+    assert ("warning", "admin.login.failed", {"reason": "invalid_credentials"}) in recorder.calls
+    assert ("info", "admin.login.succeeded", {}) in recorder.calls
+    rendered = repr(recorder.calls)
+    assert "correct-horse-battery" not in rendered
+    assert "wrong" not in rendered
+
+
+async def test_logout_logs_event(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Audit admin logout."""
+    recorder = LogRecorder()
+    monkeypatch.setattr("backend.admin.auth.logger", recorder)
+    auth = _auth()
+    request = _request(form={"username": "admin", "password": "correct-horse-battery"})
+    assert await auth.login(request) is True
+
+    assert await auth.logout(request) is True
+
+    assert ("info", "admin.logout", {}) in recorder.calls
