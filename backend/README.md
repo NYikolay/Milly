@@ -582,10 +582,15 @@ compose-проекте и собственной сети; приложение 
 
 ```bash
 cp observability/.env.example observability/.env
-# задайте в observability/.env GRAFANA_ADMIN_PASSWORD, GRAFANA_ROOT_URL и
-# GRAFANA_DOMAIN (внешний HTTPS-адрес)
+chmod 600 observability/.env
+# задайте в observability/.env GRAFANA_ADMIN_PASSWORD, GRAFANA_ROOT_URL
+# (полный внешний URL, например https://logs.example.com) и GRAFANA_DOMAIN
+# (hostname без схемы, например logs.example.com)
 docker compose -f observability/compose.yml up -d
 ```
+
+`observability/.env` содержит admin-пароль, не коммитится (правило `.env` в
+`.gitignore`) и должен быть доступен только владельцу — держите режим `600`.
 
 Grafana опубликована на `127.0.0.1:3000` (интерфейс меняется `GRAFANA_BIND`)
 и наружу сама не выходит. Проверка:
@@ -610,8 +615,10 @@ TLS терминирует reverse proxy владельца сервера. Тр
 - передавать исходный `Host` и `X-Forwarded-Proto: https`, не срезать
   `Authorization`;
 - поддержать WebSocket upgrade для `/api/live/ws` (Grafana Live);
-- `GRAFANA_ROOT_URL` должен совпадать с внешним URL, иначе ломаются ссылки,
-  редиректы и куки.
+- `GRAFANA_ROOT_URL` — полный внешний URL (со схемой, например
+  `https://logs.example.com`), `GRAFANA_DOMAIN` — только hostname без схемы
+  (`logs.example.com`). `GRAFANA_ROOT_URL` должен совпадать с внешним URL,
+  иначе ломаются ссылки, редиректы и куки.
 
 Grafana остаётся со своим логином; дополнительный basic-auth на прокси
 опционален.
@@ -619,11 +626,17 @@ Grafana остаётся со своим логином; дополнитель�
 ### Что собирается
 
 Alloy читает stdout контейнеров проекта `milly-backend` (`api`, `worker`,
-`scheduler`, `migrate`) через read-only Docker API socket-proxy. Каждый поток
-имеет labels `compose_project="milly-backend"`, `compose_service` (имя сервиса
-Compose), `container` и `job="docker"`. JSON-поля `request_id`, `user_id`,
-`event`, `level`, `status_code`, `duration_ms` не выносятся в labels
-(high cardinality) и извлекаются в LogQL через `| json`.
+`scheduler`, `migrate`) через read-only Docker API socket-proxy. Логи
+инфраструктуры (`db`, `pgbouncer`, `nats`, `redis`) и самого observability-стека
+не собираются. Каждый поток имеет labels `compose_project="milly-backend"`,
+`compose_service` (имя сервиса Compose), `container` и `job="docker"`.
+JSON-поля `request_id`, `user_id`, `event`, `level`, `status_code`,
+`duration_ms` не выносятся в labels (high cardinality) и извлекаются в LogQL
+через `| json`.
+
+Панели и примеры с `| json` требуют `LOG_JSON=true`: production `compose.yml`
+задаёт его для приложения, а локальный `compose.override.yml` выставляет
+`LOG_JSON: "false"`, поэтому в локальном стеке такие запросы не находят поля.
 
 ### Примеры LogQL
 
@@ -666,8 +679,11 @@ Auth-события:
 Упавшие задачи:
 
 ```logql
-{compose_service=~"worker|scheduler"} | json | event="task.finished" | is_err=true
+{compose_service=~"worker|scheduler"} | json | event="task.finished" | is_err="true"
 ```
+
+`| json` извлекает JSON-булевы как строки `"true"`/`"false"`, поэтому
+сравнивайте их в кавычках; без кавычек Loki 3.6 отклоняет запрос.
 
 ### Retention и диск
 
@@ -697,14 +713,23 @@ docker compose -f compose.yml up -d
 
 ### Ограничения
 
-- Backfill отсутствует: видны только логи, которые Docker хранит с момента
-  запуска Alloy; уже удалённые ротацией или перезапуском логи не появятся.
+- Backfill отсутствует: Alloy начинает чтение с `Since=0`, поэтому при первом
+  запуске в Loki попадают все логи, которые Docker ещё хранит на этот момент;
+  уже удалённые ротацией или пересозданием контейнеров логи недоступны.
+  Первый старт может дать всплеск и упереться в лимит ingestion Loki
+  (`ingestion_rate_mb`/`ingestion_burst_size_mb`) — Alloy повторит отправку из
+  WAL.
 - `/ready` Loki в single-binary режиме может отвечать `503` («waiting for
   15s after being ready») при работающем ingestion — это нормально; для
   проверки используйте `/loki/api/v1/status/buildinfo` и реальные записи.
 - Доставка at-least-once: после перезапуска Alloy возможны редкие дубликаты.
 - WAL Alloy — experimental-возможность, поэтому Alloy запущен с
-  `--stability.level=experimental`.
+  `--stability.level=experimental`; usage reporting отключён флагом
+  `--disable-reporting`.
+- У `docker-socket-proxy` переопределён entrypoint, который повторяет
+  entrypoint закреплённого образа 0.3.0 (haproxy слушает `[::]:2375` в режиме
+  `v4v6`). Переменная `DISABLE_IPV6` при этом игнорируется; при обновлении
+  образа override нужно сверить с новым entrypoint.
 - Если логи не появляются, проверьте, что у `docker-socket-proxy` включён
   `NETWORKS=1` (без него discovery падает с `403 Forbidden`), и что прокси
   имеет доступ к `/var/run/docker.sock:ro`.

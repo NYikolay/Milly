@@ -61,6 +61,7 @@ services:
       - "no-new-privileges:true"
     command:
       - run
+      - --disable-reporting
       - --stability.level=experimental
       - --server.http.listen-addr=0.0.0.0:12345
       - --storage.path=/var/lib/alloy/data
