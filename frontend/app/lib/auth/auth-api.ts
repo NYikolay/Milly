@@ -22,6 +22,12 @@ function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("Aborted", "AbortError");
 }
 
+function getBotApiVersion(): string | undefined {
+  const version = getTelegramWebApp()?.version.trim();
+
+  return version ? version : undefined;
+}
+
 export function loginWithInitData(
   initData: string,
   options?: AuthRequestOptions,
@@ -33,6 +39,8 @@ export function loginWithInitData(
   if (loginInFlight) {
     return loginInFlight;
   }
+
+  const botApiVersion = getBotApiVersion();
 
   let request!: Promise<AuthResponse>;
 
@@ -46,7 +54,10 @@ export function loginWithInitData(
     try {
       const response = await requestJson<AuthResponse>("/auth/telegram", {
         method: "POST",
-        body: { init_data: initData },
+        body: {
+          init_data: initData,
+          ...(botApiVersion ? { bot_api_version: botApiVersion } : {}),
+        },
         credentials: "include",
         signal: options?.signal,
         timeoutMs: options?.timeoutMs,

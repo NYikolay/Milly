@@ -150,6 +150,25 @@ export function formatZonedTime(iso: string, timeZone: string): string {
   }).format(new Date(iso));
 }
 
+export function formatZonedTimeOfDay(now: Date, timeZone: string): string {
+  const { hour, minute } = getZonedNow(now, timeZone);
+
+  return `${pad(hour)}:${pad(minute)}`;
+}
+
+export function isPastTimeForToday(
+  date: string,
+  time: string,
+  timeZone: string,
+  now: Date,
+): boolean {
+  return (
+    date === formatZonedToday(now, timeZone) &&
+    isValidTime(time) &&
+    time < formatZonedTimeOfDay(now, timeZone)
+  );
+}
+
 export function formatZonedDate(iso: string, timeZone: string): string {
   const { year, month, day } = getZonedNow(new Date(iso), timeZone);
 

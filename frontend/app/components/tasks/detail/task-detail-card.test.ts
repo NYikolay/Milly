@@ -268,14 +268,15 @@ describe("TaskDetailCard", () => {
     expect(html).not.toContain("tag.svg");
   });
 
-  it("renders the edit content row and keeps the project divider", () => {
+  it("renders the edit content row with a single divider above it", () => {
     const html = render({ onEditClick: () => undefined });
 
     expect(html).toContain('aria-label="Изменить название и описание задачи"');
     expect(html).toContain("Изменить название и описание задачи");
     expect(html).toContain("edit.svg");
     expect(html).toContain("text-app-accent");
-    expect(html).toContain("border-t border-app-stroke");
+    expect(html.match(/border-b border-app-stroke/g)).toHaveLength(5);
+    expect(html).not.toContain("border-t border-app-stroke");
     expect(projectRowOpeningTag(html)).toContain(
       "border-b border-app-stroke",
     );

@@ -244,7 +244,9 @@ export function BottomSheet({
       closeOnEscape={closeOnEscape}
       className="fixed inset-x-0 z-50 mx-auto flex w-full flex-col gap-[10px]"
       style={{
-        bottom: keyboard.layoutInset > 0 ? -keyboard.layoutInset : 0,
+        ...(expanded
+          ? { top: expandedTopPadding }
+          : { bottom: keyboard.layoutInset > 0 ? -keyboard.layoutInset : 0 }),
         maxWidth:
           "calc(448px + max(15px, var(--app-inset-left)) + max(15px, var(--app-inset-right)))",
         paddingLeft: "max(15px, var(--app-inset-left))",

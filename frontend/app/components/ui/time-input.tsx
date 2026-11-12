@@ -12,6 +12,7 @@ export interface TimeInputProps {
   onChange: (value: string) => void;
   ariaLabel?: string;
   className?: string;
+  min?: string;
   size?: keyof typeof SIZE_CLASSES;
 }
 
@@ -20,6 +21,7 @@ export function TimeInput({
   onChange,
   ariaLabel = "Время",
   className,
+  min,
   size = "default",
 }: TimeInputProps): ReactElement {
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
@@ -35,6 +37,7 @@ export function TimeInput({
         className,
       )}
       onChange={handleChange}
+      min={min}
       step={60}
       type="time"
       value={value}

@@ -51,6 +51,8 @@ const routeState = vi.hoisted(() => ({
     | undefined,
   navigate: vi.fn(),
   bottomNavActive: undefined as string | undefined,
+  bottomNavHidden: undefined as boolean | undefined,
+  textEntryFocused: false,
   selection: vi.fn(),
   onBackButton: undefined as (() => void) | undefined,
   onBack: undefined as (() => void) | undefined,
@@ -97,6 +99,14 @@ vi.mock("~/hooks/use-telegram-back-button", () => ({
   },
 }));
 
+vi.mock("~/hooks/use-text-entry-focus", () => ({
+  useTextEntryFocus: () => ({
+    isTextEntryFocused: routeState.textEntryFocused,
+    onFocus: () => undefined,
+    onBlur: () => undefined,
+  }),
+}));
+
 vi.mock("~/providers/telegram-provider", () => ({
   useTelegram: () => ({
     haptics: {
@@ -108,8 +118,15 @@ vi.mock("~/providers/telegram-provider", () => ({
 }));
 
 vi.mock("~/components/home/bottom-navigation-dock", () => ({
-  BottomNavigationDock: ({ active }: { active?: string }) => {
+  BottomNavigationDock: ({
+    active,
+    hidden,
+  }: {
+    active?: string;
+    hidden?: boolean;
+  }) => {
     routeState.bottomNavActive = active;
+    routeState.bottomNavHidden = hidden;
 
     return null;
   },
@@ -217,6 +234,8 @@ describe("TaskLabels route", () => {
     routeState.createSheet = undefined;
     routeState.navigate.mockClear();
     routeState.bottomNavActive = undefined;
+    routeState.bottomNavHidden = undefined;
+    routeState.textEntryFocused = false;
     routeState.selection.mockClear();
     routeState.onBackButton = undefined;
     routeState.onBack = undefined;
@@ -262,6 +281,15 @@ describe("TaskLabels route", () => {
     expect(routeState.viewProps?.selectedIds).toEqual([3]);
     expect(routeState.viewProps?.labels).toBe(labels);
     expect(routeState.bottomNavActive).toBe("tasks");
+    expect(routeState.bottomNavHidden).toBe(false);
+  });
+
+  it("hides the bottom navigation while the label search is focused", () => {
+    routeState.textEntryFocused = true;
+
+    renderRoute();
+
+    expect(routeState.bottomNavHidden).toBe(true);
   });
 
   it("renders the create label sheet closed and wires the create handler", () => {

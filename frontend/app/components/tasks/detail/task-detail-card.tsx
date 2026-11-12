@@ -192,7 +192,7 @@ export function TaskDetailCard({
       {onEditClick ? (
         <button
           aria-label="Изменить название и описание задачи"
-          className="flex h-[47px] w-full items-center gap-[5px] border-t border-app-stroke text-left text-app-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70"
+          className="flex h-[47px] w-full items-center gap-[5px] text-left text-app-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70"
           onClick={onEditClick}
           type="button"
         >

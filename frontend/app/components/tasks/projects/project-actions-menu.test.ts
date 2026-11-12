@@ -82,7 +82,9 @@ describe("ProjectActionsMenu", () => {
       }),
     );
 
-    expect(html).toContain("Восстановить из архива");
+    expect(html).toContain("w-[177px]");
+    expect(html).toContain(">Восстановить<");
+    expect(html).not.toContain("Восстановить из архива");
     expect(html).not.toContain("Перенести в архив");
   });
 

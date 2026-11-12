@@ -22,6 +22,7 @@ import {
   useToggleTaskDetailCompletion,
 } from "~/hooks/use-task-detail";
 import { useTelegramBackButton } from "~/hooks/use-telegram-back-button";
+import { useTextEntryFocus } from "~/hooks/use-text-entry-focus";
 import { useUpdateTaskDue } from "~/hooks/use-update-task-due";
 import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
@@ -71,6 +72,7 @@ export function TaskDetailScreen({
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDueOpen, setIsDueOpen] = useState(false);
   const [isPastDueWarning, setIsPastDueWarning] = useState(false);
+  const textEntryFocus = useTextEntryFocus();
   const isMountedRef = useRef(true);
   const deleteMutation = useDeleteTask(taskId, handleDeleted);
   const dueMutation = useUpdateTaskDue(taskId, () => setIsDueOpen(false));
@@ -294,13 +296,19 @@ export function TaskDetailScreen({
     <main className="flex flex-1 flex-col">
       <div
         className="flex flex-1 flex-col gap-2 px-4"
+        onBlur={textEntryFocus.onBlur}
+        onFocus={textEntryFocus.onFocus}
         style={{
           paddingBottom: CONTENT_BOTTOM_PADDING,
         }}
       >
         {content}
       </div>
-      <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
+      <BottomNavigationDock
+        active="tasks"
+        hidden={textEntryFocus.isTextEntryFocused}
+        onSelect={onSelectTab}
+      />
       {task && !isTaskNotFound ? (
         <DeleteTaskModal
           error={deleteError}

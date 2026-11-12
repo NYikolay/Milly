@@ -7,7 +7,9 @@ import { Switch } from "~/components/ui/switch";
 import { TimeInput } from "~/components/ui/time-input";
 import {
   formatDueHint,
+  formatZonedTimeOfDay,
   formatZonedToday,
+  isPastTimeForToday,
   isValidTime,
 } from "~/lib/tasks/date-time";
 
@@ -29,6 +31,16 @@ export interface DueStepProps {
   onToggleHaptic?: () => void;
   isPending?: boolean;
   error?: string | null;
+}
+
+export function resolveDueTimeChange(
+  date: string,
+  time: string,
+  timeZone: string,
+  now: Date,
+  previousTime: string,
+): string {
+  return isPastTimeForToday(date, time, timeZone, now) ? previousTime : time;
 }
 
 export function DueStep({
@@ -53,6 +65,20 @@ export function DueStep({
   );
   const hintKey = value.isRecurring ? "recurring" : hint;
   const isTimeValid = isValidTime(value.time);
+  const minTime =
+    selectedDate === today ? formatZonedTimeOfDay(now, timeZone) : undefined;
+
+  function handleTimeChange(time: string) {
+    onChange({
+      time: resolveDueTimeChange(
+        selectedDate,
+        time,
+        timeZone,
+        now,
+        value.time,
+      ),
+    });
+  }
 
   function handleRecurringChange(checked: boolean) {
     onChange({ isRecurring: checked });
@@ -72,7 +98,8 @@ export function DueStep({
         <div className="flex min-h-11 items-center justify-between gap-[15px]">
           <span className="text-[16px] text-app-text">Время</span>
           <TimeInput
-            onChange={(time) => onChange({ time })}
+            min={minTime}
+            onChange={handleTimeChange}
             value={value.time}
           />
         </div>

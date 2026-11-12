@@ -12,6 +12,10 @@ import {
   isTelegramEnvironment,
   supportsVersion,
 } from "~/lib/telegram/client";
+import {
+  expandIfNeeded,
+  requestFullscreenOnLaunch,
+} from "~/lib/telegram/fullscreen";
 import type {
   TelegramColorScheme,
   TelegramHapticImpactStyle,
@@ -201,8 +205,10 @@ export function TelegramProvider({ children }: PropsWithChildren) {
     setWebApp(app);
     app.ready();
 
-    if (!app.isExpanded) {
-      app.expand();
+    const fullscreenRequested = requestFullscreenOnLaunch(app);
+
+    if (!fullscreenRequested) {
+      expandIfNeeded(app);
     }
 
     if (supportsVersion("7.7", app)) {
@@ -234,6 +240,10 @@ export function TelegramProvider({ children }: PropsWithChildren) {
       setLayout(readLayout(app));
     };
 
+    const handleFullscreenFailed = () => {
+      expandIfNeeded(app);
+    };
+
     const handleActivated = () => {
       setLayout((current) => ({ ...current, isActive: true }));
     };
@@ -247,6 +257,7 @@ export function TelegramProvider({ children }: PropsWithChildren) {
     app.onEvent("safeAreaChanged", handleSafeAreaChanged);
     app.onEvent("contentSafeAreaChanged", handleSafeAreaChanged);
     app.onEvent("fullscreenChanged", handleFullscreenChanged);
+    app.onEvent("fullscreenFailed", handleFullscreenFailed);
     app.onEvent("activated", handleActivated);
     app.onEvent("deactivated", handleDeactivated);
 
@@ -256,6 +267,7 @@ export function TelegramProvider({ children }: PropsWithChildren) {
       app.offEvent("safeAreaChanged", handleSafeAreaChanged);
       app.offEvent("contentSafeAreaChanged", handleSafeAreaChanged);
       app.offEvent("fullscreenChanged", handleFullscreenChanged);
+      app.offEvent("fullscreenFailed", handleFullscreenFailed);
       app.offEvent("activated", handleActivated);
       app.offEvent("deactivated", handleDeactivated);
       media?.removeEventListener("change", applyBrowserTheme);

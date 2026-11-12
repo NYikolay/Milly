@@ -69,6 +69,7 @@ const routeState = vi.hoisted(() => ({
   skeletonVariant: undefined as string | undefined,
   navigate: vi.fn(),
   bottomNavActive: undefined as string | undefined,
+  bottomNavHidden: undefined as boolean | undefined,
   onDeleted: undefined as (() => void) | undefined,
   onConfirmDelete: undefined as (() => void) | undefined,
   onBack: undefined as (() => void) | undefined,
@@ -177,8 +178,15 @@ vi.mock("~/providers/telegram-provider", () => ({
 }));
 
 vi.mock("~/components/home/bottom-navigation-dock", () => ({
-  BottomNavigationDock: ({ active }: { active?: string }) => {
+  BottomNavigationDock: ({
+    active,
+    hidden,
+  }: {
+    active?: string;
+    hidden?: boolean;
+  }) => {
     routeState.bottomNavActive = active;
+    routeState.bottomNavHidden = hidden;
 
     return null;
   },
@@ -305,6 +313,7 @@ describe("TaskEdit route", () => {
     routeState.skeletonVariant = undefined;
     routeState.navigate.mockClear();
     routeState.bottomNavActive = undefined;
+    routeState.bottomNavHidden = undefined;
     routeState.onDeleted = undefined;
     routeState.onConfirmDelete = undefined;
     routeState.onBack = undefined;
@@ -386,6 +395,15 @@ describe("TaskEdit route", () => {
     expect(routeState.editProps?.task.id).toBe(42);
     expect(routeState.viewProps).toBeUndefined();
     expect(routeState.bottomNavActive).toBe("tasks");
+    expect(routeState.bottomNavHidden).toBe(false);
+  });
+
+  it("hides the bottom navigation while a text field is focused", () => {
+    routeState.stateSlots[3] = true;
+
+    renderRoute();
+
+    expect(routeState.bottomNavHidden).toBe(true);
   });
 
   it("goes back after saving when history allows", () => {

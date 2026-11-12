@@ -9,12 +9,14 @@ import {
   formatZonedDate,
   formatZonedDateTime,
   formatZonedTime,
+  formatZonedTimeOfDay,
   formatZonedToday,
   formatZonedTodayLabel,
   getDefaultDue,
   getMonthGrid,
   getZonedNow,
   isDateInRange,
+  isPastTimeForToday,
   isValidTime,
   zonedDateTimeToIso,
 } from "./date-time";
@@ -175,6 +177,38 @@ describe("date formatting", () => {
 
     expect(hint).toBe("На 06.11.2026, 16:00");
     expect(hint).not.toContain("Завтра");
+  });
+});
+
+describe("formatZonedTimeOfDay", () => {
+  it("formats the current wall-clock time in the user timezone", () => {
+    expect(formatZonedTimeOfDay(now, "Europe/Moscow")).toBe("16:07");
+    expect(formatZonedTimeOfDay(now, "UTC")).toBe("13:07");
+  });
+});
+
+describe("isPastTimeForToday", () => {
+  const at20 = new Date("2026-11-05T17:00:00Z");
+
+  it("detects times before now on today's date", () => {
+    expect(
+      isPastTimeForToday("2026-11-05", "19:59", "Europe/Moscow", at20),
+    ).toBe(true);
+    expect(
+      isPastTimeForToday("2026-11-05", "20:00", "Europe/Moscow", at20),
+    ).toBe(false);
+    expect(
+      isPastTimeForToday("2026-11-05", "20:01", "Europe/Moscow", at20),
+    ).toBe(false);
+  });
+
+  it("ignores other dates and empty times", () => {
+    expect(
+      isPastTimeForToday("2026-11-06", "10:00", "Europe/Moscow", at20),
+    ).toBe(false);
+    expect(isPastTimeForToday("2026-11-05", "", "Europe/Moscow", at20)).toBe(
+      false,
+    );
   });
 });
 

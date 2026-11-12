@@ -96,8 +96,11 @@ function deferred<T>(): {
   return { promise, resolve, reject };
 }
 
-function webAppWithInitData(initData: string): TelegramWebApp {
-  return { initData } as TelegramWebApp;
+function webAppWithInitData(
+  initData: string,
+  version = "",
+): TelegramWebApp {
+  return { initData, version } as TelegramWebApp;
 }
 
 beforeEach(() => {
@@ -122,6 +125,40 @@ describe("loginWithInitData", () => {
       credentials: "include",
     });
     expect(getAccessToken()).toBe("access-1");
+  });
+
+  it("sends the Telegram WebApp version as bot_api_version", async () => {
+    getTelegramWebAppMock.mockReturnValue(
+      webAppWithInitData("raw-init-data", "8.0"),
+    );
+    requestJsonMock.mockResolvedValue(authResponse);
+
+    await expect(loginWithInitData("raw-init-data")).resolves.toEqual(
+      authResponse,
+    );
+
+    expect(requestOptions()).toEqual({
+      method: "POST",
+      body: { init_data: "raw-init-data", bot_api_version: "8.0" },
+      credentials: "include",
+    });
+  });
+
+  it("omits bot_api_version when the WebApp version is empty", async () => {
+    getTelegramWebAppMock.mockReturnValue(
+      webAppWithInitData("raw-init-data", "   "),
+    );
+    requestJsonMock.mockResolvedValue(authResponse);
+
+    await expect(loginWithInitData("raw-init-data")).resolves.toEqual(
+      authResponse,
+    );
+
+    expect(requestOptions()).toEqual({
+      method: "POST",
+      body: { init_data: "raw-init-data" },
+      credentials: "include",
+    });
   });
 
   it.each(["", "   ", "\n\t"])(
@@ -493,9 +530,9 @@ describe("updateUserTimezone", () => {
 });
 
 describe("loginFromTelegram", () => {
-  it("logs in with initData from the Telegram WebApp", async () => {
+  it("logs in with initData and version from the Telegram WebApp", async () => {
     getTelegramWebAppMock.mockReturnValue(
-      webAppWithInitData("telegram-init-data"),
+      webAppWithInitData("telegram-init-data", "8.0"),
     );
     requestJsonMock.mockResolvedValue(authResponse);
 
@@ -504,7 +541,10 @@ describe("loginFromTelegram", () => {
     expect(requestJsonMock).toHaveBeenCalledTimes(1);
     expect(requestOptions()).toEqual({
       method: "POST",
-      body: { init_data: "telegram-init-data" },
+      body: {
+        init_data: "telegram-init-data",
+        bot_api_version: "8.0",
+      },
       credentials: "include",
     });
     expect(getAccessToken()).toBe("access-1");
@@ -527,7 +567,7 @@ describe("loginFromTelegram", () => {
   it("forwards the request options to the login request", async () => {
     const controller = new AbortController();
     getTelegramWebAppMock.mockReturnValue(
-      webAppWithInitData("telegram-init-data"),
+      webAppWithInitData("telegram-init-data", "8.0"),
     );
     requestJsonMock.mockResolvedValue(authResponse);
 
@@ -537,7 +577,10 @@ describe("loginFromTelegram", () => {
 
     expect(requestOptions()).toEqual({
       method: "POST",
-      body: { init_data: "telegram-init-data" },
+      body: {
+        init_data: "telegram-init-data",
+        bot_api_version: "8.0",
+      },
       credentials: "include",
       signal: controller.signal,
       timeoutMs: 2000,

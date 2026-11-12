@@ -117,7 +117,7 @@ export function createArchiveProjectMutationOptions({
     queryClient,
     haptics,
     archivedAt: new Date().toISOString(),
-    mutationFn: archiveProject,
+    mutationFn: (projectId) => archiveProject(projectId),
     successToast: showProjectArchivedToast,
     errorToast: showProjectArchiveErrorToast,
   });
@@ -134,7 +134,7 @@ export function createUnarchiveProjectMutationOptions({
     queryClient,
     haptics,
     archivedAt: null,
-    mutationFn: unarchiveProject,
+    mutationFn: (projectId) => unarchiveProject(projectId),
     successToast: showProjectUnarchivedToast,
     errorToast: showProjectUnarchiveErrorToast,
   });

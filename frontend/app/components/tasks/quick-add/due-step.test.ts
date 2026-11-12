@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { DueStep } from "./due-step";
+import { DueStep, resolveDueTimeChange } from "./due-step";
 import type { DueStepProps, DueStepValue } from "./due-step";
 
 const now = new Date("2026-11-05T13:07:42Z");
@@ -27,6 +27,34 @@ function render(
     }),
   );
 }
+
+describe("resolveDueTimeChange", () => {
+  const nowAt20 = new Date("2026-11-05T17:00:00Z");
+
+  it("reverts a past time for today to the previous value", () => {
+    expect(
+      resolveDueTimeChange("2026-11-05", "19:30", "Europe/Moscow", nowAt20, "20:30"),
+    ).toBe("20:30");
+    expect(
+      resolveDueTimeChange("2026-11-05", "18:00", "Europe/Moscow", nowAt20, "19:00"),
+    ).toBe("19:00");
+  });
+
+  it("accepts the current or a future time for today", () => {
+    expect(
+      resolveDueTimeChange("2026-11-05", "20:00", "Europe/Moscow", nowAt20, "20:30"),
+    ).toBe("20:00");
+    expect(
+      resolveDueTimeChange("2026-11-05", "21:00", "Europe/Moscow", nowAt20, "20:30"),
+    ).toBe("21:00");
+  });
+
+  it("accepts any time for another date", () => {
+    expect(
+      resolveDueTimeChange("2026-11-06", "10:00", "Europe/Moscow", nowAt20, "20:30"),
+    ).toBe("10:00");
+  });
+});
 
 describe("DueStep", () => {
   it("renders the calendar, time input, toggle and one-off hint", () => {
@@ -73,6 +101,24 @@ describe("DueStep", () => {
 
     expect(html).toContain("Укажите время");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Готово<\/button>/);
+  });
+
+  it("sets the minimum time to now for today's date", () => {
+    const html = render(
+      { time: "20:30" },
+      { now: new Date("2026-11-05T17:00:00Z") },
+    );
+
+    expect(html).toContain('min="20:00"');
+  });
+
+  it("does not set a minimum time for another date", () => {
+    const html = render(
+      { date: "2026-11-06", time: "10:00" },
+      { now: new Date("2026-11-05T17:00:00Z") },
+    );
+
+    expect(html).not.toContain("min=");
   });
 
   it("keeps apply enabled when the time is valid", () => {

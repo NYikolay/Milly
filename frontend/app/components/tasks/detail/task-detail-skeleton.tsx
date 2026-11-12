@@ -57,7 +57,7 @@ export function TaskDetailSkeleton({
       role="status"
     >
       {isEdit ? (
-        <div className="flex flex-col gap-[10px] px-[15px] py-[15px]">
+        <div className="flex flex-col gap-[10px] rounded-[25px] bg-app-card px-[15px] py-[15px]">
           <Skeleton className="h-[50px] w-full rounded-[25px]" />
           <Skeleton className="h-[100px] w-full rounded-[25px]" />
         </div>

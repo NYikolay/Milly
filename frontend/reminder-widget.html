@@ -1,0 +1,160 @@
+<!doctype html>
+<!-- Milly read-only reminder widget. State: rev,title,project,color,due,rule,status. -->
+
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Milly — напоминание о задаче</title>
+
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{font-size:clamp(14px,3.9vw,16px);-webkit-text-size-adjust:100%}
+body{margin:0;background:transparent;font-family:system-ui,-apple-system,"SF Pro Text",Roboto,"Segoe UI",sans-serif;color:var(--w-text);-webkit-font-smoothing:antialiased}
+:root{
+  color-scheme:light dark;
+  --w-text:#1c1c1e;
+  --w-muted:#6b7280;
+  --w-stroke:rgba(60,60,67,.14);
+  --w-accent:#0a84ff;
+  --w-accent-soft:rgba(10,132,255,.12);
+  --w-success:#1fa84a;
+  --w-success-soft:rgba(31,168,74,.14);
+  --w-track:rgba(120,120,128,.16);
+  --w-safe-bottom:0px;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --w-text:#f5f5f7;
+    --w-muted:#98989f;
+    --w-stroke:rgba(235,235,245,.16);
+    --w-accent:#4aa3ff;
+    --w-accent-soft:rgba(74,163,255,.18);
+    --w-success:#3ddc6a;
+    --w-success-soft:rgba(61,220,106,.16);
+    --w-track:rgba(120,120,128,.28);
+  }
+}
+.widget{min-width:0}
+.card{display:flex;flex-direction:column;gap:.8rem;min-width:0;padding:1rem 1.05rem calc(1.05rem + var(--w-safe-bottom));background:transparent}
+.head{display:flex;align-items:center;gap:.7rem;min-width:0}
+.badge{display:flex;flex:none;align-items:center;justify-content:center;width:2.2rem;height:2.2rem;border-radius:.75rem;background:var(--w-accent-soft);color:var(--w-accent);line-height:0}
+.badge svg{flex:none;width:1.1rem;height:1.1rem}
+.head-copy{display:flex;flex:1;flex-direction:column;gap:.14rem;min-width:0}
+.eyebrow{margin:0;font-size:.67rem;font-weight:700;line-height:1.25;letter-spacing:.07em;text-transform:uppercase;color:var(--w-accent)}
+.when{margin:0;font-size:.78rem;line-height:1.4;color:var(--w-muted);overflow-wrap:anywhere}
+.title{margin:0;font-size:1.16rem;font-weight:700;line-height:1.28;letter-spacing:-.02em;color:var(--w-text);overflow-wrap:anywhere}
+.meta{display:flex;flex-direction:column;gap:.42rem;min-width:0}
+.meta-row{display:flex;align-items:center;gap:.4rem;min-width:0;font-size:.8rem;line-height:1.35;color:var(--w-muted)}
+.meta-row svg{flex:none;width:.95rem;height:.95rem;color:var(--w-accent)}
+.meta-row .name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--w-text);font-weight:600}
+.project-dot{flex:none;width:.55rem;height:.55rem;margin:0 .2rem 0 .18rem;border-radius:50%;background:var(--project-color,#0a84ff)}
+.meta-row[hidden]{display:none}
+.hint{margin:.15rem 0 0;padding-top:.75rem;border-top:1px solid var(--w-stroke);font-size:.72rem;line-height:1.4;color:var(--w-muted);overflow-wrap:anywhere}
+.icon-check,.icon-clock{display:none}
+.widget[data-status="done"] .badge{background:var(--w-success-soft);color:var(--w-success)}
+.widget[data-status="done"] .eyebrow{color:var(--w-success)}
+.widget[data-status="snoozed"] .badge{background:var(--w-track)}
+.widget[data-status="done"] .icon-bell,.widget[data-status="snoozed"] .icon-bell{display:none}
+.widget[data-status="done"] .icon-check{display:block}
+.widget[data-status="snoozed"] .icon-clock{display:block}
+</style>
+</head>
+<body>
+<main class="widget" id="widget" data-status="pending" aria-live="polite">
+  <section class="card" aria-labelledby="title">
+    <div class="head">
+      <span class="badge" aria-hidden="true">
+        <svg class="icon-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+        <svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 7"/></svg>
+        <svg class="icon-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg>
+      </span>
+      <div class="head-copy">
+        <p class="eyebrow" id="eyebrow">Напоминание о задаче</p>
+        <p class="when" id="when">За 1 час до срока</p>
+      </div>
+    </div>
+
+    <h1 class="title" id="title">Подготовить отчёт за неделю</h1>
+
+    <div class="meta">
+      <div class="meta-row" id="due-row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg>
+        <span id="due">Срок сегодня, 18:00</span>
+      </div>
+      <div class="meta-row" id="project-row">
+        <span class="project-dot" id="project-dot" aria-hidden="true"></span>
+        <span class="name" id="project">Работа</span>
+      </div>
+    </div>
+
+    <p class="hint" id="hint" role="status">Автоматическое напоминание Milly.</p>
+  </section>
+</main>
+<script>
+(function(){
+var TG=window.TelegramWidget;
+var demo={rev:1,title:"Подготовить отчёт за неделю",project:"Работа",color:"#007AFF",due:"Сегодня, 18:00",rule:"За 1 час до срока",status:"pending"};
+var st=Object.assign({},demo);
+var widget=document.getElementById("widget");
+var el={
+  title:document.getElementById("title"),
+  when:document.getElementById("when"),
+  eyebrow:document.getElementById("eyebrow"),
+  dueRow:document.getElementById("due-row"),
+  due:document.getElementById("due"),
+  projectRow:document.getElementById("project-row"),
+  project:document.getElementById("project"),
+  projectDot:document.getElementById("project-dot"),
+  hint:document.getElementById("hint")
+};
+
+function txt(v,f){return typeof v==="string"&&v.trim()?v.trim():f;}
+function norm(raw){
+  var d=raw;
+  if(typeof raw==="string"){try{d=JSON.parse(raw);}catch(e){return null;}}
+  if(!d||typeof d!=="object")return null;
+  var s=d.status;
+  return {rev:Number(d.rev)||0,title:txt(d.title,"Задача"),project:txt(d.project,""),color:/^#[0-9a-f]{6}$/i.test(d.color)?d.color:"#0A84FF",due:txt(d.due,""),rule:txt(d.rule,"Напоминание о задаче"),status:s==="done"||s==="snoozed"?s:"pending"};
+}
+function read(){return TG?norm(TG.chatData||TG.publicData||null):null;}
+function apply(n){if(!n)return;if(n.rev&&st.rev&&n.rev<st.rev)return;st=n;render();}
+function hint(){return st.status==="done"?"Задача отмечена выполненной.":st.status==="snoozed"?"Напоминание отложено.":"Автоматическое напоминание Milly.";}
+function setVar(name,val){if(typeof val==="string"&&val)document.documentElement.style.setProperty(name,val);}
+function soft(hex,alpha){var m=/^#([0-9a-f]{6})$/i.exec(hex||"");if(!m)return"";var n=parseInt(m[1],16);return"rgba("+((n>>16)&255)+","+((n>>8)&255)+","+(n&255)+","+alpha+")";}
+function theme(){
+  if(!TG)return;
+  var t=TG.themeParams||{},dark=TG.colorScheme==="dark";
+  var accent=t.link_color||t.button_color;
+  setVar("--w-text",t.text_color);
+  setVar("--w-muted",t.hint_color||t.subtitle_text_color);
+  setVar("--w-stroke",t.section_separator_color||t.divider_color);
+  setVar("--w-accent",accent);
+  setVar("--w-accent-soft",soft(accent,dark?0.18:0.12));
+  if(TG.contentSafeAreaInset&&typeof TG.contentSafeAreaInset.bottom==="number")setVar("--w-safe-bottom",TG.contentSafeAreaInset.bottom+"px");
+}
+function render(){
+  widget.setAttribute("data-status",st.status);
+  el.title.textContent=st.title;
+  el.when.textContent=st.rule;
+  el.due.textContent=st.due;
+  el.dueRow.hidden=!st.due;
+  el.project.textContent=st.project;
+  el.projectRow.hidden=!st.project;
+  el.projectDot.style.backgroundColor=st.color;
+  el.eyebrow.textContent=st.status==="done"?"Задача выполнена":st.status==="snoozed"?"Напоминание отложено":"Напоминание о задаче";
+  el.hint.textContent=hint();
+}
+function pull(){apply(read());}
+function onTheme(){theme();render();}
+theme();
+var initial=read();if(initial)st=initial;
+render();
+if(TG){
+  if(TG.ready){try{TG.ready();}catch(e){}}
+  if(TG.onEvent){try{TG.onEvent("chatDataChanged",pull);TG.onEvent("publicDataChanged",pull);TG.onEvent("themeChanged",onTheme);TG.onEvent("contentSafeAreaChanged",theme);}catch(e){}}
+}
+})();
+</script>
+</body>
+</html>

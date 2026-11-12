@@ -37,7 +37,7 @@ export function TaskEditFields({
   const descriptionError = form.formState.errors.description?.message ?? null;
 
   return (
-    <div className="flex flex-col gap-[10px] px-[15px] py-[15px]">
+    <div className="flex flex-col gap-[10px] rounded-[25px] bg-app-card px-[15px] py-[15px]">
       <div className="flex w-full flex-col gap-[5px]">
         <label className="sr-only" htmlFor={titleId}>
           Название задачи

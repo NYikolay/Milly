@@ -19,6 +19,18 @@ describe("TimeInput", () => {
     expect(html).toContain("focus-visible:outline-solid");
   });
 
+  it("forwards the minimum time to the native input", () => {
+    const html = renderToStaticMarkup(
+      createElement(TimeInput, {
+        value: "20:00",
+        min: "20:00",
+        onChange: () => {},
+      }),
+    );
+
+    expect(html).toContain('min="20:00"');
+  });
+
   it("renders the compact reminders pill", () => {
     const html = renderToStaticMarkup(
       createElement(TimeInput, {

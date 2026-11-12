@@ -57,7 +57,7 @@ export function createDeleteProjectMutationOptions({
   onDeleted: () => void;
 }): DeleteProjectMutationOptions {
   return {
-    mutationFn: deleteProject,
+    mutationFn: (projectId) => deleteProject(projectId),
     onMutate: async (projectId) => {
       await queryClient.cancelQueries({ queryKey: PROJECT_OVERVIEW_QUERY_KEY });
       const previous = queryClient.getQueryData<ProjectResponse[]>(

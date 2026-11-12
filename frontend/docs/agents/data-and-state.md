@@ -91,8 +91,10 @@
 - Auth-слой — `app/lib/auth/` (`token-store`, `auth-api`, `bootstrap-auth`,
   `auth-events`, `failure`, `timeouts`) и `app/providers/auth-provider.tsx`. `AuthGate`
   в `app/routes/_app.tsx` оборачивает `Outlet`.
-- Auth flow: при старте — `POST /auth/telegram` с сырым `initData`, если он
-  есть (при `401` — `POST /auth/refresh`), иначе сразу `POST /auth/refresh`.
+- Auth flow: при старте — `POST /auth/telegram` с сырым `initData` и
+  `bot_api_version` из `Telegram.WebApp.version` (поле опускается, если версия
+  пустая), если `initData` есть (при `401` — `POST /auth/refresh`), иначе
+  сразу `POST /auth/refresh`.
   При успешном login пользователь берётся из ответа login; `GET /auth/me`
   выполняется только после refresh. При `401` клиент один раз обновляет
   access через `/auth/refresh` и повторяет запрос; если refresh вернул `401`

@@ -11,12 +11,16 @@
   контент `px-4` с `paddingBottom: CONTENT_BOTTOM_PADDING`,
   `BottomNavigationDock active="tasks"`. Нативная `BackButton` Telegram
   (Bot API 6.1+) показывается через `useTelegramBackButton` и скрывается
-  при размонтировании. Невалидный `id` и `404` —
+  при размонтировании. При фокусе на текстовом поле (`input`/`textarea`)
+  нижняя навигация скрывается через `useTextEntryFocus`, как на главной,
+  и не поднимается над клавиатурой; после потери фокуса возвращается.
+  Невалидный `id` и `404` —
   `TaskDetailError kind="not-found"`; прочие ошибки —
   `kind="load-error"` с «Повторить»; загрузка —
   `TaskDetailSkeleton variant="edit"`, скелетон используется и в
   `RouteSkeleton` по точному пути.
-- Вместо заголовка и описания сверху форма из двух полей: название —
+- Вместо заголовка и описания сверху форма из двух полей в карточке
+  `rounded-[25px] bg-app-card px-[15px] py-[15px]`: название —
   `input` `50px`, описание — `textarea` `100px`, оба
   `rounded-[25px] bg-app-track px-[15px]`, текст `15px`/`1.3`,
   `placeholder="Название"`/`"Описание"`, визуально скрытые `label`

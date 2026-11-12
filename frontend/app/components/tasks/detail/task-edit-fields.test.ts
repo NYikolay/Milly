@@ -42,6 +42,14 @@ describe("TaskEditFields", () => {
     expect(html).toContain("rounded-[25px]");
   });
 
+  it("wraps the fields in an app card container", () => {
+    const html = renderToStaticMarkup(createElement(Harness, {}));
+    const containerTag = html.slice(0, html.indexOf(">") + 1);
+
+    expect(containerTag).toContain("rounded-[25px]");
+    expect(containerTag).toContain("bg-app-card");
+  });
+
   it("disables both fields while pending", () => {
     const html = renderToStaticMarkup(
       createElement(Harness, { isPending: true }),

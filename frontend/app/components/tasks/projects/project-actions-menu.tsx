@@ -184,7 +184,7 @@ export function ProjectActionsMenu({
           type="button"
         >
           <AssetIcon className="size-5" src={archiveIcon} />
-          Восстановить из архива
+          Восстановить
         </button>
       )}
       <button

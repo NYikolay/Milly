@@ -11,6 +11,7 @@ import { TaskLabelsView } from "~/components/tasks/labels/task-labels-view";
 import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
 import { useTaskDetail } from "~/hooks/use-task-detail";
 import { useTelegramBackButton } from "~/hooks/use-telegram-back-button";
+import { useTextEntryFocus } from "~/hooks/use-text-entry-focus";
 import { useUpdateTaskLabels } from "~/hooks/use-update-task-labels";
 import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
@@ -33,6 +34,7 @@ export default function TaskLabels() {
   const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const textEntryFocus = useTextEntryFocus();
   const { id } = useParams<{ id: string }>();
   const parsedId = Number(id);
   const isValidId = Number.isSafeInteger(parsedId) && parsedId > 0;
@@ -135,13 +137,19 @@ export default function TaskLabels() {
     <main className="flex flex-1 flex-col">
       <div
         className="flex flex-1 flex-col gap-2 px-4"
+        onBlur={textEntryFocus.onBlur}
+        onFocus={textEntryFocus.onFocus}
         style={{
           paddingBottom: CONTENT_BOTTOM_PADDING,
         }}
       >
         {content}
       </div>
-      <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
+      <BottomNavigationDock
+        active="tasks"
+        hidden={textEntryFocus.isTextEntryFocused}
+        onSelect={onSelectTab}
+      />
       <CreateLabelSheet
         onOpenChange={handleCreateOpenChange}
         open={isCreateOpen}

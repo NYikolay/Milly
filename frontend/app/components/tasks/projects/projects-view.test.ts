@@ -158,10 +158,12 @@ describe("ProjectsView", () => {
     expect(html).not.toContain("Разделяйте большие планы на маленькие шаги.");
     expect(html).not.toContain("Посмотреть все");
 
-    const empty = html.indexOf("Действующие проекты отсутствуют");
+    const stats = html.indexOf("задач в планах");
     const archive = html.indexOf("Архив проектов");
+    const empty = html.indexOf("Действующие проекты отсутствуют");
 
-    expect(empty).toBeLessThan(archive);
+    expect(stats).toBeLessThan(archive);
+    expect(archive).toBeLessThan(empty);
 
     expect(html).toMatch(
       /<section[^>]*class="[^"]*pt-4[^"]*"[^>]*>[\s\S]*?Действующие проекты отсутствуют[\s\S]*?<\/section>/,

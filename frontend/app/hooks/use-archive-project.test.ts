@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "~/lib/api/errors";
@@ -97,6 +97,18 @@ describe("createArchiveProjectMutationOptions", () => {
     });
 
     await options.mutationFn(PROJECT_ID);
+
+    expect(archiveProjectMock).toHaveBeenCalledWith(PROJECT_ID);
+  });
+
+  it("invokes archiveProject with only the project id through React Query", async () => {
+    archiveProjectMock.mockResolvedValue(project({ archived_at: ARCHIVED_AT }));
+    const options = createArchiveProjectMutationOptions({
+      queryClient,
+      haptics,
+    });
+
+    await new MutationObserver(queryClient, options).mutate(PROJECT_ID);
 
     expect(archiveProjectMock).toHaveBeenCalledWith(PROJECT_ID);
   });
@@ -226,6 +238,18 @@ describe("createArchiveProjectMutationOptions", () => {
 });
 
 describe("createUnarchiveProjectMutationOptions", () => {
+  it("invokes unarchiveProject with only the project id through React Query", async () => {
+    unarchiveProjectMock.mockResolvedValue(project({ archived_at: null }));
+    const options = createUnarchiveProjectMutationOptions({
+      queryClient,
+      haptics,
+    });
+
+    await new MutationObserver(queryClient, options).mutate(PROJECT_ID);
+
+    expect(unarchiveProjectMock).toHaveBeenCalledWith(PROJECT_ID);
+  });
+
   it("calls unarchiveProject and clears archived_at optimistically", async () => {
     unarchiveProjectMock.mockResolvedValue(project({ archived_at: null }));
     const current = [project({ archived_at: ARCHIVED_AT })];

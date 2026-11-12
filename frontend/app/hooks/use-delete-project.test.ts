@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "~/lib/api/errors";
@@ -77,6 +77,15 @@ describe("createDeleteProjectMutationOptions", () => {
     const options = createOptions();
 
     await options.mutationFn(PROJECT_ID);
+
+    expect(deleteProjectMock).toHaveBeenCalledWith(PROJECT_ID);
+  });
+
+  it("invokes deleteProject with only the project id through React Query", async () => {
+    deleteProjectMock.mockResolvedValue(undefined);
+    const options = createOptions();
+
+    await new MutationObserver(queryClient, options).mutate(PROJECT_ID);
 
     expect(deleteProjectMock).toHaveBeenCalledWith(PROJECT_ID);
   });
