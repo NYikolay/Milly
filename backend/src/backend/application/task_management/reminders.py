@@ -131,10 +131,24 @@ class ReminderDispatcher:
             - Every delivery outcome commits so earlier work survives a later
               failure; unexpected errors roll back and continue with the next
               reminder without touching stale entities.
+            - Each failed delivery attempt emits one safe
+              ``task.reminder_delivery_failed`` event with identifiers and
+              diagnostics but no message content; successful sends are not
+              logged individually.
+            - Every run ends with a ``task.reminder_dispatch_summary`` event
+              carrying outcome counters, the candidate count, the processed
+              count, deadline and batch flags, and the run duration.
         """
         now = self._clock()
         started = self._monotonic()
         sent = 0
+        failed_final = 0
+        retry_scheduled = 0
+        cancelled = 0
+        skipped = 0
+        errors = 0
+        processed = 0
+        timed_out = False
         candidates = [
             (reminder.id, reminder.user_id)
             for reminder in await self._reminder_repository.list_due_reminders(
@@ -144,10 +158,13 @@ class ReminderDispatcher:
         ]
         for reminder_id, _user_id in candidates:
             if self._monotonic() - started >= _DISPATCH_TIMEOUT_SECONDS:
+                timed_out = True
                 break
+            processed += 1
             try:
                 reminder = await self._reminder_repository.claim_due_reminder(reminder_id, now)
                 if reminder is None or reminder.next_run_at is None:
+                    skipped += 1
                     await self._unit_of_work.commit()
                     continue
 
@@ -157,6 +174,7 @@ class ReminderDispatcher:
                     scheduled_for,
                 )
                 if delivery is not None and delivery.status == DeliveryStatus.SENT.value:
+                    skipped += 1
                     await self._reminder_repository.update_reminder_next_run_at(
                         reminder,
                         next_reminder_slot(reminder, current=scheduled_for, now=now),
@@ -166,6 +184,7 @@ class ReminderDispatcher:
 
                 content = await self._dispatchable_content(reminder)
                 if content is None:
+                    cancelled += 1
                     if delivery is None:
                         delivery = await self._reminder_repository.add_delivery(
                             _new_delivery(
@@ -193,6 +212,7 @@ class ReminderDispatcher:
                     and delivery.locked_at is not None
                     and now - delivery.locked_at < _LOCK_LEASE
                 ):
+                    skipped += 1
                     await self._unit_of_work.commit()
                     continue
                 if (
@@ -200,12 +220,14 @@ class ReminderDispatcher:
                     and delivery.next_attempt_at is not None
                     and delivery.next_attempt_at > now
                 ):
+                    skipped += 1
                     await self._unit_of_work.commit()
                     continue
                 if (
                     delivery.status == DeliveryStatus.FAILED.value
                     and delivery.next_attempt_at is None
                 ):
+                    skipped += 1
                     await self._reminder_repository.update_reminder_next_run_at(
                         reminder,
                         next_reminder_slot(reminder, current=scheduled_for, now=now),
@@ -227,6 +249,14 @@ class ReminderDispatcher:
                         reminder,
                         next_slot,
                     )
+                    self._log_delivery_failure(
+                        reminder,
+                        scheduled_for=scheduled_for,
+                        attempts=delivery.attempts,
+                        final=True,
+                        reason="telegram_profile_missing",
+                    )
+                    failed_final += 1
                     await self._unit_of_work.commit()
                     continue
                 bot_api_version = await self._account_repository.get_bot_api_version(
@@ -258,13 +288,17 @@ class ReminderDispatcher:
                             ),
                         )
                 except Exception as error:
-                    await self._record_failure(
+                    final = await self._record_failure(
                         reminder,
                         delivery,
                         scheduled_for=scheduled_for,
                         error=error,
                         now=now,
                     )
+                    if final:
+                        failed_final += 1
+                    else:
+                        retry_scheduled += 1
                     await self._unit_of_work.commit()
                     continue
 
@@ -274,12 +308,34 @@ class ReminderDispatcher:
                 await self._unit_of_work.commit()
                 sent += 1
             except Exception as error:
+                errors += 1
                 await self._unit_of_work.rollback()
                 logger.warning(
                     "task.reminder_dispatch_failed",
                     reminder_id=reminder_id,
                     error=type(error).__name__,
+                    error_type=type(error).__name__,
+                    exc_info=True,
                 )
+        duration_ms = round((self._monotonic() - started) * 1000, 2)
+        batch_full = len(candidates) >= _DISPATCH_BATCH_SIZE
+        summary = {
+            "sent": sent,
+            "failed_final": failed_final,
+            "retry_scheduled": retry_scheduled,
+            "cancelled": cancelled,
+            "skipped": skipped,
+            "errors": errors,
+            "due_count": len(candidates),
+            "processed": processed,
+            "timed_out": timed_out,
+            "batch_full": batch_full,
+            "duration_ms": duration_ms,
+        }
+        summary_log = (
+            logger.warning if failed_final or errors or timed_out or batch_full else logger.info
+        )
+        summary_log("task.reminder_dispatch_summary", **summary)
         return sent
 
     async def _dispatchable_content(self, reminder: TaskReminder) -> ReminderContent | None:
@@ -444,12 +500,13 @@ class ReminderDispatcher:
         scheduled_for: datetime,
         error: Exception,
         now: datetime,
-    ) -> None:
+    ) -> bool:
         """
         Record a sender failure with backoff or final failure.
 
         Purpose:
-            Apply the retry policy after Telegram rejects or fails a send.
+            Apply the retry policy after Telegram rejects or fails a send and
+            emit one safe delivery-failure event for the attempt.
 
         Args:
             reminder: Reminder whose slot was being delivered.
@@ -459,12 +516,14 @@ class ReminderDispatcher:
             now: Current instant used for backoff and slot advancement.
 
         Returns:
-            None: The changes stay in the current unit of work.
+            bool: ``True`` when the attempt was final, ``False`` when a retry
+                was scheduled.
 
         Notes:
             - Retryable failures keep the current reminder slot so the next
               run can retry after ``next_attempt_at``.
             - Final failures advance scheduled slots and clear before-due slots.
+            - The changes stay in the current unit of work; the caller commits.
         """
         attempts = delivery.attempts
         error_name = type(error).__name__
@@ -474,13 +533,61 @@ class ReminderDispatcher:
                 reminder,
                 next_reminder_slot(reminder, current=scheduled_for, now=now),
             )
-            return
-        backoff = _BACKOFF_BASE * (2 ** (attempts - 1))
+            self._log_delivery_failure(
+                reminder,
+                scheduled_for=scheduled_for,
+                attempts=attempts,
+                final=True,
+                error=error,
+            )
+            return True
+        next_attempt_at = now + _BACKOFF_BASE * (2 ** (attempts - 1))
         await self._reminder_repository.mark_delivery_pending(
             delivery,
-            now + backoff,
+            next_attempt_at,
             error_name,
         )
+        self._log_delivery_failure(
+            reminder,
+            scheduled_for=scheduled_for,
+            attempts=attempts,
+            final=False,
+            error=error,
+            next_attempt_at=next_attempt_at,
+        )
+        return False
+
+    def _log_delivery_failure(
+        self,
+        reminder: TaskReminder,
+        *,
+        scheduled_for: datetime,
+        attempts: int,
+        final: bool,
+        error: Exception | None = None,
+        reason: str | None = None,
+        next_attempt_at: datetime | None = None,
+    ) -> None:
+        """Emit one safe delivery-failure event without message content."""
+        fields: dict[str, object] = {
+            "reminder_id": reminder.id,
+            "user_id": reminder.user_id,
+            "task_id": reminder.task_id,
+            "series_id": reminder.series_id,
+            "scheduled_for": scheduled_for.isoformat(),
+            "attempts": attempts,
+            "final": final,
+        }
+        if reason is not None:
+            fields["reason"] = reason
+        if error is not None:
+            fields["error_type"] = type(error).__name__
+            fields["http_status"] = getattr(error, "http_status", None)
+            fields["telegram_error_code"] = getattr(error, "telegram_error_code", None)
+        if next_attempt_at is not None:
+            fields["next_attempt_at"] = next_attempt_at.isoformat()
+        log = logger.error if final else logger.warning
+        log("task.reminder_delivery_failed", **fields)
 
 
 def _new_delivery(

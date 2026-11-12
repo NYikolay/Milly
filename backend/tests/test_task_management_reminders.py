@@ -21,6 +21,7 @@ from backend.domain.entities import Task, TaskReminder
 from backend.domain.enums import Priority, ReminderKind
 from backend.domain.task_management.models import ReminderContent, ReminderLabel
 from backend.domain.task_management.policies import next_reminder_slot
+from tests.logging_helpers import LogRecorder
 from tests.task_management_fakes import (
     FakeSender,
     FakeTaskManagementRepository,
@@ -929,7 +930,7 @@ async def test_dispatch_due_passes_batch_limit() -> None:
     assert repository.due_reminder_limits == [100]
 
 
-async def test_dispatch_due_stops_at_deadline() -> None:
+async def test_dispatch_due_stops_at_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
     """A run that reaches the soft deadline leaves every reminder for the next run."""
     repository = FakeTaskManagementRepository()
     make_scheduled_reminder(repository)
@@ -947,12 +948,18 @@ async def test_dispatch_due_stops_at_deadline() -> None:
         clock=fixed_now,
         monotonic=lambda: next(ticks),
     )
+    recorder = LogRecorder()
+    monkeypatch.setattr("backend.application.task_management.reminders.logger", recorder)
 
     sent = await dispatcher.dispatch_due()
 
     assert sent == 0
     assert sender.calls == []
     assert repository.deliveries == {}
+    _, _, summary = next(
+        call for call in recorder.calls if call[1] == "task.reminder_dispatch_summary"
+    )
+    assert summary["timed_out"] is True
 
 
 async def test_dispatch_due_finishes_in_flight_send() -> None:
@@ -1086,7 +1093,9 @@ async def test_before_due_success_clears_next_run() -> None:
     assert repository.deliveries[1].status == "sent"
 
 
-async def test_sender_failure_marks_pending_with_backoff_and_clears_lock() -> None:
+async def test_sender_failure_marks_pending_with_backoff_and_clears_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A retryable Telegram failure leaves a pending delivery with backoff."""
     repository = FakeTaskManagementRepository()
     seed_telegram(repository)
@@ -1109,6 +1118,8 @@ async def test_sender_failure_marks_pending_with_backoff_and_clears_lock() -> No
     )
     sender = FakeSender(error=RuntimeError("telegram is down"))
     dispatcher = make_dispatcher(repository, sender)
+    recorder = LogRecorder()
+    monkeypatch.setattr("backend.application.task_management.reminders.logger", recorder)
 
     sent = await dispatcher.dispatch_due()
 
@@ -1121,9 +1132,20 @@ async def test_sender_failure_marks_pending_with_backoff_and_clears_lock() -> No
     assert delivery.next_attempt_at > fixed_now()
     assert delivery.last_error == "RuntimeError"
     assert reminder.next_run_at == fixed_now() - timedelta(minutes=1)
+    _, event, failure = next(
+        call for call in recorder.calls if call[1] == "task.reminder_delivery_failed"
+    )
+    assert event == "task.reminder_delivery_failed"
+    assert failure["reminder_id"] == reminder.id
+    assert failure["attempts"] == 1
+    assert failure["final"] is False
+    assert failure["error_type"] == "RuntimeError"
+    assert "telegram is down" not in repr(recorder.calls)
 
 
-async def test_final_failure_marks_failed_and_clears_before_due_slot() -> None:
+async def test_final_failure_marks_failed_and_clears_before_due_slot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The fifth failed attempt is final and clears a before-due slot."""
     repository = FakeTaskManagementRepository()
     seed_telegram(repository)
@@ -1155,6 +1177,8 @@ async def test_final_failure_marks_failed_and_clears_before_due_slot() -> None:
     )
     sender = FakeSender(error=RuntimeError("telegram is down"))
     dispatcher = make_dispatcher(repository, sender)
+    recorder = LogRecorder()
+    monkeypatch.setattr("backend.application.task_management.reminders.logger", recorder)
 
     sent = await dispatcher.dispatch_due()
 
@@ -1163,6 +1187,12 @@ async def test_final_failure_marks_failed_and_clears_before_due_slot() -> None:
     assert delivery.attempts == 5
     assert delivery.locked_at is None
     assert reminder.next_run_at is None
+    level, _, failure = next(
+        call for call in recorder.calls if call[1] == "task.reminder_delivery_failed"
+    )
+    assert level == "error"
+    assert failure["final"] is True
+    assert failure["attempts"] == 5
 
 
 async def test_dispatch_ignores_disabled_master_toggle_and_archived_projects() -> None:
@@ -1209,13 +1239,17 @@ async def test_dispatch_ignores_disabled_master_toggle_and_archived_projects() -
     assert repository.deliveries == {}
 
 
-async def test_missing_telegram_profile_fails_delivery_without_sending() -> None:
+async def test_missing_telegram_profile_fails_delivery_without_sending(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A user without a Telegram profile fails the slot without calling the sender."""
     repository = FakeTaskManagementRepository()
     _, reminder = make_scheduled_reminder(repository)
     repository.telegram_ids.clear()
     sender = FakeSender()
     dispatcher = make_dispatcher(repository, sender)
+    recorder = LogRecorder()
+    monkeypatch.setattr("backend.application.task_management.reminders.logger", recorder)
 
     sent = await dispatcher.dispatch_due()
 
@@ -1226,6 +1260,88 @@ async def test_missing_telegram_profile_fails_delivery_without_sending() -> None
     assert delivery.locked_at is None
     assert delivery.last_error == "Telegram profile is missing"
     assert reminder.next_run_at == datetime(2026, 11, 5, 9, 0, tzinfo=UTC)
+    _, _, failure = next(
+        call for call in recorder.calls if call[1] == "task.reminder_delivery_failed"
+    )
+    assert failure["reason"] == "telegram_profile_missing"
+    assert failure["final"] is True
+
+
+async def test_dispatch_logs_summary_with_failure_counters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Summarize sent, retry, and due counts at the end of a run."""
+    recorder = LogRecorder()
+    monkeypatch.setattr("backend.application.task_management.reminders.logger", recorder)
+    repository = FakeTaskManagementRepository()
+    _, reminder = make_scheduled_reminder(repository)
+    sender = FakeSender(error=RuntimeError("telegram is down"))
+    dispatcher = make_dispatcher(repository, sender)
+
+    sent = await dispatcher.dispatch_due()
+
+    _, _, summary = next(
+        call for call in recorder.calls if call[1] == "task.reminder_dispatch_summary"
+    )
+    assert sent == 0
+    assert summary["sent"] == 0
+    assert summary["retry_scheduled"] == 1
+    assert summary["due_count"] == 1
+    assert summary["processed"] == 1
+    assert summary["timed_out"] is False
+    assert summary["batch_full"] is False
+    assert summary["errors"] == 0
+
+
+async def test_dispatch_summary_marks_full_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Mark the summary when the candidate count reaches the batch size."""
+    recorder = LogRecorder()
+    monkeypatch.setattr("backend.application.task_management.reminders.logger", recorder)
+    monkeypatch.setattr("backend.application.task_management.reminders._DISPATCH_BATCH_SIZE", 1)
+    repository = FakeTaskManagementRepository()
+    make_scheduled_reminder(repository)
+    dispatcher = make_dispatcher(repository, FakeSender())
+
+    await dispatcher.dispatch_due()
+
+    level, _, summary = next(
+        call for call in recorder.calls if call[1] == "task.reminder_dispatch_summary"
+    )
+    assert level == "warning"
+    assert summary["batch_full"] is True
+
+
+async def test_unexpected_dispatch_error_logs_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Log a traceback when one reminder cannot be processed."""
+    recorder = LogRecorder()
+    monkeypatch.setattr("backend.application.task_management.reminders.logger", recorder)
+    repository = FakeTaskManagementRepository()
+    make_scheduled_reminder(repository)
+
+    def fail_claim() -> None:
+        """Raise a repository failure for the claimed reminder."""
+        raise RuntimeError("database is down")
+
+    repository.on_claim = fail_claim
+    dispatcher = make_dispatcher(repository, FakeSender())
+
+    sent = await dispatcher.dispatch_due()
+
+    assert sent == 0
+    _, _, failure = next(
+        call for call in recorder.calls if call[1] == "task.reminder_dispatch_failed"
+    )
+    assert failure["reminder_id"] is not None
+    assert failure["error_type"] == "RuntimeError"
+    assert failure["exc_info"] is True
+    _, _, summary = next(
+        call for call in recorder.calls if call[1] == "task.reminder_dispatch_summary"
+    )
+    assert summary["errors"] == 1
 
 
 async def test_unexpected_failure_keeps_earlier_delivery_and_continues() -> None:
