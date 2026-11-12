@@ -75,7 +75,8 @@ class SeriesGenerationService:
             - Candidate ids are snapshotted before processing so rollback does
               not require touching expired entities.
             - Unexpected per-series errors roll back and continue with the next
-              series.
+              series; each failure is logged with a traceback and the series and
+              user identifiers.
             - Per-series materialization refuses archived or deleted projects.
             - Idempotent for slots already present in the repository.
             - Sets ``generated_through`` to the last generated due time; it only
@@ -107,6 +108,9 @@ class SeriesGenerationService:
                 logger.warning(
                     "task.series_generation_failed",
                     series_id=series_id,
+                    user_id=series_user_id,
                     error=type(error).__name__,
+                    error_type=type(error).__name__,
+                    exc_info=True,
                 )
         return created

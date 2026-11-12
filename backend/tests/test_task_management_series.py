@@ -15,6 +15,7 @@ from backend.core.errors import BadRequestError, ErrorCode, NotFoundError
 from backend.domain.enums import Priority, ReminderKind, SeriesFrequency
 from backend.domain.task_management.models import ReminderInput
 from backend.models.task import Task
+from tests.logging_helpers import LogRecorder
 from tests.task_management_fakes import (
     FakeTaskManagementRepository,
     fixed_now,
@@ -891,7 +892,9 @@ async def test_delete_series_cancels_overdue_instance_reminders_and_keeps_histor
     assert delivery.locked_at is None
 
 
-async def test_generation_continues_after_one_series_fails_unexpectedly() -> None:
+async def test_generation_continues_after_one_series_fails_unexpectedly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A middle-series rollback does not block the series after it."""
     repository = FakeTaskManagementRepository()
     first = repository.insert_series(
@@ -918,8 +921,22 @@ async def test_generation_continues_after_one_series_fails_unexpectedly() -> Non
     repository.series_errors[bad.id] = RuntimeError("boom")
     generation_service = make_generation_service(repository)
 
+    recorder = LogRecorder()
+    monkeypatch.setattr(
+        "backend.application.task_management.series_generation.logger",
+        recorder,
+    )
+
     created = await generation_service.generate(fixed_now())
 
+    _, event, failure = next(
+        call for call in recorder.calls if call[1] == "task.series_generation_failed"
+    )
+    assert event == "task.series_generation_failed"
+    assert failure["series_id"] == bad.id
+    assert failure["user_id"] == bad.user_id
+    assert failure["error_type"] == "RuntimeError"
+    assert failure["exc_info"] is True
     assert created > 0
     assert repository.rollbacks == 1
     assert repository.commits >= 1
