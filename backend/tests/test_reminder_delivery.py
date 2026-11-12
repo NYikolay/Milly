@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from http.client import IncompleteRead
 from io import BytesIO
 from types import TracebackType
 from typing import Any, cast
@@ -250,3 +251,45 @@ async def test_telegram_sender_http_error_exposes_safe_status_codes(
     assert "Secret reminder text" not in repr(error)
     assert isinstance(error.__cause__, type(None))
     assert error.__suppress_context__ is True
+
+
+async def test_telegram_sender_truncated_error_body_stays_safe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A truncated HTTP error body still raises the generic RuntimeError."""
+    settings = Settings(_env_file=None, telegram_bot_token="123:secret")
+    sender = TelegramBotSender(settings)
+
+    class TruncatedBody:
+        """Error body whose read raises an incomplete-read failure."""
+
+        def read(self, size: int = -1) -> bytes:
+            """Raise IncompleteRead carrying partial response bytes."""
+            raise IncompleteRead(b"partial-secret")
+
+        def close(self) -> None:
+            """Close the fake body without side effects."""
+
+    def failing_urlopen(request: Request, timeout: float | None = None) -> FakeResponse:
+        """Raise an HTTP error whose body cannot be read fully."""
+        raise HTTPError(
+            "https://api.telegram.org/bot123:secret/sendWidget",
+            403,
+            "Forbidden",
+            cast(Any, None),
+            cast(Any, TruncatedBody()),
+        )
+
+    monkeypatch.setattr(telegram_sender, "urlopen", failing_urlopen)
+
+    with pytest.raises(RuntimeError) as excinfo:
+        await sender.send_widget(7, html="<html>Card</html>", chat_data="Secret reminder text")
+
+    error = excinfo.value
+    assert str(error) == "Telegram message delivery failed"
+    assert getattr(error, "http_status") == 403  # noqa: B009
+    assert getattr(error, "telegram_error_code") is None  # noqa: B009
+    assert isinstance(error.__cause__, type(None))
+    assert error.__suppress_context__ is True
+    assert "123:secret" not in repr(error)
+    assert "partial-secret" not in repr(error)

@@ -67,11 +67,12 @@ def _telegram_error_code(error: HTTPError) -> int | None:
 
     Notes:
         - Reads at most 4096 bytes from the error body.
-        - Body decoding, JSON parsing, and shape failures yield ``None``.
+        - Body decoding, JSON parsing, shape, and truncated-read failures yield
+          ``None``.
     """
     try:
         document = json.loads(error.read(4096).decode("utf-8"))
-    except OSError, ValueError:
+    except OSError, HTTPException, ValueError:
         return None
     if not isinstance(document, dict):
         return None
