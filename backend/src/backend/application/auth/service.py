@@ -126,7 +126,8 @@ class AuthService:
               stored version on update.
             - Does not commit; the request unit of work owns the transaction
               boundary.
-            - Raw init data and tokens are never logged.
+            - On success, logs ``user_id``, ``telegram_id``, and
+              ``is_new_user``; raw init data and tokens are never logged.
         """
         self._require_configuration()
 
@@ -162,6 +163,12 @@ class AuthService:
             session.id,
             data.id,
             now=now,
+        )
+        logger.info(
+            "auth.login.succeeded",
+            user_id=identity.user.id,
+            telegram_id=data.id,
+            is_new_user=is_new,
         )
 
         return LoginResult(

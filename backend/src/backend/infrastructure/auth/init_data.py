@@ -10,12 +10,15 @@ from datetime import UTC, datetime
 from typing import Annotated, NoReturn
 from urllib.parse import parse_qsl
 
+import structlog
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 from backend.application.auth.errors import AuthNotConfiguredError
 from backend.core.config import Settings
 from backend.core.errors import UnauthorizedError
 from backend.domain.auth.models import TelegramUser
+
+logger = structlog.get_logger(__name__)
 
 _HASH_PATTERN = re.compile(r"[0-9a-f]{64}")
 _INVALID_INIT_DATA = "Invalid init data"
@@ -38,8 +41,24 @@ class _InitDataUserPayload(BaseModel):
     photo_url: str | None = None
 
 
-def _invalid() -> NoReturn:
-    """Raise the opaque error used for every rejected init-data payload."""
+def _invalid(reason: str) -> NoReturn:
+    """
+    Log the closed rejection reason and raise the opaque error.
+
+    Purpose:
+        Record why init data was rejected without disclosing the reason to
+        the client.
+
+    Args:
+        reason: Closed-set rejection reason code safe for logs.
+
+    Raises:
+        UnauthorizedError: Always, with the same opaque client message.
+
+    Notes:
+        - Only the reason code is logged; raw init data is never logged.
+    """
+    logger.warning("auth.login.failed", reason=reason)
     raise UnauthorizedError(_INVALID_INIT_DATA)
 
 
@@ -103,31 +122,32 @@ def validate_init_data(
 
     Notes:
         - Every rejection uses the same message so the failed check is not
-          disclosed to the client.
+          disclosed to the client; only the closed reason code is logged.
         - A naive ``now`` is interpreted as UTC.
         - The ``signature`` field remains part of the signed data-check-string.
-        - Raw init data is never logged or included in error details.
+        - Raw init data and the Telegram user payload are never logged or
+          included in error details.
     """
     if not raw_init_data:
-        _invalid()
+        _invalid("empty")
 
     try:
         pairs = parse_qsl(raw_init_data, keep_blank_values=True)
     except ValueError:
-        _invalid()
+        _invalid("malformed_query")
 
     fields: dict[str, str] = {}
     for key, value in pairs:
         if key in fields:
-            _invalid()
+            _invalid("duplicate_keys")
         fields[key] = value
 
     if not {"hash", "auth_date", "user"}.issubset(fields):
-        _invalid()
+        _invalid("missing_fields")
 
     provided_hash = fields["hash"]
     if _HASH_PATTERN.fullmatch(provided_hash) is None:
-        _invalid()
+        _invalid("malformed_hash")
 
     data_check_string = "\n".join(
         f"{key}={value}" for key, value in sorted(fields.items()) if key != "hash"
@@ -135,32 +155,36 @@ def validate_init_data(
     secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
     expected_hash = hmac.new(secret, data_check_string.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected_hash, provided_hash):
-        _invalid()
+        _invalid("signature_mismatch")
 
     try:
         auth_date = int(fields["auth_date"])
     except ValueError:
-        _invalid()
+        _invalid("malformed_auth_date")
 
     current = now if now is not None else datetime.now(UTC)
     if current.tzinfo is None:
         current = current.replace(tzinfo=UTC)
     age_seconds = int(current.timestamp()) - auth_date
-    if age_seconds > max_age_seconds or age_seconds < -max_future_skew_seconds:
-        _invalid()
+    if age_seconds > max_age_seconds:
+        _invalid("expired")
+    if age_seconds < -max_future_skew_seconds:
+        _invalid("future_dated")
 
     try:
         user_payload = json.loads(fields["user"])
     except json.JSONDecodeError:
+        logger.warning("auth.login.failed", reason="malformed_user")
         raise UnauthorizedError(_INVALID_INIT_DATA) from None
 
     try:
         payload = _InitDataUserPayload.model_validate(user_payload)
     except ValidationError:
+        logger.warning("auth.login.failed", reason="malformed_user")
         raise UnauthorizedError(_INVALID_INIT_DATA) from None
 
     if payload.is_bot is True:
-        _invalid()
+        _invalid("bot_user")
 
     return _to_domain_user(payload)
 

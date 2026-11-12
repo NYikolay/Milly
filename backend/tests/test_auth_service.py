@@ -16,6 +16,7 @@ from backend.domain.auth.models import AuthSettings, TelegramIdentity, TelegramU
 from backend.domain.auth.tokens import hash_refresh_token
 from backend.domain.entities import AuthSession as AuthSessionEntity
 from backend.domain.entities import TelegramProfile, User
+from tests.logging_helpers import LogRecorder
 
 NOW = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
 SECRET = "a" * 32
@@ -518,6 +519,25 @@ async def test_login_does_not_commit() -> None:
     await service.login("raw-init-data")
 
     assert uow.calls == []
+
+
+async def test_login_logs_success_without_raw_init_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Log the authenticated identity without the raw init data."""
+    recorder = LogRecorder()
+    repository = FakeAuthRepository()
+    service = make_service(repository)
+    monkeypatch.setattr("backend.application.auth.service.logger", recorder)
+
+    result = await service.login("raw-init-data")
+
+    level, event, fields = recorder.calls[-1]
+    assert (level, event) == ("info", "auth.login.succeeded")
+    assert fields["user_id"] == result.user.id
+    assert fields["telegram_id"] == 123
+    assert fields["is_new_user"] is True
+    assert "raw-init-data" not in repr(recorder.calls)
 
 
 async def test_login_passes_bot_api_version_to_created_profile() -> None:
