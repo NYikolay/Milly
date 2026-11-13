@@ -1,96 +1,38 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, cast
+from datetime import time
+from zoneinfo import ZoneInfo
 
-import pytest
-
-from backend.api.pagination import DEFAULT_PAGE_SIZE
-from backend.application.task_management.palette import PaletteService
-from backend.application.task_management.project_reminders import ProjectReminderService
-from backend.application.task_management.projects import ProjectService
-from backend.application.task_management.reminders import ReminderDispatcher
 from backend.application.task_management.series import SeriesService
-from backend.application.task_management.series_generation import (
-    SeriesGenerationService,
-)
-from backend.application.task_management.series_materializer import SeriesMaterializer
 from backend.application.task_management.task_details import TaskDetails
 from backend.application.task_management.task_references import TaskReferences
 from backend.application.task_management.tasks import TaskFilters, TaskService
-from backend.core.errors import NotFoundError
-from backend.domain.enums import Priority, ReminderKind
-from backend.domain.task_management.models import ReminderInput
-from backend.domain.task_management.policies import HORIZON_DAYS
-from backend.models.color_palette import ColorPalette
-from tests.task_management_fakes import (
-    FakeSender,
-    FakeTaskManagementRepository,
-    fixed_now,
+from backend.domain.entities import Task
+from backend.domain.enums import Priority, RepeatEndType, RepeatPeriod
+from backend.domain.task_management.models import (
+    RepeatEnd,
+    RepeatRule,
+    TaskDetail,
+    VirtualTaskDetail,
 )
+from backend.domain.task_management.policies import localize_wall_time
+from tests.task_management_fakes import FakeTaskManagementRepository, fixed_now
 
 USER_ID = 7
-TELEGRAM_ID = 7007
-SECOND_REMINDER_AT = datetime(2026, 11, 6, 8, 30, tzinfo=UTC)
-THIRD_REMINDER_AT = datetime(2026, 11, 7, 8, 30, tzinfo=UTC)
-POST_HORIZON_NOW = fixed_now() + timedelta(days=HORIZON_DAYS + 1)
+TODAY = fixed_now().date()
 
 
 def make_services(
     repository: FakeTaskManagementRepository,
-) -> tuple[
-    PaletteService,
-    ProjectService,
-    SeriesService,
-    SeriesGenerationService,
-    TaskService,
-]:
-    """
-    Build the real task-management services over the shared fake repository.
-
-    Purpose:
-        Exercise the same service composition used by the API and Taskiq jobs
-        without PostgreSQL or a broker.
-
-    Args:
-        repository: In-memory repository double shared by all services.
-
-    Returns:
-        tuple[PaletteService, ProjectService, SeriesService,
-            SeriesGenerationService, TaskService]: Palette, project, series,
-            series-generation, and task services wired with the fixed test
-            clock.
-    """
-    palette = PaletteService(repository)
-    projects = ProjectService(
-        repository,
-        cast(Any, palette),
-        ProjectReminderService(repository),
-        clock=fixed_now,
-    )
+) -> tuple[SeriesService, TaskService]:
+    """Build the real series and task services over the shared fake repository."""
     references = TaskReferences(repository, repository, repository)
-    details = TaskDetails(repository, repository, repository)
-    materializer = SeriesMaterializer(
-        repository,
-        repository,
-        repository,
-        repository,
-        references,
-        repository,
-    )
+    details = TaskDetails(repository, repository, repository, repository)
     series = SeriesService(
         repository,
         repository,
         repository,
         references,
-        materializer,
-        repository,
-        clock=fixed_now,
-    )
-    generation = SeriesGenerationService(
-        repository,
-        materializer,
         repository,
         clock=fixed_now,
     )
@@ -101,181 +43,107 @@ def make_services(
         references,
         details,
         repository,
+        series_service=series,
         clock=fixed_now,
     )
-    return palette, projects, series, generation, tasks
+    return series, tasks
 
 
-def make_dispatcher(
-    repository: FakeTaskManagementRepository,
-    sender: FakeSender,
-    *,
-    clock: Callable[[], datetime],
-) -> ReminderDispatcher:
-    """Build a reminder dispatcher over the fake repository ports."""
-    return ReminderDispatcher(
-        repository,
-        repository,
-        repository,
-        repository,
-        repository,
-        repository,
-        repository,
-        sender,
-        clock=clock,
-    )
-
-
-async def test_daily_series_lifecycle_end_to_end() -> None:
-    """Drive a daily series through generation, reminders, archive, and delete."""
+async def test_integration_create_recurring_list_virtual_complete() -> None:
+    """Create a recurring task, list its virtual occurrence, then complete it once."""
     repository = FakeTaskManagementRepository()
-    repository.telegram_ids[USER_ID] = TELEGRAM_ID
-    repository.bot_api_versions[USER_ID] = "10.4"
-    palette, projects, series_service, generation_service, task_service = make_services(repository)
-
-    color = repository.insert_color(
-        ColorPalette(
-            slug="ocean",
-            name="Ocean",
-            hex="#0A84FF",
-            sort_order=2,
-            is_active=True,
-        )
+    _series_service, task_service = make_services(repository)
+    repeat = RepeatRule(
+        period=RepeatPeriod.DAY,
+        interval=2,
+        end=RepeatEnd(type=RepeatEndType.NEVER),
     )
-    project = await projects.create(USER_ID, name="Work", color_id=color.id)
 
-    assert [item.slug for item in await palette.list_active()] == ["default", "ocean"]
-    assert project.color_id == color.id
-
-    series = await series_service.create(
+    created = await task_service.create(
         USER_ID,
-        title="Daily review",
-        description="Review the day",
+        title="Water plants",
+        description=None,
         priority=Priority.NEITHER,
-        time_of_day=time(9, 0),
+        due_date=TODAY,
+        due_time=time(9, 0),
+        all_day=False,
         timezone="UTC",
-        starts_on=date(2026, 11, 4),
-        ends_on=None,
-        project_id=project.id,
+        deadline_at=None,
+        project_id=None,
         label_ids=(),
-        reminders_enabled=True,
-        reminders=(ReminderInput(kind=ReminderKind.BEFORE_DUE, offset_minutes=30),),
-    )
-    tasks = sorted(
-        (task for task in repository.tasks.values() if task.series_id == series.id),
-        key=lambda task: task.due_at,
+        reminders_enabled=False,
+        reminders=(),
+        repeat=repeat,
     )
 
-    assert [task.due_at for task in tasks[:3]] == [
-        datetime(2026, 11, 5, 9, 0, tzinfo=UTC),
-        datetime(2026, 11, 6, 9, 0, tzinfo=UTC),
-        datetime(2026, 11, 7, 9, 0, tzinfo=UTC),
-    ]
-    assert len(tasks) == HORIZON_DAYS
+    assert isinstance(created, VirtualTaskDetail)
+    listed = await task_service.list(USER_ID, TaskFilters(date=TODAY), limit=50)
+    assert len(listed.items) == 1
+    virtual = listed.items[0]
+    assert isinstance(virtual, VirtualTaskDetail)
+    assert virtual.occurrence_on == TODAY
+    assert repository.tasks == {}
 
-    first, second, third = tasks[:3]
-    completed = await task_service.complete(USER_ID, first.id)
-
-    assert completed.task.completed_at == fixed_now()
-    assert second.completed_at is None
-    assert third.completed_at is None
-    assert all(
-        reminder.next_run_at is None
-        for reminder in await repository.list_task_reminders(USER_ID, first.id)
-    )
-    assert [
-        reminder.next_run_at
-        for reminder in await repository.list_task_reminders(USER_ID, second.id)
-    ] == [SECOND_REMINDER_AT]
-    assert [
-        reminder.next_run_at for reminder in await repository.list_task_reminders(USER_ID, third.id)
-    ] == [THIRD_REMINDER_AT]
-
-    success_sender = FakeSender(message_id=321)
-    success_dispatcher = make_dispatcher(
-        repository,
-        success_sender,
-        clock=lambda: SECOND_REMINDER_AT,
-    )
-
-    assert await success_dispatcher.dispatch_due() == 1
-    assert success_sender.calls[0][0] == TELEGRAM_ID
-    success_state = success_sender.states[0]
-    assert success_state["title"] == "Daily review"
-    assert success_state["project"] == "Work"
-    assert success_state["color"] == "#0A84FF"
-    assert success_state["due"] == "Срок сегодня, 09:00"
-    assert success_state["rule"] == "За 30 минут до срока"
-    assert success_state["status"] == "pending"
-    deliveries = list(repository.deliveries.values())
-    assert len(deliveries) == 1
-    sent_delivery = deliveries[0]
-    assert sent_delivery.status == "sent"
-    assert sent_delivery.scheduled_for == SECOND_REMINDER_AT
-    assert sent_delivery.telegram_message_id == 321
-
-    assert await success_dispatcher.dispatch_due() == 0
-    assert len(success_sender.calls) == 1
-    assert len(repository.deliveries) == 1
-
-    archived = await projects.archive(USER_ID, project.id)
-
-    assert archived.archived_at == fixed_now()
-    for task in tasks:
-        assert all(
-            reminder.next_run_at is None
-            for reminder in await repository.list_task_reminders(USER_ID, task.id)
+    materialized = await repository.add_task_occurrence(
+        Task(
+            user_id=USER_ID,
+            series_id=virtual.series.id,
+            title=virtual.series.title,
+            description=virtual.series.description,
+            priority=virtual.series.priority,
+            due_at=virtual.due_at,
+            due_date=virtual.occurrence_on,
+            due_time=virtual.series.time_of_day,
+            all_day=virtual.series.all_day,
+            timezone=virtual.series.timezone,
+            original_occurrence_on=virtual.occurrence_on,
+            reminders_enabled=virtual.series.reminders_enabled,
         )
-    assert await generation_service.generate(POST_HORIZON_NOW) == 0
-    assert len(repository.tasks) == HORIZON_DAYS
-    paused_sender = FakeSender()
-    paused_dispatcher = make_dispatcher(
-        repository,
-        paused_sender,
-        clock=lambda: THIRD_REMINDER_AT,
     )
-    assert await paused_dispatcher.dispatch_due() == 0
-    assert paused_sender.calls == []
-    assert len(repository.deliveries) == 1
+    completed = await task_service.complete(USER_ID, materialized.id)
 
-    restored = await projects.unarchive(USER_ID, project.id)
+    assert isinstance(completed, TaskDetail)
+    assert completed.task.completed_at == fixed_now()
+    assert completed.repeat == repeat
+    again = await task_service.list(USER_ID, TaskFilters(date=TODAY), limit=50)
+    assert len(again.items) == 1
+    assert isinstance(again.items[0], TaskDetail)
+    assert again.items[0].task.original_occurrence_on == TODAY
 
-    assert restored.archived_at is None
-    created = await generation_service.generate(POST_HORIZON_NOW)
-    assert created == HORIZON_DAYS
-    assert len(repository.tasks) == HORIZON_DAYS * 2
-    third_reminder = (await repository.list_task_reminders(USER_ID, third.id))[0]
-    assert third_reminder.next_run_at == THIRD_REMINDER_AT
 
-    failure_sender = FakeSender(error=RuntimeError("telegram is down"))
-    failure_dispatcher = make_dispatcher(
-        repository,
-        failure_sender,
-        clock=lambda: THIRD_REMINDER_AT,
+async def test_integration_today_progress_counts_open_virtual_occurrence() -> None:
+    """Today progress includes an open virtual occurrence but no closed virtuals."""
+    repository = FakeTaskManagementRepository()
+    _series_service, task_service = make_services(repository)
+    await task_service.create(
+        USER_ID,
+        title="Stretch",
+        description=None,
+        priority=Priority.NEITHER,
+        due_date=TODAY,
+        due_time=time(9, 0),
+        all_day=False,
+        timezone="UTC",
+        deadline_at=None,
+        project_id=None,
+        label_ids=(),
+        reminders_enabled=False,
+        reminders=(),
+        repeat=RepeatRule(
+            period=RepeatPeriod.DAY,
+            interval=1,
+            end=RepeatEnd(type=RepeatEndType.NEVER),
+        ),
+    )
+    repository.insert_task(
+        Task(
+            user_id=USER_ID,
+            title="Persisted",
+            due_at=localize_wall_time(TODAY, time(10, 0), ZoneInfo("UTC")),
+            due_date=TODAY,
+            due_time=time(10, 0),
+            completed_at=fixed_now(),
+        )
     )
 
-    assert await failure_dispatcher.dispatch_due() == 0
-    assert failure_sender.calls[0][0] == TELEGRAM_ID
-    assert failure_sender.states[0]["title"] == "Daily review"
-    pending = next(
-        delivery
-        for delivery in repository.deliveries.values()
-        if delivery.reminder_id == third_reminder.id
-    )
-    assert pending.status == "pending"
-    assert pending.attempts == 1
-
-    await projects.delete(USER_ID, project.id)
-
-    assert pending.status == "cancelled"
-    assert pending.locked_at is None
-    assert pending.next_attempt_at is None
-    assert all(task.deleted_at == fixed_now() for task in repository.tasks.values())
-    assert series.deleted_at == fixed_now()
-    assert (await task_service.list(USER_ID, TaskFilters(), limit=DEFAULT_PAGE_SIZE)).items == []
-    assert await series_service.list(USER_ID) == []
-    with pytest.raises(NotFoundError):
-        await projects.get(USER_ID, project.id)
-    assert all(
-        delivery.status in {"sent", "cancelled"} for delivery in repository.deliveries.values()
-    )
+    assert await task_service.today_progress(USER_ID) == (2, 1)

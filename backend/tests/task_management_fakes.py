@@ -17,7 +17,7 @@ from backend.domain.entities import (
     TaskSeries,
     TaskSeriesExclusion,
 )
-from backend.domain.enums import DeliveryStatus, ReminderKind, SeriesFrequency
+from backend.domain.enums import DeliveryStatus, ReminderKind
 from backend.domain.task_management.models import ProjectReminderContext, TaskListCursor
 from backend.domain.task_management.policies import HORIZON_DAYS
 
@@ -310,14 +310,30 @@ class FakeTaskManagementRepository:
         project = self.projects.get(project_id)
         return project is not None and project.deleted_at is None and project.archived_at is None
 
-    def _series_frequency(self, user_id: int, series_id: int | None) -> str | None:
-        """Return the frequency of an optional series owned by the task owner."""
-        if series_id is None:
-            return None
-        series = self.series.get(series_id)
-        if series is None or series.user_id != user_id:
-            return None
-        return cast(str | None, series.frequency)
+    def _task_order_key(self, task: Any) -> tuple[date, int, time, int, int]:
+        """Return the merged-list ordering key of a persisted task."""
+        return (
+            task.due_date,
+            0 if task.all_day else 1,
+            task.due_time or time.min,
+            1,
+            task.id,
+        )
+
+    def _cursor_order_key(self, cursor: TaskListCursor) -> tuple[date, int, time, int, int]:
+        """Return the merged-list ordering key of a cursor."""
+        identifier = cursor.series_id if cursor.source == "series" else cursor.task_id
+        return (
+            cursor.due_date,
+            0 if cursor.all_day else 1,
+            cursor.due_time or time.min,
+            0 if cursor.source == "series" else 1,
+            identifier or 0,
+        )
+
+    def _task_after_cursor(self, task: Any, cursor: TaskListCursor) -> bool:
+        """Return whether a task sorts after a merged-list cursor."""
+        return self._task_order_key(task) > self._cursor_order_key(cursor)
 
     def _cancel_deliveries(self, reminder_ids: set[int]) -> None:
         """Cancel active deliveries for the selected reminders."""
@@ -647,8 +663,6 @@ class FakeTaskManagementRepository:
         now: datetime,
         limit: int,
         after: TaskListCursor | None = None,
-        after_due_at: datetime | None = None,
-        after_task_id: int | None = None,
     ) -> Any:
         """List tasks applying service filters and the cursor page bounds."""
         tasks = [
@@ -670,20 +684,10 @@ class FakeTaskManagementRepository:
             tasks = [task for task in tasks if task.completed_at is not None]
         elif status == "overdue":
             tasks = [task for task in tasks if task.completed_at is None and task.due_at < now]
-        if recurrence == "regular":
-            tasks = [
-                task
-                for task in tasks
-                if self._series_frequency(user_id, task.series_id) == SeriesFrequency.DAILY.value
-            ]
-        elif recurrence == "periodic":
-            tasks = [
-                task
-                for task in tasks
-                if self._series_frequency(user_id, task.series_id) == SeriesFrequency.PERIODIC.value
-            ]
-        elif recurrence == "one_off":
+        if recurrence == "one_off":
             tasks = [task for task in tasks if task.series_id is None]
+        elif recurrence == "recurring":
+            tasks = [task for task in tasks if task.series_id is not None]
         if query:
             lowered = query.lower()
             tasks = [
@@ -693,40 +697,9 @@ class FakeTaskManagementRepository:
             ]
         if not include_archived_projects:
             tasks = [task for task in tasks if self._project_is_active(task.project_id)]
-        if after_due_at is not None and after_task_id is not None:
-            tasks = [
-                task
-                for task in tasks
-                if task.due_at > after_due_at
-                or (task.due_at == after_due_at and task.id > after_task_id)
-            ]
         if after is not None:
-            cursor_key = (
-                after.due_date,
-                0 if after.all_day else 1,
-                after.due_time or time.min,
-                after.task_id or 0,
-            )
-            tasks = [
-                task
-                for task in tasks
-                if (
-                    task.due_date,
-                    0 if task.all_day else 1,
-                    task.due_time or time.min,
-                    task.id,
-                )
-                > cursor_key
-            ]
-        return sorted(
-            tasks,
-            key=lambda task: (
-                task.due_date,
-                0 if task.all_day else 1,
-                task.due_time or time.min,
-                task.id,
-            ),
-        )[:limit]
+            tasks = [task for task in tasks if self._task_after_cursor(task, after)]
+        return sorted(tasks, key=self._task_order_key)[:limit]
 
     async def list_tasks_in_due_date_range(
         self,
@@ -782,32 +755,8 @@ class FakeTaskManagementRepository:
         if not filters.include_archived_projects:
             tasks = [task for task in tasks if self._project_is_active(task.project_id)]
         if after is not None:
-            cursor_key = (
-                after.due_date,
-                0 if after.all_day else 1,
-                after.due_time or time.min,
-                after.task_id or 0,
-            )
-            tasks = [
-                task
-                for task in tasks
-                if (
-                    task.due_date,
-                    0 if task.all_day else 1,
-                    task.due_time or time.min,
-                    task.id,
-                )
-                > cursor_key
-            ]
-        return sorted(
-            tasks,
-            key=lambda task: (
-                task.due_date,
-                0 if task.all_day else 1,
-                task.due_time or time.min,
-                task.id,
-            ),
-        )[:limit]
+            tasks = [task for task in tasks if self._task_after_cursor(task, after)]
+        return sorted(tasks, key=self._task_order_key)[:limit]
 
     async def get_task(
         self,
