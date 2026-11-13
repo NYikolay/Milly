@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import is_dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, cast
@@ -18,7 +18,7 @@ from backend.domain.entities import (
     TaskSeriesExclusion,
 )
 from backend.domain.enums import DeliveryStatus, ReminderKind, SeriesFrequency
-from backend.domain.task_management.models import ProjectReminderContext
+from backend.domain.task_management.models import ProjectReminderContext, TaskListCursor
 from backend.domain.task_management.policies import HORIZON_DAYS
 
 _ACTIVE_DELIVERY_STATUSES = {
@@ -646,8 +646,9 @@ class FakeTaskManagementRepository:
         include_archived_projects: bool,
         now: datetime,
         limit: int,
-        after_due_at: datetime | None,
-        after_task_id: int | None,
+        after: TaskListCursor | None = None,
+        after_due_at: datetime | None = None,
+        after_task_id: int | None = None,
     ) -> Any:
         """List tasks applying service filters and the cursor page bounds."""
         tasks = [
@@ -699,7 +700,114 @@ class FakeTaskManagementRepository:
                 if task.due_at > after_due_at
                 or (task.due_at == after_due_at and task.id > after_task_id)
             ]
-        return sorted(tasks, key=lambda task: (task.due_at, task.id))[:limit]
+        if after is not None:
+            cursor_key = (
+                after.due_date,
+                0 if after.all_day else 1,
+                after.due_time or time.min,
+                after.task_id or 0,
+            )
+            tasks = [
+                task
+                for task in tasks
+                if (
+                    task.due_date,
+                    0 if task.all_day else 1,
+                    task.due_time or time.min,
+                    task.id,
+                )
+                > cursor_key
+            ]
+        return sorted(
+            tasks,
+            key=lambda task: (
+                task.due_date,
+                0 if task.all_day else 1,
+                task.due_time or time.min,
+                task.id,
+            ),
+        )[:limit]
+
+    async def list_tasks_in_due_date_range(
+        self,
+        user_id: int,
+        start_on: date,
+        end_on: date,
+        *,
+        after: TaskListCursor | None,
+        limit: int,
+        filters: Any,
+    ) -> Any:
+        """List persisted tasks in an inclusive local due-date range."""
+        tasks = [
+            task
+            for task in self.tasks.values()
+            if task.user_id == user_id
+            and task.deleted_at is None
+            and start_on <= task.due_date <= end_on
+        ]
+        if filters.project_ids:
+            tasks = [task for task in tasks if task.project_id in filters.project_ids]
+        if filters.priorities:
+            priorities = {priority.value for priority in filters.priorities}
+            tasks = [task for task in tasks if str(task.priority) in priorities]
+        if filters.status == "open":
+            tasks = [task for task in tasks if task.completed_at is None]
+        elif filters.status == "completed":
+            tasks = [task for task in tasks if task.completed_at is not None]
+        elif filters.status == "overdue":
+            tasks = [
+                task
+                for task in tasks
+                if task.completed_at is None and task.due_at < datetime.now(UTC)
+            ]
+        if filters.recurrence == "one_off":
+            tasks = [task for task in tasks if task.series_id is None]
+        elif filters.recurrence == "recurring":
+            tasks = [task for task in tasks if task.series_id is not None]
+        if filters.repeat_period is not None:
+            tasks = [
+                task
+                for task in tasks
+                if task.series_id in self.series
+                and self.series[task.series_id].repeat_period == filters.repeat_period.value
+            ]
+        if filters.query:
+            lowered = filters.query.lower()
+            tasks = [
+                task
+                for task in tasks
+                if lowered in task.title.lower() or lowered in (task.description or "").lower()
+            ]
+        if not filters.include_archived_projects:
+            tasks = [task for task in tasks if self._project_is_active(task.project_id)]
+        if after is not None:
+            cursor_key = (
+                after.due_date,
+                0 if after.all_day else 1,
+                after.due_time or time.min,
+                after.task_id or 0,
+            )
+            tasks = [
+                task
+                for task in tasks
+                if (
+                    task.due_date,
+                    0 if task.all_day else 1,
+                    task.due_time or time.min,
+                    task.id,
+                )
+                > cursor_key
+            ]
+        return sorted(
+            tasks,
+            key=lambda task: (
+                task.due_date,
+                0 if task.all_day else 1,
+                task.due_time or time.min,
+                task.id,
+            ),
+        )[:limit]
 
     async def get_task(
         self,
@@ -1235,6 +1343,292 @@ class FakeTaskManagementRepository:
             and task.due_at >= now
         ]
 
+    async def list_active_series(self, user_id: int) -> Any:
+        """List non-deleted series owned by a user."""
+        return await self.list_series(user_id)
+
+    async def list_materialization_candidates(
+        self,
+        now: datetime,
+        limit: int,
+    ) -> Sequence[tuple[int, int]]:
+        """List series behind their materialization watermark."""
+        return sorted(
+            (
+                (series.user_id, series.id)
+                for series in self.series.values()
+                if series.deleted_at is None and series.materialized_through < now
+            ),
+            key=lambda pair: pair,
+        )[:limit]
+
+    async def list_reminder_materialization_candidates(
+        self,
+        now: datetime,
+        window_end: datetime,
+        limit: int,
+    ) -> Sequence[tuple[int, int]]:
+        """List reminder-enabled series behind the reminder window."""
+        candidates: list[tuple[int, int]] = []
+        for series in self.series.values():
+            if (
+                series.deleted_at is not None
+                or not series.reminders_enabled
+                or series.materialized_through >= window_end
+                or not self._project_is_active(series.project_id)
+            ):
+                continue
+            has_template_reminder = any(
+                reminder.user_id == series.user_id
+                and reminder.series_id == series.id
+                and reminder.enabled
+                for reminder in self.reminders.values()
+            )
+            if has_template_reminder:
+                candidates.append((series.user_id, series.id))
+        return sorted(candidates)[:limit]
+
+    async def add_exclusion(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+    ) -> None:
+        """Exclude one occurrence date from a series idempotently."""
+        self._begin_transaction()
+        self.insert_exclusion(
+            TaskSeriesExclusion(
+                user_id=user_id,
+                series_id=series_id,
+                occurrence_on=occurrence_on,
+            )
+        )
+
+    async def list_exclusions(
+        self,
+        user_id: int,
+        series_id: int,
+        start_on: date,
+        end_on: date,
+    ) -> set[date]:
+        """List excluded occurrence dates in an inclusive range."""
+        return {
+            exclusion.occurrence_on
+            for exclusion in self.exclusions.values()
+            if exclusion.user_id == user_id
+            and exclusion.series_id == series_id
+            and start_on <= exclusion.occurrence_on <= end_on
+        }
+
+    async def has_exclusion(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+    ) -> bool:
+        """Return whether one occurrence date is excluded from a series."""
+        return any(
+            exclusion.user_id == user_id
+            and exclusion.series_id == series_id
+            and exclusion.occurrence_on == occurrence_on
+            for exclusion in self.exclusions.values()
+        )
+
+    async def set_materialized_through(
+        self,
+        series: Any,
+        value: datetime,
+        *,
+        force: bool = False,
+    ) -> None:
+        """Advance a series watermark unless that would move it backwards."""
+        self._begin_transaction()
+        if not force and value <= series.materialized_through:
+            return
+        series.materialized_through = value
+        self.series[series.id] = series
+
+    async def truncate_series(self, series: Any, cutoff_on: date) -> None:
+        """Move a series cutoff backwards without touching its repeat count."""
+        self._begin_transaction()
+        if series.repeat_cutoff_on is None or cutoff_on < series.repeat_cutoff_on:
+            series.repeat_cutoff_on = cutoff_on
+        self.series[series.id] = series
+
+    async def get_task_by_series_occurrence(
+        self,
+        user_id: int,
+        series_id: int,
+        original_occurrence_on: date,
+        *,
+        for_update: bool = False,
+        include_deleted: bool = False,
+    ) -> Any:
+        """Return a series task by its stable original occurrence date."""
+        for task in self.tasks.values():
+            if (
+                task.user_id == user_id
+                and task.series_id == series_id
+                and task.original_occurrence_on == original_occurrence_on
+                and (include_deleted or task.deleted_at is None)
+            ):
+                return task
+        return None
+
+    async def list_series_tasks_by_date(
+        self,
+        user_id: int,
+        series_id: int,
+        due_date: date,
+    ) -> Any:
+        """Return non-deleted series tasks on one local due date."""
+        return sorted(
+            (
+                task
+                for task in self.tasks.values()
+                if task.user_id == user_id
+                and task.series_id == series_id
+                and task.deleted_at is None
+                and task.due_date == due_date
+            ),
+            key=lambda task: (not task.all_day, task.due_time or time.min, task.id),
+        )
+
+    async def list_series_due_dates(
+        self,
+        user_id: int,
+        series_id: int,
+        start_on: date,
+        end_on: date,
+    ) -> set[date]:
+        """Return distinct original occurrence dates materialized for a series."""
+        return {
+            task.original_occurrence_on
+            for task in self.tasks.values()
+            if task.user_id == user_id
+            and task.series_id == series_id
+            and task.deleted_at is None
+            and task.original_occurrence_on is not None
+            and start_on <= task.original_occurrence_on <= end_on
+        }
+
+    async def list_series_tasks_after_occurrence(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+    ) -> Any:
+        """Return non-deleted series tasks after an original occurrence date."""
+        return sorted(
+            (
+                task
+                for task in self.tasks.values()
+                if task.user_id == user_id
+                and task.series_id == series_id
+                and task.deleted_at is None
+                and task.original_occurrence_on is not None
+                and task.original_occurrence_on > occurrence_on
+            ),
+            key=lambda task: (task.original_occurrence_on, task.id),
+        )
+
+    async def add_task_occurrence(self, task: Any) -> Any:
+        """Persist one occurrence idempotently by series and original date."""
+        self._begin_transaction()
+        existing = await self.get_task_by_series_occurrence(
+            task.user_id,
+            task.series_id,
+            task.original_occurrence_on,
+        )
+        if existing is not None:
+            return existing
+        return self.insert_task(task)
+
+    async def update_series_tasks_content_skipping_overrides(
+        self,
+        user_id: int,
+        series_id: int,
+        *,
+        values: Mapping[str, object],
+    ) -> int:
+        """Apply content values to non-deleted tasks without overriding fields."""
+        self._begin_transaction()
+        supported = {"title", "description", "priority", "reminders_enabled"}
+        unsupported = set(values) - supported
+        if unsupported:
+            fields = ", ".join(sorted(unsupported))
+            raise ValueError(f"Unsupported series content fields: {fields}")
+        updated = 0
+        now = datetime.now(UTC)
+        for task in self.tasks.values():
+            if (
+                task.user_id != user_id
+                or task.series_id != series_id
+                or task.deleted_at is not None
+            ):
+                continue
+            for field, value in values.items():
+                if field in task.overridden_fields:
+                    continue
+                setattr(task, field, value)
+                task.updated_at = now
+                updated += 1
+        return updated
+
+    async def set_series_tasks_project(
+        self,
+        user_id: int,
+        series_id: int,
+        project_id: int | None,
+    ) -> int:
+        """Move every non-deleted task of a series to a project."""
+        self._begin_transaction()
+        updated = 0
+        now = datetime.now(UTC)
+        for task in self.tasks.values():
+            if task.user_id == user_id and task.series_id == series_id and task.deleted_at is None:
+                task.project_id = project_id
+                task.updated_at = now
+                updated += 1
+        return updated
+
+    async def soft_delete_series_tasks_from_occurrence(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+        now: datetime,
+    ) -> int:
+        """Soft-delete materialized occurrences at or after an original date."""
+        self._begin_transaction()
+        deleted = 0
+        for task in self.tasks.values():
+            if (
+                task.user_id == user_id
+                and task.series_id == series_id
+                and task.deleted_at is None
+                and task.original_occurrence_on is not None
+                and task.original_occurrence_on >= occurrence_on
+            ):
+                task.deleted_at = now
+                deleted += 1
+        return deleted
+
+    async def soft_delete_all_series_tasks(
+        self,
+        user_id: int,
+        series_id: int,
+        now: datetime,
+    ) -> int:
+        """Soft-delete every non-deleted task of a series."""
+        self._begin_transaction()
+        deleted = 0
+        for task in self.tasks.values():
+            if task.user_id == user_id and task.series_id == series_id and task.deleted_at is None:
+                task.deleted_at = now
+                deleted += 1
+        return deleted
+
     async def list_due_reminders(
         self,
         now: datetime,
@@ -1299,6 +1693,15 @@ class FakeTaskManagementRepository:
         """Update a reminder slot."""
         self._begin_transaction()
         reminder.next_run_at = next_run_at
+
+    async def has_sent_delivery(self, user_id: int, reminder_id: int) -> bool:
+        """Return whether a reminder already has a successful delivery."""
+        return any(
+            delivery.user_id == user_id
+            and delivery.reminder_id == reminder_id
+            and delivery.status == DeliveryStatus.SENT.value
+            for delivery in self.deliveries.values()
+        )
 
     async def get_delivery(
         self,

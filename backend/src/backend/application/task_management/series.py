@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import replace
 from datetime import UTC, date, datetime, time
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -12,37 +11,44 @@ from backend.application.ports.task_management import (
     TaskRepository,
 )
 from backend.application.ports.unit_of_work import UnitOfWork
-from backend.application.task_management.series_materializer import SeriesMaterializer
-from backend.application.task_management.series_reminders import build_instance_reminder
 from backend.application.task_management.task_references import TaskReferences
 from backend.core.errors import BadRequestError, NotFoundError
 from backend.domain.entities import Task, TaskSeries
-from backend.domain.enums import Priority, ReminderKind, SeriesFrequency
+from backend.domain.enums import Priority, ReminderKind, RepeatEndType, RepeatPeriod
 from backend.domain.task_management.errors import ReminderConfigurationError
 from backend.domain.task_management.models import (
     UNSET,
     ReminderInput,
+    RepeatEnd,
+    RepeatRule,
     SeriesDetail,
     UnsetType,
 )
 from backend.domain.task_management.policies import (
     build_series_reminder,
+    build_task_reminder,
     reminder_input_from_row,
     require_supported_date,
     validate_reminder_inputs,
+)
+from backend.domain.task_management.recurrence import (
+    is_occurrence,
+    validate_repeat_rule,
 )
 
 _SERIES_NOT_FOUND = "Series not found"
 _TITLE_REQUIRED = "Series title is required"
 _INVALID_RANGE = "Series end date must not be before the start date"
 _TIME_OF_DAY_AWARE = "Time of day must be timezone-naive"
-_INVALID_FREQUENCY_INTERVAL = "Series frequency and interval are incompatible"
+_ALL_DAY_WITH_TIME = "All-day tasks must not include due_time"
+_TIMED_WITHOUT_TIME = "Timed tasks require due_time"
+_GRID_ERROR = "Series occurrence date is not on the recurrence grid"
 
 __all__ = ["SeriesDetail", "SeriesService", "UNSET", "UnsetType"]
 
 
 class SeriesService:
-    """Coordinates recurring series creation, edits, and deletion."""
+    """Coordinates lazy recurring-series templates, edits, truncation, and deletion."""
 
     def __init__(
         self,
@@ -50,7 +56,6 @@ class SeriesService:
         task_repository: TaskRepository,
         reminder_repository: ReminderRepository,
         references: TaskReferences,
-        materializer: SeriesMaterializer,
         unit_of_work: UnitOfWork,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
@@ -58,28 +63,28 @@ class SeriesService:
         Initialize the service with persistence, validation, and time ports.
 
         Purpose:
-            Keep series rules independent of request handling and make
-            materialization deterministic through an injectable clock.
+            Keep series template rules independent of request handling and make
+            timestamps deterministic through an injectable clock.
 
         Args:
             repository: Persistence operations for series templates.
-            task_repository: Persistence operations for task instances.
+            task_repository: Persistence operations for materialized tasks.
             reminder_repository: Persistence operations for template and
                 instance reminders.
             references: Project, label, and timezone reference validation.
-            materializer: Occurrence generation for a single series.
             unit_of_work: Unit of work used for request-scoped flushes during
                 series mutations.
             clock: Current-time provider. Defaults to the current UTC time.
 
         Notes:
             - Request-scoped methods never commit.
+            - The service never materializes occurrences; rows are created by
+              the occurrence materializer and completion paths.
         """
         self._repository = repository
         self._task_repository = task_repository
         self._reminder_repository = reminder_repository
         self._references = references
-        self._materializer = materializer
         self._unit_of_work = unit_of_work
         self._clock = clock if clock is not None else lambda: datetime.now(UTC)
 
@@ -174,89 +179,80 @@ class SeriesService:
         title: str,
         description: str | None,
         priority: Priority,
-        frequency: SeriesFrequency = SeriesFrequency.DAILY,
-        interval_days: int | None = None,
-        time_of_day: time,
+        due_date: date,
+        due_time: time | None,
+        all_day: bool,
         timezone: str,
-        starts_on: date,
-        ends_on: date | None,
+        repeat: RepeatRule,
         project_id: int | None,
         label_ids: Sequence[int],
         reminders_enabled: bool,
         reminders: Sequence[ReminderInput],
+        now: datetime,
     ) -> TaskSeries:
         """
-        Create a daily or periodic series and generate its first instances.
+        Create a recurring-series template without materializing occurrences.
 
         Purpose:
-            Persist the series template, labels, and template reminders, then
-            materialize occurrences through the 90-day horizon without
-            backfilling the past.
+            Validate and persist the template content, schedule, repeat rule,
+            labels, and template reminders; future occurrences are projected
+            virtually from this template.
 
         Args:
             user_id: Owner identifier.
             title: Series title; surrounding whitespace is removed.
             description: Optional description snapshot.
-            priority: Priority snapshot for generated instances.
-            frequency: Daily or periodic occurrence rhythm. Defaults to daily.
-            interval_days: Number of days between periodic occurrences; daily
-                series accept only ``None`` or ``1`` and store ``1``. Defaults
-                to ``None``.
-            time_of_day: Local wall-clock occurrence time.
+            priority: Priority snapshot for occurrences.
+            due_date: First local occurrence date and schedule anchor.
+            due_time: Naive local wall-clock time, or ``None`` for all-day
+                series.
+            all_day: Whether occurrences span the whole local day.
             timezone: IANA timezone of the series.
-            starts_on: First local date on which the series may occur.
-            ends_on: Optional inclusive final local date.
+            repeat: Validated repeat rule anchored to ``due_date``.
             project_id: Optional owned project.
-            label_ids: Owned label identifiers copied to every instance.
-            reminders_enabled: Master reminder toggle for generated instances.
+            label_ids: Owned label identifiers copied to occurrences.
+            reminders_enabled: Master reminder toggle for occurrences.
             reminders: Template reminder rules.
+            now: Current instant stored as the materialization watermark.
 
         Returns:
-            TaskSeries: The flushed series with its generated instances.
+            TaskSeries: The flushed series template.
 
         Raises:
-            BadRequestError: If the title is empty, the timezone is invalid,
-                ``time_of_day`` is timezone-aware, the dates are outside the
-                supported range or reversed, the frequency/interval pair is
-                invalid, or a reminder rule is invalid.
+            BadRequestError: If the title is empty, the schedule or timezone is
+                invalid, the date is outside the supported range, the repeat
+                rule is invalid, or a reminder rule is invalid.
             NotFoundError: If the project or a label does not exist for this
                 user.
 
         Notes:
-            - Periodic series require ``interval_days >= 2``; their phase is
-              anchored to ``starts_on``.
+            - Creates no ``tasks`` rows.
+            - ``materialized_through`` is set to ``now`` so past dates are not
+              backfilled by the outdated job.
             - Flushes through the ports but does not commit.
-            - Callers should reject archived projects before creating series.
         """
         normalized_title = self._normalize_title(title)
-        self._validate_time_of_day(time_of_day)
+        self._validate_schedule(all_day=all_day, time_of_day=due_time)
         zone = self._references.named_timezone(timezone)
-        self._validate_range(starts_on, ends_on)
-        resolved_frequency, resolved_interval_days = self._resolve_schedule(
-            frequency=frequency,
-            interval_days=interval_days,
-        )
+        self._require_date(due_date)
+        self._require_repeat(repeat, due_date)
         await self._references.validate_project(user_id, project_id)
         owned_label_ids = await self._references.validate_labels(user_id, label_ids)
-        try:
-            validated_reminders = validate_reminder_inputs(reminders)
-        except ReminderConfigurationError as error:
-            raise BadRequestError(str(error)) from error
+        validated_reminders = self._validate_reminders(reminders)
         series = TaskSeries(
             user_id=user_id,
             project_id=project_id,
             title=normalized_title,
             description=description,
             priority=priority.value,
-            frequency=resolved_frequency.value,
-            interval_days=resolved_interval_days,
-            time_of_day=time_of_day,
+            time_of_day=due_time,
             timezone=zone.key,
-            starts_on=starts_on,
-            ends_on=ends_on,
-            generated_through=None,
+            starts_on=due_date,
+            materialized_through=now,
+            all_day=all_day,
             reminders_enabled=reminders_enabled,
         )
+        _apply_repeat_rule(series, repeat)
         series = await self._repository.add_series(series)
         await self._repository.add_series_labels(series.id, user_id, owned_label_ids)
         for reminder in validated_reminders:
@@ -268,8 +264,6 @@ class SeriesService:
                     timezone_name=series.timezone,
                 )
             )
-        now = self._clock()
-        await self._materializer.materialize(series, now)
         await self._unit_of_work.flush()
         return series
 
@@ -278,102 +272,74 @@ class SeriesService:
         user_id: int,
         task: Task,
         *,
-        frequency: SeriesFrequency,
-        interval_days: int | None = None,
+        repeat: RepeatRule,
+        now: datetime,
     ) -> TaskSeries:
         """
-        Convert a one-off task into a recurring series.
+        Convert a one-off task into a recurring series template.
 
         Purpose:
-            Snapshot the task into a new series template, attach the task to
-            it, and materialize future instances without duplicating the
-            current due slot.
+            Snapshot the task into a template and attach the existing task as
+            its first materialized occurrence without creating future rows.
 
         Args:
             user_id: Owner identifier.
-            task: Task to convert; the caller must already have excluded an
-                active series reference.
-            frequency: Target daily or periodic occurrence rhythm.
-            interval_days: Number of days between periodic occurrences; daily
-                series accept only ``None`` or ``1``. Defaults to ``None``.
+            task: One-off task to convert; the caller owns recurrence-lock and
+                deadline validation.
+            repeat: Repeat rule anchored to the task's local due date.
+            now: Current instant stored as the materialization watermark.
 
         Returns:
-            TaskSeries: The flushed series with the converted task attached.
+            TaskSeries: The flushed series template with the task attached.
 
         Raises:
-            BadRequestError: If the user's stored timezone is invalid, the
-                frequency/interval pair is invalid, the derived start date is
-                outside the supported range, the task project is archived, or
-                generation overflows the supported calendar range.
+            BadRequestError: If the task schedule, timezone, date, repeat rule,
+                or reminder configuration is invalid, or the project is
+                archived.
             NotFoundError: If the task project or one of its labels does not
                 exist for this user.
 
         Notes:
-            - A ``task.series_id`` pointing to a soft-deleted series is
-              overwritten by the new series.
-            - ``starts_on`` and ``time_of_day`` come from ``task.due_at`` in
-              the user's timezone, defaulting to UTC.
-            - Scheduled template reminders receive the series interval only
-              for periodic series; daily conversions keep the client interval.
-            - Template reminders are stored without ``next_run_at`` so they
-              never dispatch on their own.
-            - Generated periodic instance reminders anchor scheduled slots to
-              each instance's due date, while daily instances keep the
-              due-relative rule.
-            - The current task's instance reminders are left untouched.
-            - The task is saved and the unit of work flushed before generation
-              so the current due slot is visible to the dedupe query and is not
-              duplicated.
+            - Sets ``original_occurrence_on`` to ``task.due_date`` and clears
+              ``overridden_fields`` on the attached task.
+            - ``materialized_through`` is set to ``now`` so later dates are
+              projected virtually instead of backfilled.
             - Flushes through the ports but does not commit.
         """
-        resolved_frequency, resolved_interval_days = self._resolve_schedule(
-            frequency=frequency,
-            interval_days=interval_days,
-        )
-        zone = await self._references.user_timezone(user_id)
-        local_due_at = task.due_at.astimezone(zone)
-        starts_on = local_due_at.date()
-        time_of_day = local_due_at.time()
-        self._validate_range(starts_on, None)
+        self._require_date(task.due_date)
+        self._validate_schedule(all_day=task.all_day, time_of_day=task.due_time)
+        zone = self._references.named_timezone(task.timezone)
+        self._require_repeat(repeat, task.due_date)
         await self._references.validate_project(user_id, task.project_id)
         labels = await self._task_repository.list_task_labels(user_id, task.id)
         owned_label_ids = await self._references.validate_labels(
             user_id,
             tuple(label.id for label in labels),
         )
-        reminders = [
+        reminder_inputs = [
             reminder_input_from_row(reminder)
             for reminder in await self._reminder_repository.list_task_reminders(
                 user_id,
                 task.id,
             )
         ]
-        if resolved_frequency is SeriesFrequency.PERIODIC:
-            reminders = [
-                replace(reminder, interval_days=resolved_interval_days)
-                if reminder.kind is ReminderKind.SCHEDULED
-                else reminder
-                for reminder in reminders
-            ]
         series = TaskSeries(
             user_id=user_id,
             project_id=task.project_id,
             title=task.title,
             description=task.description,
             priority=task.priority,
-            frequency=resolved_frequency.value,
-            interval_days=resolved_interval_days,
-            time_of_day=time_of_day,
+            time_of_day=task.due_time,
             timezone=zone.key,
-            starts_on=starts_on,
-            ends_on=None,
-            generated_through=None,
+            starts_on=task.due_date,
+            materialized_through=now,
+            all_day=task.all_day,
             reminders_enabled=task.reminders_enabled,
         )
+        _apply_repeat_rule(series, repeat)
         series = await self._repository.add_series(series)
         await self._repository.add_series_labels(series.id, user_id, owned_label_ids)
-        now = self._clock()
-        for reminder in reminders:
+        for reminder in reminder_inputs:
             await self._reminder_repository.add_reminder(
                 build_series_reminder(
                     reminder,
@@ -383,9 +349,9 @@ class SeriesService:
                 )
             )
         task.series_id = series.id
+        task.original_occurrence_on = task.due_date
+        task.overridden_fields = []
         await self._task_repository.save_task(task)
-        await self._unit_of_work.flush()
-        await self._materializer.materialize(series, now)
         await self._unit_of_work.flush()
         return series
 
@@ -397,23 +363,24 @@ class SeriesService:
         title: str | None = None,
         description: str | None | UnsetType = UNSET,
         priority: Priority | None = None,
-        frequency: SeriesFrequency | None = None,
-        interval_days: int | None = None,
-        time_of_day: time | None = None,
-        timezone: str | None = None,
         starts_on: date | None = None,
-        ends_on: date | None | UnsetType = UNSET,
+        time_of_day: time | None = None,
+        all_day: bool | None = None,
+        timezone: str | None = None,
+        repeat: RepeatRule | None = None,
         project_id: int | None | UnsetType = UNSET,
         label_ids: Sequence[int] | None = None,
         reminders_enabled: bool | None = None,
         reminders: Sequence[ReminderInput] | None = None,
+        now: datetime | None = None,
     ) -> TaskSeries:
         """
-        Update a series and the future incomplete instances it owns.
+        Update a series template and propagate ``All tasks`` changes.
 
         Purpose:
-            Apply series-level edits without touching past or completed
-            history; regenerate future instances when the schedule changes.
+            Apply content with per-field override skips, synchronize labels and
+            reminders, and update the schedule for future virtual occurrences
+            without moving materialized task dates.
 
         Args:
             user_id: Owner identifier.
@@ -422,65 +389,66 @@ class SeriesService:
             description: New description; omit to keep and pass ``None`` to
                 clear it.
             priority: New priority snapshot.
-            frequency: New frequency; ``None`` keeps the current frequency.
-            interval_days: New number of days between periodic occurrences;
-                ``None`` keeps the current interval for periodic series while
-                daily series normalize to ``1``.
-            time_of_day: New local occurrence time.
-            timezone: New IANA timezone.
-            starts_on: New first local date.
-            ends_on: New optional final local date; omit to keep and pass
-                ``None`` to clear it.
+            starts_on: New local schedule anchor; ``None`` keeps the current
+                anchor.
+            time_of_day: New naive local wall-clock time; ``None`` keeps the
+                current time for timed series.
+            all_day: New all-day flag; ``None`` keeps the current flag.
+            timezone: New IANA timezone for the template and future virtuals.
+            repeat: New repeat rule; ``None`` keeps the current rule.
             project_id: New optional project; omit to keep and pass ``None`` to
                 clear it.
-            label_ids: Complete new label selection.
+            label_ids: Complete new template label selection.
             reminders_enabled: New master reminder toggle.
             reminders: Complete new template reminder rules.
+            now: Current instant used to reset the watermark on schedule
+                changes. Defaults to the service clock.
 
         Returns:
-            TaskSeries: The updated series.
+            TaskSeries: The updated series template.
 
         Raises:
             NotFoundError: If the series, project, or a label does not exist for
                 this user.
-            BadRequestError: If the title is empty, the timezone is invalid,
-                ``time_of_day`` is timezone-aware, the dates are outside the
-                supported range or reversed, the frequency/interval pair is
-                invalid, or a reminder rule is invalid.
+            BadRequestError: If the title is empty, the schedule or timezone is
+                invalid, the date is outside the supported range, the repeat
+                rule is invalid, or a reminder rule is invalid.
 
         Notes:
-            - A schedule change soft-deletes old future incomplete instances
-              and regenerates replacements from the current time.
-            - Changing the frequency or interval also counts as a schedule
-              change; daily series store ``interval_days=1`` and periodic
-              series require ``interval_days>=2``.
-            - A timezone-only edit retargets template scheduled reminders to
-              the new series zone before regeneration.
-            - Regeneration refuses archived or deleted projects.
-            - Other changes update future incomplete snapshots, labels, and
-              reminders in place.
-            - Locks the series row and its task rows; persists the mutated
-              series and every changed future task explicitly; does not commit.
+            - Content, labels, and reminders apply to all non-deleted
+              materialized tasks except fields listed in
+              ``overridden_fields``.
+            - Schedule and timezone changes affect the template and future
+              virtual occurrences only; materialized ``due_date``,
+              ``due_time``, ``all_day``, ``timezone``, ``due_at``, and
+              reminder slots are left untouched.
+            - A schedule change forces ``materialized_through`` to ``now``.
+            - Moving ``starts_on`` to or beyond ``repeat_cutoff_on`` clamps the
+              cutoff to the new anchor.
+            - Locks the series row and its task rows and does not commit.
         """
         series = await self._require_series(user_id, series_id, for_update=True)
-        resolved_frequency, resolved_interval_days = self._resolve_schedule(
-            frequency=frequency,
-            interval_days=interval_days,
-            current_frequency=series.frequency,
-            current_interval_days=series.interval_days,
+        current_rule = _repeat_rule(series)
+        resolved_now = now if now is not None else self._clock()
+        resolved_starts_on = starts_on if starts_on is not None else series.starts_on
+        resolved_all_day = all_day if all_day is not None else series.all_day
+        resolved_time_of_day = time_of_day if time_of_day is not None else series.time_of_day
+        if resolved_all_day and time_of_day is not None:
+            raise BadRequestError(_ALL_DAY_WITH_TIME)
+        if resolved_all_day:
+            resolved_time_of_day = None
+        self._require_date(resolved_starts_on)
+        self._validate_schedule(
+            all_day=resolved_all_day,
+            time_of_day=resolved_time_of_day,
         )
-        if time_of_day is not None:
-            self._validate_time_of_day(time_of_day)
-        previous_reminders_enabled = series.reminders_enabled
-        normalized_title = self._normalize_title(title) if title is not None else series.title
+        resolved_rule = repeat if repeat is not None else current_rule
+        self._require_repeat(resolved_rule, resolved_starts_on)
         zone = (
             self._references.named_timezone(timezone)
             if timezone is not None
             else ZoneInfo(series.timezone)
         )
-        new_starts_on = starts_on if starts_on is not None else series.starts_on
-        new_ends_on = series.ends_on if isinstance(ends_on, UnsetType) else ends_on
-        self._validate_range(new_starts_on, new_ends_on)
         if not isinstance(project_id, UnsetType):
             await self._references.validate_project(user_id, project_id)
         owned_label_ids = (
@@ -488,55 +456,343 @@ class SeriesService:
             if label_ids is not None
             else None
         )
-        if reminders is None:
-            validated_reminders = None
-        else:
-            try:
-                validated_reminders = validate_reminder_inputs(reminders)
-            except ReminderConfigurationError as error:
-                raise BadRequestError(str(error)) from error
-        timezone_changed = zone.key != series.timezone
-        frequency_changed = resolved_frequency.value != series.frequency
-        interval_changed = resolved_interval_days != series.interval_days
-        toggle_changed = (
-            reminders_enabled is not None and reminders_enabled != previous_reminders_enabled
-        )
-        schedule_changed = (
-            (time_of_day is not None and time_of_day != series.time_of_day)
-            or timezone_changed
-            or new_starts_on != series.starts_on
-            or new_ends_on != series.ends_on
-            or frequency_changed
-            or interval_changed
-        )
+        validated_reminders = self._validate_reminders(reminders) if reminders is not None else None
 
-        series.title = normalized_title
-        series.frequency = resolved_frequency.value
-        series.interval_days = resolved_interval_days
+        previous_reminders_enabled = series.reminders_enabled
+        previous_starts_on = series.starts_on
+        previous_time_of_day = series.time_of_day
+        previous_all_day = series.all_day
+        previous_timezone = series.timezone
+        schedule_changed = (
+            resolved_starts_on != previous_starts_on
+            or resolved_time_of_day != previous_time_of_day
+            or resolved_all_day != previous_all_day
+            or zone.key != previous_timezone
+            or resolved_rule != current_rule
+        )
+        timezone_changed = zone.key != previous_timezone
+        content_values: dict[str, object] = {}
+        if title is not None:
+            series.title = self._normalize_title(title)
+            content_values["title"] = series.title
         if not isinstance(description, UnsetType):
             series.description = description
+            content_values["description"] = series.description
         if priority is not None:
             series.priority = priority.value
-        if time_of_day is not None:
-            series.time_of_day = time_of_day
-        if timezone is not None:
-            series.timezone = zone.key
-        if starts_on is not None:
-            series.starts_on = starts_on
-        if not isinstance(ends_on, UnsetType):
-            series.ends_on = ends_on
-        if not isinstance(project_id, UnsetType):
-            series.project_id = project_id
+            content_values["priority"] = series.priority
         if reminders_enabled is not None:
             series.reminders_enabled = reminders_enabled
+            content_values["reminders_enabled"] = series.reminders_enabled
+        series.starts_on = resolved_starts_on
+        series.all_day = resolved_all_day
+        series.time_of_day = resolved_time_of_day
+        series.timezone = zone.key
+        if not isinstance(project_id, UnsetType):
+            series.project_id = project_id
+        _apply_repeat_rule(series, resolved_rule)
+        if (
+            starts_on is not None
+            and series.repeat_cutoff_on is not None
+            and resolved_starts_on >= series.repeat_cutoff_on
+        ):
+            series.repeat_cutoff_on = resolved_starts_on
         await self._repository.save_series(series)
 
+        if content_values:
+            await self._task_repository.update_series_tasks_content_skipping_overrides(
+                user_id,
+                series.id,
+                values=content_values,
+            )
+        if not isinstance(project_id, UnsetType):
+            await self._task_repository.set_series_tasks_project(
+                user_id,
+                series.id,
+                series.project_id,
+            )
         if owned_label_ids is not None:
             await self._repository.replace_series_labels(
                 series.id,
                 user_id,
                 owned_label_ids,
             )
+            await self._sync_task_labels(user_id, series.id, owned_label_ids)
+        await self._sync_reminders(
+            user_id,
+            series,
+            validated_reminders=validated_reminders,
+            toggle_changed=(
+                reminders_enabled is not None and reminders_enabled != previous_reminders_enabled
+            ),
+            timezone_changed=timezone_changed,
+            now=resolved_now,
+        )
+        if schedule_changed:
+            await self._repository.set_materialized_through(
+                series,
+                resolved_now,
+                force=True,
+            )
+        await self._unit_of_work.flush()
+        return series
+
+    async def truncate(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+        now: datetime,
+    ) -> None:
+        """
+        Truncate a series at a selected original occurrence date.
+
+        Purpose:
+            Implement permanent ``this_and_following`` deletion by moving the
+            cutoff backwards and soft-deleting selected and later tasks.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            occurrence_on: Original occurrence date that becomes the exclusive
+                cutoff.
+            now: Deletion timestamp.
+
+        Returns:
+            None: The changes stay in the current unit of work.
+
+        Raises:
+            NotFoundError: If the series does not exist for this user.
+            BadRequestError: If ``occurrence_on`` is not on the current
+                recurrence grid.
+
+        Notes:
+            - Truncating at the first occurrence is equivalent to deleting the
+              whole series.
+            - Never changes ``repeat_count``, so the cutoff works beyond the
+              99-occurrence count limit.
+            - Cancels reminder slots and active deliveries for affected tasks.
+            - Locks the series row and its task rows and does not commit.
+        """
+        series = await self._require_series(user_id, series_id, for_update=True)
+        rule = _repeat_rule(series)
+        if not self._is_grid_occurrence(rule, series.starts_on, occurrence_on):
+            raise BadRequestError(_GRID_ERROR)
+        if occurrence_on == series.starts_on:
+            await self._delete_all_locked(user_id, series, now)
+            await self._unit_of_work.flush()
+            return
+        tasks = await self._repository.get_series_tasks_for_update(series.id, user_id)
+        for task in tasks:
+            if (
+                task.original_occurrence_on is not None
+                and task.original_occurrence_on >= occurrence_on
+            ):
+                await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+        await self._repository.truncate_series(series, occurrence_on)
+        await self._task_repository.soft_delete_series_tasks_from_occurrence(
+            user_id,
+            series.id,
+            occurrence_on,
+            now,
+        )
+        await self._unit_of_work.flush()
+
+    async def delete(
+        self,
+        user_id: int,
+        series_id: int,
+        now: datetime,
+    ) -> None:
+        """
+        Delete a series and all of its materialized history.
+
+        Purpose:
+            Implement ``scope=all`` deletion: hide every non-deleted task and
+            the template, stop future virtual occurrences, and cancel
+            deliveries.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            now: Deletion timestamp.
+
+        Returns:
+            None: The changes stay in the current unit of work.
+
+        Raises:
+            NotFoundError: If the series does not exist for this user.
+
+        Notes:
+            - Includes completed, overdue, and open tasks.
+            - The template remains in the database as a soft-deleted audit row.
+            - Cancels template and instance reminder slots and active
+              deliveries.
+            - Locks the series row and its task rows and does not commit.
+        """
+        series = await self._require_series(user_id, series_id, for_update=True)
+        await self._delete_all_locked(user_id, series, now)
+        await self._unit_of_work.flush()
+
+    async def detach_all(
+        self,
+        user_id: int,
+        series_id: int,
+        now: datetime,
+    ) -> None:
+        """
+        Stop repeating by detaching every materialized task from the series.
+
+        Purpose:
+            Implement ``repeat=null`` on ``All tasks``: turn history into
+            locked one-off tasks and soft-delete the template.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            now: Deletion timestamp for the template.
+
+        Returns:
+            None: The changes stay in the current unit of work.
+
+        Raises:
+            NotFoundError: If the series does not exist for this user.
+
+        Notes:
+            - Clears ``series_id``, ``original_occurrence_on``, and
+              ``overridden_fields`` and sets ``recurrence_locked`` on every
+              non-deleted task.
+            - Soft-deletes the template and cancels template and instance
+              reminder slots and active deliveries.
+            - Locks the series row and its task rows and does not commit.
+        """
+        series = await self._require_series(user_id, series_id, for_update=True)
+        tasks = await self._repository.get_series_tasks_for_update(series.id, user_id)
+        for task in tasks:
+            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+            task.series_id = None
+            task.original_occurrence_on = None
+            task.overridden_fields = []
+            task.recurrence_locked = True
+            await self._task_repository.save_task(task)
+        await self._reminder_repository.cancel_series_reminders(user_id, series.id)
+        await self._repository.soft_delete_series(series, now, uuid4())
+        await self._unit_of_work.flush()
+
+    async def _delete_all_locked(
+        self,
+        user_id: int,
+        series: TaskSeries,
+        now: datetime,
+    ) -> None:
+        """
+        Delete all history of an already locked series.
+
+        Purpose:
+            Share the delete-all rule between explicit deletion and truncation
+            at the first occurrence.
+
+        Args:
+            user_id: Owner identifier.
+            series: Series row already locked by the caller.
+            now: Deletion timestamp.
+
+        Returns:
+            None: The changes stay in the current unit of work.
+
+        Notes:
+            - Cancels reminder slots and active deliveries for every task and
+              the template.
+            - Soft-deletes every non-deleted task and the template.
+            - Does not flush or commit; the caller owns the transaction.
+        """
+        tasks = await self._repository.get_series_tasks_for_update(series.id, user_id)
+        for task in tasks:
+            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+        await self._task_repository.soft_delete_all_series_tasks(
+            user_id,
+            series.id,
+            now,
+        )
+        await self._reminder_repository.cancel_series_reminders(user_id, series.id)
+        await self._repository.soft_delete_series(series, now, uuid4())
+
+    async def _sync_task_labels(
+        self,
+        user_id: int,
+        series_id: int,
+        label_ids: Sequence[int],
+    ) -> None:
+        """
+        Apply a template label selection to non-overridden materialized tasks.
+
+        Purpose:
+            Keep ``All tasks`` labels consistent without overwriting a
+            ``This task`` label override.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            label_ids: Complete new label selection.
+
+        Returns:
+            None: The changes stay in the current unit of work.
+
+        Notes:
+            - Skips tasks whose ``overridden_fields`` contains ``label_ids``.
+            - Locks the selected task rows through the repository query.
+            - Does not commit.
+        """
+        tasks = await self._repository.get_series_tasks_for_update(
+            series_id,
+            user_id,
+        )
+        for task in tasks:
+            if "label_ids" in task.overridden_fields:
+                continue
+            await self._task_repository.replace_task_labels(
+                task.id,
+                user_id,
+                label_ids,
+            )
+
+    async def _sync_reminders(
+        self,
+        user_id: int,
+        series: TaskSeries,
+        *,
+        validated_reminders: Sequence[ReminderInput] | None,
+        toggle_changed: bool,
+        timezone_changed: bool,
+        now: datetime,
+    ) -> None:
+        """
+        Synchronize template and instance reminders after a series edit.
+
+        Purpose:
+            Replace template rules when provided, retarget template timezones,
+            and rebuild open instance reminders while skipping overridden
+            reminder fields.
+
+        Args:
+            user_id: Owner identifier.
+            series: Updated series template.
+            validated_reminders: New template reminder rules, or ``None`` when
+                unchanged.
+            toggle_changed: Whether ``reminders_enabled`` changed.
+            timezone_changed: Whether the template timezone changed.
+            now: Current instant used to compute instance slots.
+
+        Returns:
+            None: The changes stay in the current unit of work.
+
+        Notes:
+            - Completed tasks never receive active instance reminders.
+            - Instance reminders created from a template are single-shot.
+            - Skips tasks that override ``reminders`` or
+              ``reminders_enabled``.
+            - Does not commit.
+        """
         if validated_reminders is not None:
             await self._reminder_repository.delete_series_reminders(user_id, series.id)
             for reminder in validated_reminders:
@@ -548,7 +804,15 @@ class SeriesService:
                         timezone_name=series.timezone,
                     )
                 )
-        elif timezone_changed:
+            await self._rebuild_instance_reminders(user_id, series, now=now)
+            return
+        if toggle_changed:
+            if series.reminders_enabled:
+                await self._rebuild_instance_reminders(user_id, series, now=now)
+            else:
+                await self._cancel_instance_reminders(user_id, series.id)
+            return
+        if timezone_changed:
             for template in await self._reminder_repository.list_series_reminders(
                 user_id,
                 series.id,
@@ -557,250 +821,108 @@ class SeriesService:
                     template.timezone = series.timezone
                     await self._reminder_repository.save_reminder(template)
 
-        now = self._clock()
-        if schedule_changed:
-            locked_tasks = await self._repository.get_series_tasks_for_update(
-                series.id,
-                user_id,
-            )
-            future_tasks = [
-                task for task in locked_tasks if task.due_at > now and task.completed_at is None
-            ]
-            batch_id = uuid4()
-            for task in future_tasks:
-                await self._reminder_repository.cancel_task_reminders(user_id, task.id)
-                await self._task_repository.soft_delete_task(task, now, batch_id)
-            series.generated_through = None
-            await self._repository.save_series(series)
-            await self._unit_of_work.flush()
-            await self._materializer.materialize(series, now)
-        else:
-            await self._update_future_instances(
-                user_id,
-                series,
-                now,
-                title=title,
-                description=description,
-                priority=priority,
-                project_id=project_id,
-                label_ids=owned_label_ids,
-                reminders_enabled=reminders_enabled,
-                rebuild_reminders=(
-                    validated_reminders is not None
-                    or (toggle_changed and reminders_enabled is True)
-                ),
-                cancel_reminders=(toggle_changed and reminders_enabled is False),
-            )
-        await self._unit_of_work.flush()
-        return series
-
-    async def detach_task(
+    async def _rebuild_instance_reminders(
         self,
         user_id: int,
-        task: Task,
         series: TaskSeries,
+        *,
+        now: datetime,
     ) -> None:
         """
-        Detach one task from its series and delete the series.
+        Rebuild instance reminders from the current template rules.
 
         Purpose:
-            Convert the selected instance back into a one-off task while
-            removing future instances that would otherwise keep the series
-            alive.
+            Apply ``All tasks`` reminder changes to open materialized tasks
+            without recreating deliveries for completed history.
 
         Args:
             user_id: Owner identifier.
-            task: Task to keep; the caller must already hold the series lock.
-            series: Locked series to delete.
+            series: Updated series template.
+            now: Current instant used as the lower bound for new slots.
 
         Returns:
             None: The changes stay in the current unit of work.
 
         Notes:
-            - Physically deletes future incomplete instances except ``task``;
-              past, completed, and overdue instances remain as history.
-            - Cancels template reminder slots and deliveries.
-            - Soft-deletes the series, clears and saves the current task's
-              series reference, and does not commit.
-            - Locks the series task rows through the repository query.
+            - Skips tasks whose ``overridden_fields`` contains ``reminders`` or
+              ``reminders_enabled``.
+            - Clears completed tasks' reminder slots and rows without creating
+              replacements.
+            - Skips tasks with disabled reminders or a disabled master toggle.
+            - New instance reminders are marked ``single_shot``.
+            - Does not commit.
         """
-        now = self._clock()
-        locked_tasks = await self._repository.get_series_tasks_for_update(
+        tasks = await self._repository.get_series_tasks_for_update(
             series.id,
             user_id,
         )
-        removed_task_ids = tuple(
-            item.id
-            for item in locked_tasks
-            if item.id != task.id and item.completed_at is None and item.due_at > now
+        templates = await self._reminder_repository.list_series_reminders(
+            user_id,
+            series.id,
         )
-        await self._task_repository.hard_delete_tasks(removed_task_ids, user_id)
-        await self._reminder_repository.cancel_series_reminders(user_id, series.id)
-        await self._repository.soft_delete_series(series, now, uuid4())
-        task.series_id = None
-        await self._task_repository.save_task(task)
-        await self._unit_of_work.flush()
+        for task in tasks:
+            if {
+                "reminders",
+                "reminders_enabled",
+            } & set(task.overridden_fields):
+                continue
+            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+            await self._reminder_repository.delete_task_reminders(user_id, task.id)
+            if (
+                task.completed_at is not None
+                or not series.reminders_enabled
+                or not task.reminders_enabled
+            ):
+                continue
+            for template in templates:
+                if not template.enabled:
+                    continue
+                reminder = build_task_reminder(
+                    reminder_input_from_row(template),
+                    user_id=user_id,
+                    task_id=task.id,
+                    due_at=task.due_at,
+                    timezone_name=task.timezone,
+                    now=now,
+                )
+                if reminder is None:
+                    continue
+                reminder.single_shot = True
+                await self._reminder_repository.add_reminder(reminder)
 
-    async def delete(
+    async def _cancel_instance_reminders(
         self,
         user_id: int,
         series_id: int,
-        *,
-        target_task_id: int | None = None,
     ) -> None:
         """
-        Soft-delete a series while physically removing future incomplete instances.
+        Clear instance reminder slots and active deliveries for a series.
 
         Purpose:
-            Stop generation and delivery, remove upcoming occurrences that no
-            longer belong to a schedule, and preserve completed and past task
-            history.
+            Stop deliveries after disabling reminders for all tasks.
 
         Args:
             user_id: Owner identifier.
             series_id: Series identifier.
-            target_task_id: Optional selected task to soft-delete when it
-                survives hard deletion. Defaults to None.
-
-        Returns:
-            None: The deletion stays in the current unit of work.
-
-        Raises:
-            NotFoundError: If the series does not exist for this user.
-
-        Notes:
-            - Cancels reminder slots and deliveries for every task of the
-              series before rows are removed or kept.
-            - Physically deletes future incomplete instances (``completed_at``
-              is ``None`` and ``due_at`` is later than the current time).
-            - Soft-deletes the selected task with the series deletion batch
-              when that task is not part of the hard-deleted set; completed
-              and past instances stay as history.
-            - Soft-deletes the series and clears template reminders.
-            - Locks the series row and its task rows, and does not commit.
-        """
-        series = await self._require_series(user_id, series_id, for_update=True)
-        now = self._clock()
-        batch_id = uuid4()
-        locked_tasks = await self._repository.get_series_tasks_for_update(
-            series.id,
-            user_id,
-        )
-        for task in locked_tasks:
-            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
-        future_ids = tuple(
-            task.id for task in locked_tasks if task.completed_at is None and task.due_at > now
-        )
-        await self._task_repository.hard_delete_tasks(future_ids, user_id)
-        if target_task_id is not None and target_task_id not in future_ids:
-            target = next(
-                (task for task in locked_tasks if task.id == target_task_id),
-                None,
-            )
-            if target is not None:
-                await self._task_repository.soft_delete_task(target, now, batch_id)
-        await self._reminder_repository.cancel_series_reminders(user_id, series.id)
-        await self._repository.soft_delete_series(series, now, batch_id)
-        await self._unit_of_work.flush()
-
-    async def _update_future_instances(
-        self,
-        user_id: int,
-        series: TaskSeries,
-        now: datetime,
-        *,
-        title: str | None,
-        description: str | None | UnsetType,
-        priority: Priority | None,
-        project_id: int | None | UnsetType,
-        label_ids: Sequence[int] | None,
-        reminders_enabled: bool | None,
-        rebuild_reminders: bool,
-        cancel_reminders: bool,
-    ) -> None:
-        """
-        Update future incomplete instances in place.
-
-        Purpose:
-            Apply snapshot, label, and reminder changes to instances generated
-            from the current series state.
-
-        Args:
-            user_id: Owner identifier.
-            series: Updated series.
-            now: Current instant used to rebuild reminder slots.
-            title: New title, or ``None`` when unchanged.
-            description: New description sentinel or value.
-            priority: New priority, or ``None`` when unchanged.
-            project_id: New project sentinel or value.
-            label_ids: New label selection, or ``None`` when unchanged.
-            reminders_enabled: New master toggle, or ``None`` when unchanged.
-            rebuild_reminders: Whether instance reminders must be regenerated.
-            cancel_reminders: Whether instance reminder slots must be cleared.
 
         Returns:
             None: The changes stay in the current unit of work.
 
         Notes:
-            - Locks the future instance rows through the repository query.
-            - Cancellation takes precedence over a rebuild when both are set.
-            - Every changed task is persisted through ``save_task``.
+            - Skips tasks that override reminder fields.
             - Does not commit.
         """
-        locked_tasks = await self._repository.get_series_tasks_for_update(
-            series.id,
+        tasks = await self._repository.get_series_tasks_for_update(
+            series_id,
             user_id,
         )
-        future_tasks = [
-            task for task in locked_tasks if task.due_at > now and task.completed_at is None
-        ]
-        template_reminders = (
-            await self._reminder_repository.list_series_reminders(user_id, series.id)
-            if rebuild_reminders and not cancel_reminders
-            else ()
-        )
-        for task in future_tasks:
-            changed = False
-            if title is not None:
-                task.title = series.title
-                changed = True
-            if not isinstance(description, UnsetType):
-                task.description = series.description
-                changed = True
-            if priority is not None:
-                task.priority = series.priority
-                changed = True
-            if not isinstance(project_id, UnsetType):
-                task.project_id = series.project_id
-                changed = True
-            if reminders_enabled is not None:
-                task.reminders_enabled = series.reminders_enabled
-                changed = True
-            if label_ids is not None:
-                await self._task_repository.replace_task_labels(
-                    task.id,
-                    user_id,
-                    label_ids,
-                )
-            if cancel_reminders:
-                await self._reminder_repository.cancel_task_reminders(user_id, task.id)
-            elif rebuild_reminders:
-                await self._reminder_repository.cancel_task_reminders(user_id, task.id)
-                await self._reminder_repository.delete_task_reminders(user_id, task.id)
-                for template in template_reminders:
-                    instance_reminder = build_instance_reminder(
-                        template,
-                        task_id=task.id,
-                        due_at=task.due_at,
-                        fallback_timezone=series.timezone,
-                        is_periodic=series.frequency == SeriesFrequency.PERIODIC.value,
-                        now=now,
-                    )
-                    if instance_reminder is None:
-                        continue
-                    await self._reminder_repository.add_reminder(instance_reminder)
-            if changed:
-                await self._task_repository.save_task(task)
+        for task in tasks:
+            if {
+                "reminders",
+                "reminders_enabled",
+            } & set(task.overridden_fields):
+                continue
+            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
 
     async def _require_series(
         self,
@@ -881,102 +1003,180 @@ class SeriesService:
             raise BadRequestError(_TITLE_REQUIRED)
         return normalized
 
-    def _validate_time_of_day(self, time_of_day: time) -> None:
+    def _validate_schedule(self, *, all_day: bool, time_of_day: time | None) -> None:
         """
-        Require a timezone-naive series wall-clock time.
+        Validate the mutual exclusion of all-day mode and a wall-clock time.
 
         Purpose:
-            Keep ``time_of_day`` a local wall-clock value so generation can
-            resolve it through the series timezone.
+            Enforce the database schedule invariant before persistence.
 
         Args:
-            time_of_day: Candidate local occurrence time.
+            all_day: Whether the series spans whole local days.
+            time_of_day: Optional naive local wall-clock time.
 
         Returns:
-            None: The value is timezone-naive.
+            None: The schedule is valid.
 
         Raises:
-            BadRequestError: If the value carries timezone information.
+            BadRequestError: If a timed value carries timezone information, an
+                all-day series has a time, or a timed series lacks one.
         """
-        if time_of_day.tzinfo is not None or time_of_day.utcoffset() is not None:
+        if time_of_day is not None and (
+            time_of_day.tzinfo is not None or time_of_day.utcoffset() is not None
+        ):
             raise BadRequestError(_TIME_OF_DAY_AWARE)
+        if all_day and time_of_day is not None:
+            raise BadRequestError(_ALL_DAY_WITH_TIME)
+        if not all_day and time_of_day is None:
+            raise BadRequestError(_TIMED_WITHOUT_TIME)
 
-    def _validate_range(self, starts_on: date, ends_on: date | None) -> None:
+    def _require_date(self, value: date) -> None:
         """
-        Validate the inclusive series date range.
+        Require a supported inclusive calendar date.
 
         Purpose:
-            Reject dates outside the supported bounds and an end date before
-            the start date.
+            Reject series anchors that cannot be projected or materialized.
 
         Args:
-            starts_on: First local date.
-            ends_on: Optional inclusive final local date.
+            value: Candidate local date.
 
         Returns:
-            None: The range is valid.
+            None: The date is supported.
 
         Raises:
-            BadRequestError: If either date is outside the inclusive supported
-                range or ``ends_on`` is before ``starts_on``.
+            BadRequestError: If the date is outside the supported range.
         """
         try:
-            require_supported_date(starts_on)
-            if ends_on is not None:
-                require_supported_date(ends_on)
+            require_supported_date(value)
         except ValueError as error:
             raise BadRequestError(_INVALID_RANGE) from error
-        if ends_on is not None and ends_on < starts_on:
-            raise BadRequestError(_INVALID_RANGE)
 
-    def _resolve_schedule(
-        self,
-        *,
-        frequency: SeriesFrequency | None,
-        interval_days: int | None,
-        current_frequency: str | None = None,
-        current_interval_days: int | None = None,
-    ) -> tuple[SeriesFrequency, int]:
+    def _require_repeat(self, rule: RepeatRule, starts_on: date) -> None:
         """
-        Resolve and validate a series frequency and interval request.
+        Require a valid repeat rule anchored to one start date.
 
         Purpose:
-            Enforce the daily/periodic invariant shared by series creation,
-            conversion, and interval-only edits before persistence.
+            Apply the shared recurrence policy before persistence or grid use.
 
         Args:
-            frequency: Requested frequency; ``None`` reuses ``current_frequency``
-                for updates or defaults to daily for creation.
-            interval_days: Requested interval; ``None`` reuses the current
-                interval for periodic series and normalizes daily series to ``1``.
-            current_frequency: Persisted frequency used when ``frequency`` is
-                omitted. Defaults to ``None``.
-            current_interval_days: Persisted interval used when ``interval_days``
-                is omitted. Defaults to ``None``.
+            rule: Candidate repeat rule.
+            starts_on: Local date of the first occurrence.
 
         Returns:
-            tuple[SeriesFrequency, int]: The normalized frequency and interval.
+            None: The rule is valid.
 
         Raises:
-            BadRequestError: If a daily series requests an interval other than
-                ``1`` or a periodic series requests fewer than two days.
-
-        Notes:
-            - Daily series always store ``interval_days=1``.
-            - Periodic series always store ``interval_days>=2``.
-            - A conversion to periodic requires the new interval to be provided
-              or the existing series to already be periodic.
-            - Performs no writes.
+            BadRequestError: If the interval, end condition, or until bound is
+                invalid.
         """
-        target = frequency
-        if target is None and current_frequency is not None:
-            target = SeriesFrequency(current_frequency)
-        target = target or SeriesFrequency.DAILY
-        if target is SeriesFrequency.DAILY:
-            if interval_days is not None and interval_days != 1:
-                raise BadRequestError(_INVALID_FREQUENCY_INTERVAL)
-            return SeriesFrequency.DAILY, 1
-        resolved_interval = interval_days if interval_days is not None else current_interval_days
-        if resolved_interval is None or resolved_interval < 2:
-            raise BadRequestError(_INVALID_FREQUENCY_INTERVAL)
-        return SeriesFrequency.PERIODIC, resolved_interval
+        try:
+            validate_repeat_rule(rule, starts_on)
+        except ValueError as error:
+            raise BadRequestError(str(error)) from error
+
+    def _validate_reminders(
+        self,
+        reminders: Sequence[ReminderInput],
+    ) -> tuple[ReminderInput, ...]:
+        """
+        Validate a complete template reminder selection.
+
+        Purpose:
+            Apply the shared reminder contract and translate domain failures
+            into request errors.
+
+        Args:
+            reminders: Template reminder rules.
+
+        Returns:
+            tuple[ReminderInput, ...]: The validated rules in input order.
+
+        Raises:
+            BadRequestError: If a reminder rule is invalid or duplicated.
+        """
+        try:
+            return validate_reminder_inputs(reminders)
+        except ReminderConfigurationError as error:
+            raise BadRequestError(str(error)) from error
+
+    def _is_grid_occurrence(
+        self,
+        rule: RepeatRule,
+        starts_on: date,
+        occurrence_on: date,
+    ) -> bool:
+        """
+        Report whether a date belongs to the current recurrence grid.
+
+        Purpose:
+            Reject off-grid truncation dates as required by ``this_and_following``
+            deletion.
+
+        Args:
+            rule: Current repeat rule.
+            starts_on: Current schedule anchor.
+            occurrence_on: Candidate original occurrence date.
+
+        Returns:
+            bool: ``True`` when the date is a supported occurrence.
+
+        Raises:
+            BadRequestError: If the stored rule is no longer valid.
+        """
+        try:
+            return is_occurrence(rule, starts_on, occurrence_on)
+        except ValueError as error:
+            raise BadRequestError(str(error)) from error
+
+
+def _repeat_rule(series: TaskSeries) -> RepeatRule:
+    """
+    Recover a repeat rule from a persisted template.
+
+    Purpose:
+        Reuse the persisted schedule for validation, truncation, and partial
+        updates.
+
+    Args:
+        series: Series template with persisted repeat columns.
+
+    Returns:
+        RepeatRule: The equivalent immutable rule.
+
+    Notes:
+        - Legacy frequency fields are ignored.
+    """
+    return RepeatRule(
+        period=RepeatPeriod(series.repeat_period),
+        interval=series.repeat_interval,
+        end=RepeatEnd(
+            type=RepeatEndType(series.repeat_end_type),
+            count=series.repeat_count,
+            until=series.repeat_until,
+        ),
+    )
+
+
+def _apply_repeat_rule(series: TaskSeries, rule: RepeatRule) -> None:
+    """
+    Write a repeat rule into a series template.
+
+    Purpose:
+        Keep template repeat columns consistent across creation, conversion,
+        and updates.
+
+    Args:
+        series: Series template to mutate.
+        rule: Validated repeat rule.
+
+    Returns:
+        None: The template is updated in place.
+
+    Notes:
+        - Performs no persistence.
+    """
+    series.repeat_period = rule.period.value
+    series.repeat_interval = rule.interval
+    series.repeat_end_type = rule.end.type.value
+    series.repeat_count = rule.end.count
+    series.repeat_until = rule.end.until
