@@ -770,8 +770,7 @@ class TaskRepository(Protocol):
         include_archived_projects: bool,
         now: datetime,
         limit: int,
-        after_due_at: datetime | None,
-        after_task_id: int | None,
+        after: TaskListCursor | None,
     ) -> Sequence[Task]:
         """
         List non-deleted tasks using the service-level filters.
@@ -795,20 +794,18 @@ class TaskRepository(Protocol):
                 included.
             now: Current instant used to evaluate the overdue status.
             limit: Maximum number of tasks to return.
-            after_due_at: Legacy cursor due time of the last task on the
-                previous page.
-            after_task_id: Legacy cursor identifier of the last task on the
-                previous page.
+            after: Ordering key of the last task on the previous page.
 
         Returns:
             Sequence[Task]: Matching tasks ordered by
-                ``(due_date, all_day, due_time, id)``.
+                ``(due_date, all_day DESC, due_time, id)``.
 
         Notes:
-            - The legacy due-time cursor predicate is applied only when both
-              cursor values are provided.
-            - New callers should use ``list_tasks_in_due_date_range`` for the
-              occurrence-aware cursor and local-date bounds.
+            - The cursor uses the same ordering key as
+              ``list_tasks_in_due_date_range``; all-day tasks sort before
+              timed tasks on the same day.
+            - New callers should use ``list_tasks_in_due_date_range`` for
+              local-date range bounds.
             - Soft-deleted series still determine the recurrence of their
               generated tasks.
             - Performs no writes and does not commit.
@@ -877,8 +874,9 @@ class TaskRepository(Protocol):
                 filters.
 
         Returns:
-            Sequence[Task]: Matching non-deleted tasks ordered by
-                ``(due_date, all_day, due_time, id)``.
+            Sequence[Task]: Matching tasks ordered by
+                ``(due_date, all_day DESC, due_time, id)``; all-day tasks sort
+                before timed tasks on the same day.
 
         Notes:
             - A cursor from a persisted task excludes that task and earlier

@@ -1355,16 +1355,23 @@ async def test_task_repository_list_keeps_cursor_and_tenant_scope() -> None:
         include_archived_projects=False,
         now=NOW,
         limit=51,
-        after_due_at=NOW,
-        after_task_id=9,
+        after=TaskListCursor(
+            due_date=NOW.date(),
+            all_day=False,
+            due_time=NOW.timetz().replace(tzinfo=None),
+            source="task",
+            task_id=9,
+            series_id=None,
+        ),
     )
     assert tasks == []
     sql = compile_statement(session.statements[-1])
     assert "tasks.user_id = 7" in sql
-    assert "tasks.due_at > '" in sql
-    assert "tasks.due_at = '" in sql
+    assert "tasks.due_date = '2026-11-04'" in sql
+    assert "tasks.all_day = false" in sql
+    assert "tasks.due_time > '12:00:00'" in sql
     assert "tasks.id > 9" in sql
-    assert "ORDER BY tasks.due_date, tasks.all_day, tasks.due_time, tasks.id" in sql
+    assert "ORDER BY tasks.due_date, tasks.all_day DESC, tasks.due_time, tasks.id" in sql
     assert "LIMIT 51" in sql
 
 
@@ -1386,8 +1393,7 @@ async def test_task_repository_list_maps_domain_tasks() -> None:
         include_archived_projects=False,
         now=NOW,
         limit=50,
-        after_due_at=None,
-        after_task_id=None,
+        after=None,
     )
 
     assert list(tasks) == [task_to_entity(row)]
@@ -1599,7 +1605,7 @@ async def test_list_tasks_filters_by_local_due_date_and_new_cursor_key() -> None
     assert "tasks.series_id IS NOT NULL" in sql
     assert "tasks.due_time > '09:00:00'" in sql
     assert "tasks.id > 4" in sql
-    assert "ORDER BY tasks.due_date, tasks.all_day, tasks.due_time, tasks.id" in sql
+    assert "ORDER BY tasks.due_date, tasks.all_day DESC, tasks.due_time, tasks.id" in sql
     assert "LIMIT 51" in sql
 
 
@@ -1627,6 +1633,64 @@ async def test_list_tasks_range_cursor_after_series_includes_same_key_tasks() ->
     sql = compile_statement(session.statements[-1])
 
     assert "tasks.due_time IS NULL" in sql
+    assert "tasks.id >" not in sql
+    assert "ORDER BY tasks.due_date, tasks.all_day DESC, tasks.due_time, tasks.id" in sql
+
+
+async def test_list_tasks_range_cursor_after_all_day_task_skips_to_timed_rows() -> None:
+    """A task/all-day cursor moves to timed rows and later all-day ids."""
+    cursor = TaskListCursor(
+        due_date=date(2026, 11, 10),
+        all_day=True,
+        due_time=None,
+        source="task",
+        task_id=4,
+        series_id=None,
+    )
+    session = RecordingSession(results=[RecordingResult(values=[])])
+    repository = make_task_repository(session)
+
+    await repository.list_tasks_in_due_date_range(
+        USER_ID,
+        date(2026, 11, 10),
+        date(2026, 11, 10),
+        after=cursor,
+        limit=10,
+        filters=TaskFilters(),
+    )
+    sql = compile_statement(session.statements[-1])
+
+    assert "tasks.all_day IS false" in sql
+    assert "tasks.due_time IS NULL" in sql
+    assert "tasks.due_time >" not in sql
+    assert "tasks.id > 4" in sql
+
+
+async def test_list_tasks_range_cursor_after_timed_series_includes_same_time_tasks() -> None:
+    """A series/timed cursor includes timed tasks at the same time with any id."""
+    cursor = TaskListCursor(
+        due_date=date(2026, 11, 10),
+        all_day=False,
+        due_time=time(9, 0),
+        source="series",
+        task_id=None,
+        series_id=8,
+    )
+    session = RecordingSession(results=[RecordingResult(values=[])])
+    repository = make_task_repository(session)
+
+    await repository.list_tasks_in_due_date_range(
+        USER_ID,
+        date(2026, 11, 10),
+        date(2026, 11, 10),
+        after=cursor,
+        limit=10,
+        filters=TaskFilters(),
+    )
+    sql = compile_statement(session.statements[-1])
+
+    assert "tasks.due_time > '09:00:00'" in sql
+    assert "tasks.due_time = '09:00:00'" in sql
     assert "tasks.id >" not in sql
 
 
@@ -1877,8 +1941,7 @@ async def test_list_tasks_and_series_are_tenant_scoped() -> None:
         include_archived_projects=False,
         now=NOW,
         limit=50,
-        after_due_at=None,
-        after_task_id=None,
+        after=None,
     )
     tasks_sql = compile_statement(session.statements[-1])
 
@@ -1988,8 +2051,7 @@ async def test_list_tasks_recurring_filters_series_tasks_without_join() -> None:
         include_archived_projects=False,
         now=NOW,
         limit=50,
-        after_due_at=None,
-        after_task_id=None,
+        after=None,
     )
     sql = compile_statement(session.statements[-1])
     assert "tasks.series_id IS NOT NULL" in sql
@@ -2012,8 +2074,7 @@ async def test_list_tasks_one_off_filters_detached_tasks() -> None:
         include_archived_projects=False,
         now=NOW,
         limit=50,
-        after_due_at=None,
-        after_task_id=None,
+        after=None,
     )
     sql = compile_statement(session.statements[-1])
     assert "tasks.series_id IS NULL" in sql

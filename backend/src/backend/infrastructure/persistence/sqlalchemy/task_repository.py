@@ -73,8 +73,7 @@ class SqlAlchemyTaskRepository:
         include_archived_projects: bool,
         now: datetime,
         limit: int,
-        after_due_at: datetime | None,
-        after_task_id: int | None,
+        after: TaskListCursor | None,
     ) -> Sequence[Task]:
         """
         List non-deleted tasks using the service-level filters.
@@ -96,18 +95,16 @@ class SqlAlchemyTaskRepository:
                 included.
             now: Current instant used to evaluate the overdue status.
             limit: Maximum number of tasks to return.
-            after_due_at: Legacy cursor due time of the last task on the
-                previous page.
-            after_task_id: Legacy cursor identifier of the last task on the
-                previous page.
+            after: Ordering key of the last task on the previous page.
 
         Returns:
             Sequence[Task]: Matching domain tasks ordered by
-                ``(due_date, all_day, due_time, id)``.
+                ``(due_date, all_day DESC, due_time, id)``.
 
         Notes:
-            - The legacy due-time cursor predicate is applied only when both
-              cursor values are provided.
+            - The cursor uses the same ordering key as
+              ``list_tasks_in_due_date_range``; all-day tasks sort before
+              timed tasks on the same day.
             - Soft-deleted series still determine the recurrence of their
               generated tasks.
             - Performs no writes and does not commit.
@@ -157,20 +154,12 @@ class SqlAlchemyTaskRepository:
                     TaskRow.project_id.in_(active_project_ids),
                 )
             )
-        if after_due_at is not None and after_task_id is not None:
-            statement = statement.where(
-                or_(
-                    TaskRow.due_at > after_due_at,
-                    and_(
-                        TaskRow.due_at == after_due_at,
-                        TaskRow.id > after_task_id,
-                    ),
-                )
-            )
+        if after is not None:
+            statement = statement.where(_task_cursor_after(after))
         result = await self._session.execute(
             statement.order_by(
                 TaskRow.due_date,
-                TaskRow.all_day,
+                TaskRow.all_day.desc(),
                 TaskRow.due_time,
                 TaskRow.id,
             ).limit(limit)
@@ -251,7 +240,8 @@ class SqlAlchemyTaskRepository:
 
         Returns:
             Sequence[Task]: Matching domain tasks ordered by
-                ``(due_date, all_day, due_time, id)``.
+                ``(due_date, all_day DESC, due_time, id)``; all-day tasks sort
+                before timed tasks on the same day.
 
         Notes:
             - A cursor from a persisted task excludes that task and earlier
@@ -318,7 +308,7 @@ class SqlAlchemyTaskRepository:
         result = await self._session.execute(
             statement.order_by(
                 TaskRow.due_date,
-                TaskRow.all_day,
+                TaskRow.all_day.desc(),
                 TaskRow.due_time,
                 TaskRow.id,
             ).limit(limit)
@@ -345,7 +335,7 @@ class SqlAlchemyTaskRepository:
 
         Returns:
             Sequence[Task]: Matching tasks ordered by
-                ``(all_day, due_time, id)``.
+                ``(all_day DESC, due_time, id)``.
 
         Notes:
             - Multiple tasks may share a due date by design.
@@ -359,7 +349,7 @@ class SqlAlchemyTaskRepository:
                 TaskRow.due_date == due_date,
                 TaskRow.deleted_at.is_(None),
             )
-            .order_by(TaskRow.all_day, TaskRow.due_time, TaskRow.id)
+            .order_by(TaskRow.all_day.desc(), TaskRow.due_time, TaskRow.id)
         )
         return [task_to_entity(row) for row in result.scalars().all()]
 
@@ -1098,8 +1088,8 @@ def _task_cursor_after(cursor: TaskListCursor) -> ColumnElement[bool]:
 
     Purpose:
         Page persisted tasks by the stable ordering key
-        ``(due_date, all_day, due_time, id)`` while cooperating with virtual
-        series occurrences in the merged list.
+        ``(due_date, all_day DESC, due_time, id)`` while cooperating with
+        virtual series occurrences in the merged list.
 
     Args:
         cursor: Ordering key of the last item on the previous page.
@@ -1109,6 +1099,8 @@ def _task_cursor_after(cursor: TaskListCursor) -> ColumnElement[bool]:
             cursor.
 
     Notes:
+        - All-day rows sort before timed rows on the same date because
+          ``all_day`` is ordered descending.
         - A persisted-task cursor excludes the cursor task and earlier ids at
           the same key.
         - A series cursor includes persisted tasks sharing its key because
@@ -1118,52 +1110,33 @@ def _task_cursor_after(cursor: TaskListCursor) -> ColumnElement[bool]:
     same_all_day = TaskRow.all_day == cursor.all_day
     later_date = TaskRow.due_date > cursor.due_date
     later_all_day: ColumnElement[bool] = (
-        false() if cursor.all_day else and_(same_date, TaskRow.all_day.is_(True))
+        and_(same_date, TaskRow.all_day.is_(False)) if cursor.all_day else false()
+    )
+
+    same_time: ColumnElement[bool] = (
+        TaskRow.due_time.is_(None) if cursor.all_day else TaskRow.due_time == cursor.due_time
+    )
+    later_time: ColumnElement[bool] = (
+        false()
+        if cursor.all_day
+        else and_(same_date, same_all_day, TaskRow.due_time > cursor.due_time)
     )
 
     if cursor.source == "series":
-        same_key_time: ColumnElement[bool]
-        if cursor.all_day:
-            same_key_time = TaskRow.due_time.is_(None)
-        elif cursor.due_time is None:
-            same_key_time = TaskRow.due_time.is_not(None)
-        else:
-            same_key_time = TaskRow.due_time >= cursor.due_time
         return or_(
             later_date,
             later_all_day,
-            and_(same_date, same_all_day, same_key_time),
+            later_time,
+            and_(same_date, same_all_day, same_time),
         )
 
     if cursor.task_id is None:
-        return or_(later_date, later_all_day)
-
-    if cursor.all_day:
-        later_time = and_(same_date, same_all_day, TaskRow.due_time.is_(None))
-        same_time = later_time
-    elif cursor.due_time is None:
-        later_time = and_(same_date, same_all_day, TaskRow.due_time.is_not(None))
-        same_time = and_(
-            same_date,
-            same_all_day,
-            TaskRow.due_time.is_(None),
-        )
-    else:
-        later_time = and_(
-            same_date,
-            same_all_day,
-            TaskRow.due_time > cursor.due_time,
-        )
-        same_time = and_(
-            same_date,
-            same_all_day,
-            TaskRow.due_time == cursor.due_time,
-        )
+        return or_(later_date, later_all_day, later_time)
     return or_(
         later_date,
         later_all_day,
         later_time,
-        and_(same_time, TaskRow.id > cursor.task_id),
+        and_(same_date, same_all_day, same_time, TaskRow.id > cursor.task_id),
     )
 
 
