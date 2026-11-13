@@ -853,6 +853,7 @@ class TaskRepository(Protocol):
         start_on: date,
         end_on: date,
         *,
+        now: datetime,
         after: TaskListCursor | None,
         limit: int,
         filters: TaskFilters,
@@ -868,6 +869,7 @@ class TaskRepository(Protocol):
             user_id: Owner identifier.
             start_on: Inclusive lower local due date.
             end_on: Inclusive upper local due date.
+            now: Current instant used to evaluate the overdue status.
             after: Ordering key of the last merged item on the previous page.
             limit: Maximum number of tasks to return.
             filters: Project, priority, status, recurrence, text, and archive

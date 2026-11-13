@@ -131,6 +131,9 @@ class FakeTaskManagementRepository:
         self.batch_calls: list[tuple[str, tuple[int, ...]]] = []
         self.series_batch_calls: list[tuple[tuple[int, ...], bool]] = []
         self.label_batch_calls: list[tuple[tuple[int, ...],]] = []
+        self.series_label_reads: list[int] = []
+        self.series_reminder_reads: list[int] = []
+        self.project_read_ids: list[int] = []
         self.task_label_calls: list[tuple[int, int, tuple[int, ...]]] = []
         self.bulk_calls: list[str] = []
         self.due_reminder_limits: list[int] = []
@@ -441,6 +444,7 @@ class FakeTaskManagementRepository:
         for_update: bool = False,
     ) -> Any:
         """Return a non-deleted domain project owned by a user."""
+        self.project_read_ids.append(project_id)
         project = self.projects.get(project_id)
         if project is None or project.user_id != user_id or project.deleted_at is not None:
             return None
@@ -707,6 +711,7 @@ class FakeTaskManagementRepository:
         start_on: date,
         end_on: date,
         *,
+        now: datetime,
         after: TaskListCursor | None,
         limit: int,
         filters: Any,
@@ -729,11 +734,7 @@ class FakeTaskManagementRepository:
         elif filters.status == "completed":
             tasks = [task for task in tasks if task.completed_at is not None]
         elif filters.status == "overdue":
-            tasks = [
-                task
-                for task in tasks
-                if task.completed_at is None and task.due_at < datetime.now(UTC)
-            ]
+            tasks = [task for task in tasks if task.completed_at is None and task.due_at < now]
         if filters.recurrence == "one_off":
             tasks = [task for task in tasks if task.series_id is None]
         elif filters.recurrence == "recurring":
@@ -911,6 +912,7 @@ class FakeTaskManagementRepository:
         series_id: int,
     ) -> Any:
         """Return template reminders attached to a series."""
+        self.series_reminder_reads.append(series_id)
         return sorted(
             (
                 reminder
@@ -1177,6 +1179,7 @@ class FakeTaskManagementRepository:
 
     async def list_series_labels(self, user_id: int, series_id: int) -> Any:
         """Return labels assigned to a series."""
+        self.series_label_reads.append(series_id)
         return [
             self.labels[label_id]
             for pair_series_id, label_id in sorted(self.series_labels)

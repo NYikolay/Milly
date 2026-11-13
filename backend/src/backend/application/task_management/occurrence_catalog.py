@@ -150,22 +150,26 @@ class OccurrenceCatalog:
                 start_on,
                 end_on,
             )
-            for occurrence_on in dates:
-                if occurrence_on in excluded or occurrence_on in materialized:
-                    continue
-                if series.repeat_cutoff_on is not None and occurrence_on >= series.repeat_cutoff_on:
-                    continue
-                try:
-                    detail = await self._details.detail_virtual(
-                        user_id,
-                        series,
-                        occurrence_on,
-                    )
-                except ValueError, OverflowError:
-                    continue
-                if filters.status == "overdue" and detail.due_at >= now:
-                    continue
-                occurrences.append(detail)
+            projected_dates = [
+                occurrence_on
+                for occurrence_on in dates
+                if occurrence_on not in excluded
+                and occurrence_on not in materialized
+                and (series.repeat_cutoff_on is None or occurrence_on < series.repeat_cutoff_on)
+            ]
+            if not projected_dates:
+                continue
+            try:
+                details = await self._details.virtual_details(
+                    user_id,
+                    series,
+                    projected_dates,
+                )
+            except ValueError, OverflowError:
+                continue
+            occurrences.extend(
+                detail for detail in details if filters.status != "overdue" or detail.due_at < now
+            )
         return occurrences
 
     async def get_virtual(

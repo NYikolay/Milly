@@ -171,6 +171,7 @@ class TaskService:
             user_id,
             start_on,
             end_on,
+            now=now,
             after=after,
             limit=limit + 1,
             filters=filters,

@@ -1591,6 +1591,7 @@ async def test_list_tasks_filters_by_local_due_date_and_new_cursor_key() -> None
         USER_ID,
         date(2026, 11, 1),
         date(2026, 11, 30),
+        now=datetime(2026, 11, 4, 12, 0, tzinfo=UTC),
         after=cursor,
         limit=51,
         filters=TaskFilters(recurrence="recurring"),
@@ -1607,6 +1608,27 @@ async def test_list_tasks_filters_by_local_due_date_and_new_cursor_key() -> None
     assert "tasks.id > 4" in sql
     assert "ORDER BY tasks.due_date, tasks.all_day DESC, tasks.due_time, tasks.id" in sql
     assert "LIMIT 51" in sql
+
+
+async def test_list_tasks_range_overdue_uses_supplied_now() -> None:
+    """The overdue predicate uses the caller-supplied service clock."""
+    now = datetime(2026, 11, 4, 12, 0, tzinfo=UTC)
+    session = RecordingSession(results=[RecordingResult(values=[])])
+    repository = make_task_repository(session)
+
+    await repository.list_tasks_in_due_date_range(
+        USER_ID,
+        date(2026, 11, 1),
+        date(2026, 11, 30),
+        now=now,
+        after=None,
+        limit=10,
+        filters=TaskFilters(status="overdue"),
+    )
+    sql = compile_statement(session.statements[-1])
+
+    assert "tasks.completed_at IS NULL" in sql
+    assert "tasks.due_at < '2026-11-04 12:00:00+00:00'" in sql
 
 
 async def test_list_tasks_range_cursor_after_series_includes_same_key_tasks() -> None:
@@ -1626,6 +1648,7 @@ async def test_list_tasks_range_cursor_after_series_includes_same_key_tasks() ->
         USER_ID,
         date(2026, 11, 10),
         date(2026, 11, 10),
+        now=datetime(2026, 11, 4, 12, 0, tzinfo=UTC),
         after=cursor,
         limit=10,
         filters=TaskFilters(),
@@ -1654,6 +1677,7 @@ async def test_list_tasks_range_cursor_after_all_day_task_skips_to_timed_rows() 
         USER_ID,
         date(2026, 11, 10),
         date(2026, 11, 10),
+        now=datetime(2026, 11, 4, 12, 0, tzinfo=UTC),
         after=cursor,
         limit=10,
         filters=TaskFilters(),
@@ -1683,6 +1707,7 @@ async def test_list_tasks_range_cursor_after_timed_series_includes_same_time_tas
         USER_ID,
         date(2026, 11, 10),
         date(2026, 11, 10),
+        now=datetime(2026, 11, 4, 12, 0, tzinfo=UTC),
         after=cursor,
         limit=10,
         filters=TaskFilters(),

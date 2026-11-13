@@ -242,10 +242,52 @@ class TaskDetails:
                 datetime range.
 
         Notes:
-            - All-day occurrences resolve to the last microsecond of the local
-              day; timed occurrences use the template wall-clock time.
+            - Delegates to ``virtual_details`` so template related-data reads
+              stay consistent between single and batched projection.
             - Performs no writes and does not commit.
         """
+        details = await self.virtual_details(user_id, series, (occurrence_on,))
+        return details[0]
+
+    async def virtual_details(
+        self,
+        user_id: int,
+        series: TaskSeries,
+        occurrences: Sequence[date],
+    ) -> Sequence[VirtualTaskDetail]:
+        """
+        Build multiple virtual occurrences with one template related-data read.
+
+        Purpose:
+            Project a series date range without repeating label, reminder, and
+            project queries for every occurrence.
+
+        Args:
+            user_id: Owner identifier.
+            series: Non-deleted series template providing the snapshot.
+            occurrences: Local grid dates to project.
+
+        Returns:
+            Sequence[VirtualTaskDetail]: Computed occurrences in input order
+                with template labels, reminders, project, repeat rule, and
+                localized due instants.
+
+        Raises:
+            ValueError: If the template schedule or an occurrence date is
+                invalid.
+            OverflowError: If a localized instant is outside the supported
+                datetime range.
+
+        Notes:
+            - All-day occurrences resolve to the last microsecond of the local
+              day; timed occurrences use the template wall-clock time.
+            - Returns immediately without related-data queries for an empty
+              input.
+            - Template labels, reminders, and project are read once per call.
+            - Performs no writes and does not commit.
+        """
+        if not occurrences:
+            return []
         labels = await self._series_repository.list_series_labels(user_id, series.id)
         reminders = await self._reminder_repository.list_series_reminders(user_id, series.id)
         project = (
@@ -253,20 +295,24 @@ class TaskDetails:
             if series.project_id is not None
             else None
         )
-        return VirtualTaskDetail(
-            series=series,
-            labels=labels,
-            reminders=reminders,
-            project=project,
-            occurrence_on=occurrence_on,
-            due_at=localize_occurrence(
-                occurrence_on,
-                series.time_of_day,
-                series.timezone,
-                all_day=series.all_day,
-            ),
-            repeat=repeat_rule_from_series(series),
-        )
+        repeat = repeat_rule_from_series(series)
+        return [
+            VirtualTaskDetail(
+                series=series,
+                labels=labels,
+                reminders=reminders,
+                project=project,
+                occurrence_on=occurrence_on,
+                due_at=localize_occurrence(
+                    occurrence_on,
+                    series.time_of_day,
+                    series.timezone,
+                    all_day=series.all_day,
+                ),
+                repeat=repeat,
+            )
+            for occurrence_on in occurrences
+        ]
 
     def classify_recurrence(self, series: TaskSeries | None) -> TaskRecurrence:
         """

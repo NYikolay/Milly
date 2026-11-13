@@ -14,7 +14,7 @@ from backend.application.task_management.tasks import (
     TaskListCursor,
     TaskService,
 )
-from backend.core.errors import BadRequestError, ErrorCode
+from backend.core.errors import BadRequestError, ErrorCode, NotFoundError
 from backend.domain.entities import TaskSeriesExclusion
 from backend.domain.enums import Priority, ReminderKind, RepeatEndType, RepeatPeriod
 from backend.domain.task_management.models import (
@@ -29,6 +29,7 @@ from backend.domain.task_management.policies import localize_wall_time
 from tests.task_management_fakes import (
     FakeTaskManagementRepository,
     fixed_now,
+    make_delivery,
     make_label,
     make_project,
     make_reminder,
@@ -855,6 +856,527 @@ async def test_detail_virtual_exposes_template_labels_and_reminders() -> None:
     assert detail.project is project
     assert detail.occurrence_on == TARGET
     assert detail.repeat.period is RepeatPeriod.DAY
+
+
+async def test_create_skips_before_due_reminder_in_the_past() -> None:
+    """A before-due moment that has already passed creates no reminder row."""
+    repository = FakeTaskManagementRepository()
+    service = make_service(repository)
+
+    detail = await service.create(
+        USER_ID,
+        title="Task",
+        description=None,
+        priority=Priority.NEITHER,
+        due_date=TARGET,
+        due_time=time(12, 10),
+        all_day=False,
+        timezone="UTC",
+        deadline_at=None,
+        project_id=None,
+        label_ids=(),
+        reminders_enabled=True,
+        reminders=(ReminderInput(kind=ReminderKind.BEFORE_DUE, offset_minutes=30),),
+        repeat=None,
+    )
+
+    assert isinstance(detail, TaskDetail)
+    assert detail.reminders == []
+    assert repository.reminders == {}
+
+
+async def test_create_scheduled_reminder_starts_from_due_date_and_skips_past_slots() -> None:
+    """A scheduled reminder takes the first future wall-clock slot."""
+    repository = FakeTaskManagementRepository()
+    service = make_service(repository)
+
+    detail = await service.create(
+        USER_ID,
+        title="Task",
+        description=None,
+        priority=Priority.NEITHER,
+        due_date=TARGET - timedelta(days=1),
+        due_time=time(9, 0),
+        all_day=False,
+        timezone="UTC",
+        deadline_at=None,
+        project_id=None,
+        label_ids=(),
+        reminders_enabled=True,
+        reminders=(
+            ReminderInput(
+                kind=ReminderKind.SCHEDULED,
+                interval_days=1,
+                time_of_day=time(9, 0),
+            ),
+        ),
+        repeat=None,
+    )
+
+    assert isinstance(detail, TaskDetail)
+    reminder = detail.reminders[0]
+    assert reminder.kind == ReminderKind.SCHEDULED.value
+    assert reminder.interval_days == 1
+    assert reminder.time_of_day == time(9, 0)
+    assert reminder.timezone == "UTC"
+    assert reminder.next_run_at == datetime(2026, 11, 5, 9, 0, tzinfo=UTC)
+
+
+async def test_create_rejects_invalid_reminder_configuration() -> None:
+    """A scheduled reminder without an interval is rejected before writing."""
+    repository = FakeTaskManagementRepository()
+    service = make_service(repository)
+
+    with pytest.raises(BadRequestError) as error:
+        await service.create(
+            USER_ID,
+            title="Task",
+            description=None,
+            priority=Priority.NEITHER,
+            due_date=TARGET,
+            due_time=time(13, 0),
+            all_day=False,
+            timezone="UTC",
+            deadline_at=None,
+            project_id=None,
+            label_ids=(),
+            reminders_enabled=True,
+            reminders=(
+                ReminderInput(
+                    kind=ReminderKind.SCHEDULED,
+                    time_of_day=time(9, 0),
+                ),
+            ),
+            repeat=None,
+        )
+
+    assert error.value.code is ErrorCode.BAD_REQUEST
+    assert repository.tasks == {}
+
+
+async def test_create_rejects_aware_reminder_time() -> None:
+    """A scheduled reminder wall-clock time must be timezone-naive."""
+    repository = FakeTaskManagementRepository()
+    service = make_service(repository)
+
+    with pytest.raises(BadRequestError):
+        await service.create(
+            USER_ID,
+            title="Task",
+            description=None,
+            priority=Priority.NEITHER,
+            due_date=TARGET,
+            due_time=time(13, 0),
+            all_day=False,
+            timezone="UTC",
+            deadline_at=None,
+            project_id=None,
+            label_ids=(),
+            reminders_enabled=True,
+            reminders=(
+                ReminderInput(
+                    kind=ReminderKind.SCHEDULED,
+                    interval_days=1,
+                    time_of_day=time(9, 0, tzinfo=UTC),
+                ),
+            ),
+            repeat=None,
+        )
+
+    assert repository.tasks == {}
+
+
+async def test_create_task_rejects_archived_project() -> None:
+    """A one-off task cannot be created inside an archived project."""
+    repository = FakeTaskManagementRepository()
+    project = repository.insert_project(make_project(project_id=1, archived_at=fixed_now()))
+    service = make_service(repository)
+
+    with pytest.raises(BadRequestError):
+        await service.create(
+            USER_ID,
+            title="Task",
+            description=None,
+            priority=Priority.NEITHER,
+            due_date=TARGET,
+            due_time=time(13, 0),
+            all_day=False,
+            timezone="UTC",
+            deadline_at=None,
+            project_id=project.id,
+            label_ids=(),
+            reminders_enabled=False,
+            reminders=(),
+            repeat=None,
+        )
+
+    assert repository.tasks == {}
+
+
+@pytest.mark.parametrize(
+    "due_date",
+    [date(2024, 12, 31), date(2101, 1, 1)],
+)
+async def test_create_task_rejects_due_date_outside_supported_range(due_date: date) -> None:
+    """A direct service create rejects dates outside the shared range."""
+    repository = FakeTaskManagementRepository()
+    service = make_service(repository)
+
+    with pytest.raises(BadRequestError):
+        await service.create(
+            USER_ID,
+            title="Task",
+            description=None,
+            priority=Priority.NEITHER,
+            due_date=due_date,
+            due_time=time(9, 0),
+            all_day=False,
+            timezone="UTC",
+            deadline_at=None,
+            project_id=None,
+            label_ids=(),
+            reminders_enabled=False,
+            reminders=(),
+            repeat=None,
+        )
+
+    assert repository.tasks == {}
+
+
+async def test_get_cross_user_task_raises_not_found() -> None:
+    """Another user's task is indistinguishable from a missing task."""
+    repository = FakeTaskManagementRepository()
+    task = repository.insert_task(make_task(task_id=1, user_id=USER_ID + 1))
+    service = make_service(repository)
+
+    with pytest.raises(NotFoundError) as error:
+        await service.get(USER_ID, task.id)
+
+    assert error.value.code is ErrorCode.NOT_FOUND
+
+    with pytest.raises(NotFoundError):
+        await service.get(USER_ID, 999)
+
+
+async def test_list_applies_filters_and_archived_project_visibility() -> None:
+    """Task listing honors archived project visibility and exact dates."""
+    repository = FakeTaskManagementRepository()
+    active = repository.insert_project(make_project(project_id=1))
+    archived = repository.insert_project(
+        make_project(project_id=2, name="Old", archived_at=fixed_now())
+    )
+    repository.insert_task(
+        make_task(
+            task_id=1,
+            project_id=active.id,
+            title="Today",
+            due_date=TARGET,
+            due_at=localize_wall_time(TARGET, time(13, 0), ZoneInfo("UTC")),
+        )
+    )
+    repository.insert_task(
+        make_task(
+            task_id=2,
+            project_id=archived.id,
+            title="Hidden",
+            due_date=TARGET,
+            due_at=localize_wall_time(TARGET, time(14, 0), ZoneInfo("UTC")),
+        )
+    )
+    service = make_service(repository)
+
+    visible = await service.list(USER_ID, TaskFilters(date=TARGET), limit=50)
+    all_projects = await service.list(
+        USER_ID,
+        TaskFilters(date=TARGET, include_archived_projects=True),
+        limit=50,
+    )
+
+    assert [detail.task.title for detail in visible.items] == ["Today"]
+    assert [detail.task.title for detail in all_projects.items] == ["Today", "Hidden"]
+
+
+async def test_list_returns_persisted_page_and_cursor() -> None:
+    """Return the requested page size and a cursor built from the last kept task."""
+    repository = FakeTaskManagementRepository()
+    for task_id in (1, 2, 3):
+        repository.insert_task(
+            make_task(
+                task_id=task_id,
+                due_date=TARGET,
+                due_time=time(12, task_id),
+                due_at=localize_wall_time(TARGET, time(12, task_id), ZoneInfo("UTC")),
+            )
+        )
+    service = make_service(repository)
+
+    page = await service.list(USER_ID, TaskFilters(date=TARGET), limit=2)
+    last_page = await service.list(
+        USER_ID,
+        TaskFilters(date=TARGET),
+        limit=2,
+        after=page.next_cursor,
+    )
+
+    assert [detail.task.id for detail in page.items] == [1, 2]
+    assert page.next_cursor == TaskListCursor(
+        due_date=TARGET,
+        all_day=False,
+        due_time=time(12, 2),
+        source="task",
+        task_id=2,
+        series_id=None,
+    )
+    assert [detail.task.id for detail in last_page.items] == [3]
+    assert last_page.next_cursor is None
+
+
+async def test_list_uses_batch_related_queries_for_persisted_page() -> None:
+    """Enrich a persisted page through one batch query per related collection."""
+    repository = FakeTaskManagementRepository()
+    project = repository.insert_project(make_project(project_id=1))
+    label = repository.insert_label(make_label(label_id=1))
+    for task_id in (1, 2, 3):
+        repository.insert_task(
+            make_task(
+                task_id=task_id,
+                project_id=project.id,
+                due_date=TARGET,
+                due_time=time(12, task_id),
+                due_at=localize_wall_time(TARGET, time(12, task_id), ZoneInfo("UTC")),
+            )
+        )
+        repository.task_labels.add((task_id, label.id))
+        repository.insert_reminder(make_reminder(task_id=task_id))
+    service = make_service(repository)
+
+    page = await service.list(USER_ID, TaskFilters(date=TARGET), limit=50)
+
+    assert [detail.project for detail in page.items] == [project, project, project]
+    assert [detail.labels for detail in page.items] == [[label], [label], [label]]
+    assert all(len(detail.reminders) == 1 for detail in page.items)
+    assert [name for name, _ in repository.batch_calls] == [
+        "list_task_labels_for_tasks",
+        "list_task_reminders_for_tasks",
+        "get_projects_by_ids",
+    ]
+    assert repository.batch_calls[0][1] == (1, 2, 3)
+    assert repository.batch_calls[1][1] == (1, 2, 3)
+    assert repository.batch_calls[2][1] == (1,)
+
+
+async def test_list_empty_page_skips_related_batch_queries() -> None:
+    """An empty page skips every related-data batch query."""
+    repository = FakeTaskManagementRepository()
+    service = make_service(repository)
+
+    page = await service.list(USER_ID, TaskFilters(date=TARGET), limit=50)
+
+    assert page.items == []
+    assert repository.batch_calls == []
+    assert repository.series_batch_calls == []
+
+
+async def test_complete_sets_timestamp_and_cancels_deliveries() -> None:
+    """Completing a task cancels pending deliveries and clears reminder slots."""
+    repository = FakeTaskManagementRepository()
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            title="Task",
+            due_date=TARGET,
+            due_time=time(13, 0),
+            due_at=localize_wall_time(TARGET, time(13, 0), ZoneInfo("UTC")),
+            reminders_enabled=True,
+        )
+    )
+    reminder = repository.insert_reminder(
+        make_reminder(
+            reminder_id=1,
+            task_id=task.id,
+            next_run_at=fixed_now() + timedelta(minutes=30),
+        )
+    )
+    delivery = repository.insert_delivery(
+        make_delivery(
+            delivery_id=1,
+            reminder_id=reminder.id,
+            scheduled_for=fixed_now() + timedelta(minutes=30),
+        )
+    )
+    service = make_service(repository)
+
+    detail = await service.complete(USER_ID, task.id)
+
+    assert detail.task.completed_at == fixed_now()
+    assert reminder.next_run_at is None
+    assert delivery.status == "cancelled"
+    assert delivery.locked_at is None
+    assert task.id in repository.saved_tasks
+
+
+async def test_today_progress_uses_local_day_bounds_and_completed_state() -> None:
+    """Today progress uses the user's local day and completion timestamps."""
+    repository = FakeTaskManagementRepository()
+    repository.user_timezones[USER_ID] = "Europe/Berlin"
+    repository.insert_task(
+        make_task(
+            task_id=1,
+            due_at=datetime(2026, 11, 3, 23, 0, tzinfo=UTC),
+            due_date=date(2026, 11, 4),
+            completed_at=datetime(2026, 11, 3, 12, 0, tzinfo=UTC),
+        )
+    )
+    repository.insert_task(
+        make_task(
+            task_id=2,
+            due_at=datetime(2026, 11, 4, 22, 59, tzinfo=UTC),
+            due_date=date(2026, 11, 4),
+        )
+    )
+    repository.insert_task(
+        make_task(
+            task_id=3,
+            due_at=datetime(2026, 11, 4, 23, 0, tzinfo=UTC),
+            due_date=date(2026, 11, 5),
+        )
+    )
+    repository.insert_task(
+        make_task(
+            task_id=4,
+            due_at=datetime(2026, 11, 4, 12, 0, tzinfo=UTC),
+            due_date=date(2026, 11, 4),
+            deleted_at=datetime(2026, 11, 4, 13, 0, tzinfo=UTC),
+        )
+    )
+    service = make_service(repository)
+
+    assert await service.today_progress(USER_ID) == (2, 1)
+
+
+async def test_today_progress_defaults_to_utc_when_timezone_unset() -> None:
+    """An unset user timezone falls back to UTC day bounds."""
+    repository = FakeTaskManagementRepository()
+    repository.insert_task(
+        make_task(
+            task_id=1,
+            due_at=datetime(2026, 11, 4, 0, 0, tzinfo=UTC),
+            due_date=date(2026, 11, 4),
+            completed_at=datetime(2026, 11, 4, 8, 0, tzinfo=UTC),
+        )
+    )
+    repository.insert_task(
+        make_task(
+            task_id=2,
+            due_at=datetime(2026, 11, 4, 23, 59, tzinfo=UTC),
+            due_date=date(2026, 11, 4),
+        )
+    )
+    repository.insert_task(
+        make_task(
+            task_id=3,
+            due_at=datetime(2026, 11, 5, 0, 0, tzinfo=UTC),
+            due_date=date(2026, 11, 5),
+        )
+    )
+    service = make_service(repository)
+
+    assert await service.today_progress(USER_ID) == (2, 1)
+
+
+async def test_today_progress_rejects_invalid_user_timezone() -> None:
+    """An invalid stored timezone is a bad request."""
+    repository = FakeTaskManagementRepository()
+    repository.user_timezones[USER_ID] = "Invalid/Zone"
+    service = make_service(repository)
+
+    with pytest.raises(BadRequestError) as error:
+        await service.today_progress(USER_ID)
+
+    assert error.value.code is ErrorCode.BAD_REQUEST
+
+
+@pytest.mark.parametrize(
+    ("timezone_name", "clock", "due_at", "due_date"),
+    [
+        (
+            "Europe/Berlin",
+            datetime(2026, 11, 5, 23, 30, tzinfo=UTC),
+            datetime(2026, 11, 5, 23, 30, tzinfo=UTC),
+            date(2026, 11, 6),
+        ),
+        (
+            "America/New_York",
+            datetime(2026, 11, 5, 3, 0, tzinfo=UTC),
+            datetime(2026, 11, 4, 23, 0, tzinfo=UTC),
+            date(2026, 11, 4),
+        ),
+    ],
+)
+async def test_today_progress_uses_local_date_near_utc_midnight(
+    timezone_name: str,
+    clock: datetime,
+    due_at: datetime,
+    due_date: date,
+) -> None:
+    """The user's local date, not the UTC date, selects today's tasks."""
+    repository = FakeTaskManagementRepository()
+    repository.user_timezones[USER_ID] = timezone_name
+    repository.insert_task(make_task(task_id=1, due_at=due_at, due_date=due_date))
+    service = make_service(repository, clock=lambda: clock)
+
+    assert await service.today_progress(USER_ID) == (1, 0)
+
+
+async def test_list_overdue_uses_service_clock_not_wall_clock() -> None:
+    """Overdue filtering uses the injected clock for persisted and virtual items."""
+    repository = FakeTaskManagementRepository()
+    repository.insert_series(
+        make_series(series_id=1, starts_on=date(2026, 11, 5), time_of_day=time(9, 0))
+    )
+    repository.insert_task(
+        make_task(
+            task_id=1,
+            due_date=date(2026, 11, 5),
+            due_time=time(10, 0),
+            due_at=localize_wall_time(date(2026, 11, 5), time(10, 0), ZoneInfo("UTC")),
+        )
+    )
+    service = make_service(repository)
+
+    page = await service.list(
+        USER_ID,
+        TaskFilters(date=date(2026, 11, 5), status="overdue"),
+        limit=50,
+    )
+
+    assert page.items == []
+
+
+async def test_list_virtual_projection_reads_template_related_data_once() -> None:
+    """Virtual projection does not query labels, reminders, or project per date."""
+    repository = FakeTaskManagementRepository()
+    project = repository.insert_project(make_project(project_id=1))
+    label = repository.insert_label(make_label(label_id=1))
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            project_id=project.id,
+            starts_on=TODAY,
+            time_of_day=time(9, 0),
+        )
+    )
+    repository.series_labels.add((series.id, label.id))
+    repository.insert_reminder(make_reminder(reminder_id=1, series_id=series.id))
+    service = make_service(repository)
+
+    page = await service.list(USER_ID, TaskFilters(), limit=1)
+
+    assert len(page.items) == 1
+    assert isinstance(page.items[0], VirtualTaskDetail)
+    assert repository.series_label_reads == [series.id]
+    assert repository.series_reminder_reads == [series.id]
+    assert len(repository.project_read_ids) <= 2
 
 
 def replace_exclusion(
