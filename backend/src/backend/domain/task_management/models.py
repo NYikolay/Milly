@@ -1,4 +1,8 @@
-"""Frozen task-management DTOs shared by application and transport layers."""
+"""Frozen task-management DTOs shared by application and transport layers.
+
+``RepeatInput`` is an alias of :class:`RepeatRule` for call sites that describe
+caller-supplied repeat data.
+"""
 
 from __future__ import annotations
 
@@ -15,7 +19,13 @@ from backend.domain.entities import (
     TaskReminder,
     TaskSeries,
 )
-from backend.domain.enums import Priority, ReminderKind, TaskRecurrence
+from backend.domain.enums import (
+    Priority,
+    ReminderKind,
+    RepeatEndType,
+    RepeatPeriod,
+    TaskRecurrence,
+)
 
 
 class UnsetType:
@@ -23,6 +33,30 @@ class UnsetType:
 
 
 UNSET = UnsetType()
+
+
+@dataclass(frozen=True)
+class RepeatEnd:
+    """End condition of a repeat rule."""
+
+    type: RepeatEndType
+    count: int | None = None
+    until: date | None = None
+
+
+_DEFAULT_REPEAT_END = RepeatEnd(RepeatEndType.NEVER)
+
+
+@dataclass(frozen=True)
+class RepeatRule:
+    """Anchored calendar rule that describes how a series repeats."""
+
+    period: RepeatPeriod
+    interval: int = 1
+    end: RepeatEnd = _DEFAULT_REPEAT_END
+
+
+RepeatInput = RepeatRule
 
 
 @dataclass(frozen=True)
