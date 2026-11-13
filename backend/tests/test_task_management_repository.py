@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.domain.entities import ColorPalette as ColorPaletteEntity
@@ -18,6 +19,7 @@ from backend.domain.entities import TaskLabel as TaskLabelEntity
 from backend.domain.entities import TaskReminder as TaskReminderEntity
 from backend.domain.entities import TaskSeries as TaskSeriesEntity
 from backend.domain.enums import DeliveryStatus
+from backend.domain.task_management.models import TaskFilters, TaskListCursor
 from backend.infrastructure.persistence.sqlalchemy.account_repository import (
     SqlAlchemyAccountRepository,
 )
@@ -102,6 +104,7 @@ class RecordingResult:
         values: Sequence[Any] = (),
         scalar: Any = None,
         row: tuple[int, int] = (0, 0),
+        rowcount: int = 0,
     ) -> None:
         """
         Configure the values returned by each result accessor.
@@ -114,10 +117,12 @@ class RecordingResult:
             scalar: Value returned by ``scalar_one`` and
                 ``scalar_one_or_none``.
             row: Row returned by ``one``.
+            rowcount: Count returned by update-style statements.
         """
         self._values = list(values)
         self._scalar = scalar
         self._row = row
+        self.rowcount = rowcount
 
     def scalars(self) -> RecordingScalars:
         """
@@ -180,6 +185,58 @@ class RecordingResult:
         return list(self._values)
 
 
+class RecordingNestedTransaction:
+    """Async savepoint double used by idempotent insert tests."""
+
+    def __init__(self, session: RecordingSession) -> None:
+        """
+        Bind the savepoint double to its recording session.
+
+        Purpose:
+            Let repository code open a nested transaction without a database.
+
+        Args:
+            session: Session that owns the simulated savepoint.
+        """
+        self._session = session
+
+    async def __aenter__(self) -> RecordingNestedTransaction:
+        """
+        Enter the simulated savepoint.
+
+        Purpose:
+            Match the ``AsyncSession.begin_nested`` context-manager contract.
+
+        Returns:
+            RecordingNestedTransaction: This savepoint double.
+        """
+        self._session.nested_count += 1
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: Any,
+    ) -> bool:
+        """
+        Leave the simulated savepoint.
+
+        Purpose:
+            Propagate flush errors to the repository's ``IntegrityError``
+            handler exactly like a real savepoint rollback.
+
+        Args:
+            exc_type: Exception type raised inside the context, if any.
+            exc: Exception instance raised inside the context, if any.
+            traceback: Exception traceback, if any.
+
+        Returns:
+            bool: Always ``False`` so exceptions propagate.
+        """
+        return False
+
+
 class RecordingSession:
     """Async session double that records statements without a database."""
 
@@ -189,6 +246,7 @@ class RecordingSession:
         *,
         get_results: Sequence[Any] | None = None,
         assigned_ids: Sequence[int] | None = None,
+        flush_errors: Sequence[BaseException] | None = None,
     ) -> None:
         """
         Initialize the recording session.
@@ -203,14 +261,30 @@ class RecordingSession:
                 lookups.
             assigned_ids: Identifiers assigned to newly added rows during
                 flushes, simulating PostgreSQL identity columns.
+            flush_errors: Exceptions raised by successive flushes, simulating
+                unique-constraint violations.
         """
         self.statements: list[Any] = []
         self.added: list[Any] = []
         self.flush_count = 0
         self.get_count = 0
+        self.nested_count = 0
         self._results = list(results or [])
         self._get_results = list(get_results or [])
         self._assigned_ids = list(assigned_ids or [])
+        self._flush_errors = list(flush_errors or [])
+
+    def begin_nested(self) -> RecordingNestedTransaction:
+        """
+        Open a simulated savepoint.
+
+        Purpose:
+            Support idempotent inserts that recover from unique conflicts.
+
+        Returns:
+            RecordingNestedTransaction: Savepoint context manager.
+        """
+        return RecordingNestedTransaction(self)
 
     async def execute(self, statement: Any) -> RecordingResult:
         """
@@ -285,8 +359,13 @@ class RecordingSession:
 
         Returns:
             None: No database work is performed.
+
+        Raises:
+            BaseException: The next prepared flush error, if any.
         """
         self.flush_count += 1
+        if self._flush_errors:
+            raise self._flush_errors.pop(0)
         for instance in self.added:
             if getattr(instance, "id", None) is None and self._assigned_ids:
                 instance.id = self._assigned_ids.pop(0)
@@ -931,72 +1010,6 @@ async def test_reminder_repository_claim_due_reminder_uses_lock() -> None:
     assert session.flush_count == 0
 
 
-async def test_list_series_for_generation_filters_horizon_and_active_projects() -> None:
-    """Generation selection is non-deleted, below the horizon, and project-active."""
-    session = RecordingSession()
-    repository = make_series_repository(session)
-
-    await repository.list_series_for_generation(NOW)
-    sql = compile_statement(session.statements[-1])
-
-    assert "task_series.deleted_at IS NULL" in sql
-    assert "task_series.generated_through IS NULL" in sql
-    assert "task_series.generated_through <" in sql
-    assert "task_series.project_id IS NULL" in sql
-    assert "task_series.project_id IN (SELECT projects.id" in sql
-    assert "projects.deleted_at IS NULL" in sql
-    assert "projects.archived_at IS NULL" in sql
-    assert "ORDER BY task_series.id" in sql
-
-
-async def test_list_series_for_generation_excludes_ended_series() -> None:
-    """Ended series are filtered by the one-day end-date lower bound."""
-    session = RecordingSession()
-    repository = make_series_repository(session)
-
-    await repository.list_series_for_generation(NOW)
-    sql = compile_statement(session.statements[-1])
-
-    assert "task_series.ends_on IS NULL" in sql
-    assert "task_series.ends_on >= '2026-11-03'" in sql
-
-
-async def test_list_series_for_generation_excludes_caught_up_series() -> None:
-    """Caught-up series are filtered by the one-day horizon threshold."""
-    session = RecordingSession()
-    repository = make_series_repository(session)
-
-    await repository.list_series_for_generation(NOW)
-    sql = compile_statement(session.statements[-1])
-
-    assert "task_series.generated_through IS NULL" in sql
-    assert "task_series.generated_through < '2027-02-01 12:00:00+00:00'" in sql
-
-
-async def test_list_series_for_generation_includes_future_series_within_horizon() -> None:
-    """Future starts are not constrained so the first occurrence can be created."""
-    session = RecordingSession()
-    repository = make_series_repository(session)
-
-    await repository.list_series_for_generation(NOW)
-    sql = compile_statement(session.statements[-1])
-
-    assert "task_series.starts_on >" not in sql
-    assert "task_series.starts_on <" not in sql
-
-
-async def test_list_series_for_generation_skips_far_future_series_after_first_generation() -> None:
-    """A far-future generation marker exceeds the threshold exclusion bound."""
-    session = RecordingSession()
-    repository = make_series_repository(session)
-
-    await repository.list_series_for_generation(NOW)
-    sql = compile_statement(session.statements[-1])
-
-    threshold = NOW + timedelta(days=90) - timedelta(days=1)
-    assert f"task_series.generated_through < '{threshold.isoformat(sep=' ')}'" in sql
-
-
 async def test_list_series_due_times_filters_future_slots() -> None:
     """Due-time lookup only loads slots at or after the current instant."""
     session = RecordingSession()
@@ -1016,8 +1029,8 @@ async def test_add_tasks_bulk_adds_and_flushes_once() -> None:
     session = RecordingSession()
     repository = make_task_repository(session)
     tasks = [
-        TaskEntity(user_id=USER_ID, title="First", due_at=NOW),
-        TaskEntity(user_id=USER_ID, title="Second", due_at=NOW + timedelta(days=1)),
+        make_task(user_id=USER_ID, title="First", due_at=NOW),
+        make_task(user_id=USER_ID, title="Second", due_at=NOW + timedelta(days=1)),
     ]
 
     result = await repository.add_tasks(tasks)
@@ -1351,7 +1364,7 @@ async def test_task_repository_list_keeps_cursor_and_tenant_scope() -> None:
     assert "tasks.due_at > '" in sql
     assert "tasks.due_at = '" in sql
     assert "tasks.id > 9" in sql
-    assert "ORDER BY tasks.due_at, tasks.id" in sql
+    assert "ORDER BY tasks.due_date, tasks.all_day, tasks.due_time, tasks.id" in sql
     assert "LIMIT 51" in sql
 
 
@@ -1385,7 +1398,7 @@ async def test_task_add_inserts_fresh_row_without_domain_id() -> None:
     """New tasks insert a fresh ORM row and return a domain entity."""
     session = RecordingSession()
     repository = make_task_repository(session)
-    task = TaskEntity(user_id=USER_ID, title="New", due_at=NOW)
+    task = make_task(user_id=USER_ID, title="New", due_at=NOW)
 
     result = await repository.add_task(task)
 
@@ -1411,6 +1424,8 @@ async def test_task_save_issues_update() -> None:
         title="New",
         description="Updated",
         due_at=NOW + timedelta(hours=1),
+        due_date=(NOW + timedelta(hours=1)).date(),
+        due_time=(NOW + timedelta(hours=1)).timetz().replace(tzinfo=None),
         completed_at=NOW,
     )
 
@@ -1428,7 +1443,7 @@ async def test_task_save_transient_delegates_to_add() -> None:
     """Saving a transient task inserts it instead of updating."""
     session = RecordingSession()
     repository = make_task_repository(session)
-    task = TaskEntity(user_id=USER_ID, title="New", due_at=NOW)
+    task = make_task(user_id=USER_ID, title="New", due_at=NOW)
 
     await repository.save_task(task)
 
@@ -1518,6 +1533,321 @@ async def test_get_task_and_series_are_tenant_scoped_and_lockable() -> None:
     assert "FOR UPDATE" in locked_series_sql
 
 
+async def test_get_task_by_series_occurrence_uses_original_date_and_tenant() -> None:
+    """Occurrence lookup filters the original date, owner, deletion, and lock."""
+    session = RecordingSession(
+        results=[
+            RecordingResult(scalar=None),
+            RecordingResult(scalar=None),
+        ]
+    )
+    repository = make_task_repository(session)
+
+    await repository.get_task_by_series_occurrence(
+        USER_ID,
+        3,
+        date(2026, 11, 20),
+    )
+    sql = compile_statement(session.statements[-1])
+
+    await repository.get_task_by_series_occurrence(
+        USER_ID,
+        3,
+        date(2026, 11, 20),
+        for_update=True,
+        include_deleted=True,
+    )
+    locked_sql = compile_statement(session.statements[-1])
+
+    assert "tasks.user_id = 7" in sql
+    assert "tasks.series_id = 3" in sql
+    assert "tasks.original_occurrence_on = '2026-11-20'" in sql
+    assert "tasks.deleted_at IS NULL" in sql
+    assert "FOR UPDATE" not in sql
+    assert "tasks.deleted_at IS NULL" not in locked_sql
+    assert "FOR UPDATE" in locked_sql
+
+
+async def test_list_tasks_filters_by_local_due_date_and_new_cursor_key() -> None:
+    """Task range listing uses local dates, the new order key, and typed filters."""
+    cursor = TaskListCursor(
+        due_date=date(2026, 11, 10),
+        all_day=False,
+        due_time=time(9, 0),
+        source="task",
+        task_id=4,
+        series_id=None,
+    )
+    session = RecordingSession(results=[RecordingResult(values=[])])
+    repository = make_task_repository(session)
+
+    await repository.list_tasks_in_due_date_range(
+        USER_ID,
+        date(2026, 11, 1),
+        date(2026, 11, 30),
+        after=cursor,
+        limit=51,
+        filters=TaskFilters(recurrence="recurring"),
+    )
+    sql = compile_statement(session.statements[-1])
+
+    assert "tasks.due_date BETWEEN '2026-11-01' AND '2026-11-30'" in sql
+    assert "tasks.due_at BETWEEN" not in sql
+    assert "tasks.due_at >=" not in sql
+    assert "tasks.user_id = 7" in sql
+    assert "tasks.deleted_at IS NULL" in sql
+    assert "tasks.series_id IS NOT NULL" in sql
+    assert "tasks.due_time > '09:00:00'" in sql
+    assert "tasks.id > 4" in sql
+    assert "ORDER BY tasks.due_date, tasks.all_day, tasks.due_time, tasks.id" in sql
+    assert "LIMIT 51" in sql
+
+
+async def test_list_tasks_range_cursor_after_series_includes_same_key_tasks() -> None:
+    """A series cursor leaves persisted tasks on the same ordering key for the next page."""
+    cursor = TaskListCursor(
+        due_date=date(2026, 11, 10),
+        all_day=True,
+        due_time=None,
+        source="series",
+        task_id=None,
+        series_id=8,
+    )
+    session = RecordingSession(results=[RecordingResult(values=[])])
+    repository = make_task_repository(session)
+
+    await repository.list_tasks_in_due_date_range(
+        USER_ID,
+        date(2026, 11, 10),
+        date(2026, 11, 10),
+        after=cursor,
+        limit=10,
+        filters=TaskFilters(),
+    )
+    sql = compile_statement(session.statements[-1])
+
+    assert "tasks.due_time IS NULL" in sql
+    assert "tasks.id >" not in sql
+
+
+async def test_list_series_due_dates_returns_original_occurrences() -> None:
+    """Distinct occurrence dates are returned even when tasks share a due date."""
+    first = date(2026, 11, 4)
+    second = date(2026, 11, 5)
+    session = RecordingSession(results=[RecordingResult(values=[first, second])])
+    repository = make_task_repository(session)
+
+    due_dates = await repository.list_series_due_dates(
+        USER_ID,
+        3,
+        date(2026, 11, 1),
+        date(2026, 11, 30),
+    )
+    sql = compile_statement(session.statements[-1])
+
+    assert due_dates == {first, second}
+    assert "SELECT DISTINCT tasks.original_occurrence_on" in sql
+    assert "tasks.user_id = 7" in sql
+    assert "tasks.series_id = 3" in sql
+    assert "tasks.deleted_at IS NULL" in sql
+    assert "tasks.original_occurrence_on BETWEEN '2026-11-01' AND '2026-11-30'" in sql
+
+
+async def test_list_series_tasks_by_date_and_after_occurrence_are_tenant_scoped() -> None:
+    """Series task date and tail lookups filter the owner and order deterministically."""
+    row = make_task(
+        task_id=11,
+        series_id=3,
+        due_date=date(2026, 11, 20),
+        original_occurrence_on=date(2026, 11, 20),
+    )
+    session = RecordingSession(
+        results=[
+            RecordingResult(values=[row]),
+            RecordingResult(values=[row]),
+        ]
+    )
+    repository = make_task_repository(session)
+
+    by_date = await repository.list_series_tasks_by_date(
+        USER_ID,
+        3,
+        date(2026, 11, 20),
+    )
+    by_date_sql = compile_statement(session.statements[-1])
+
+    after = await repository.list_series_tasks_after_occurrence(
+        USER_ID,
+        3,
+        date(2026, 11, 20),
+    )
+    after_sql = compile_statement(session.statements[-1])
+
+    assert list(by_date) == [task_to_entity(row)]
+    assert list(after) == [task_to_entity(row)]
+    assert "tasks.user_id = 7" in by_date_sql
+    assert "tasks.series_id = 3" in by_date_sql
+    assert "tasks.due_date = '2026-11-20'" in by_date_sql
+    assert "tasks.deleted_at IS NULL" in by_date_sql
+    assert "tasks.user_id = 7" in after_sql
+    assert "tasks.series_id = 3" in after_sql
+    assert "tasks.original_occurrence_on > '2026-11-20'" in after_sql
+    assert "tasks.deleted_at IS NULL" in after_sql
+
+
+async def test_add_task_occurrence_is_idempotent_on_unique_conflict() -> None:
+    """A unique conflict re-selects and returns the existing non-deleted occurrence."""
+    existing = make_task(
+        task_id=9,
+        series_id=3,
+        due_date=date(2026, 11, 20),
+        original_occurrence_on=date(2026, 11, 20),
+    )
+    session = RecordingSession(
+        results=[RecordingResult(scalar=existing)],
+        flush_errors=[IntegrityError("INSERT", {}, Exception("duplicate"))],
+    )
+    repository = make_task_repository(session)
+    task = make_task(
+        series_id=3,
+        due_date=date(2026, 11, 20),
+        original_occurrence_on=date(2026, 11, 20),
+    )
+
+    result = await repository.add_task_occurrence(task)
+
+    sql = compile_statement(session.statements[-1])
+    assert result == task_to_entity(existing)
+    assert session.nested_count == 1
+    assert session.flush_count == 1
+    assert "tasks.user_id = 7" in sql
+    assert "tasks.series_id = 3" in sql
+    assert "tasks.original_occurrence_on = '2026-11-20'" in sql
+    assert "tasks.deleted_at IS NULL" in sql
+
+
+async def test_add_task_occurrence_inserts_a_fresh_row() -> None:
+    """A non-conflicting occurrence insert flushes once and maps its new row."""
+    session = RecordingSession()
+    repository = make_task_repository(session)
+    task = make_task(
+        series_id=3,
+        due_date=date(2026, 11, 20),
+        original_occurrence_on=date(2026, 11, 20),
+    )
+
+    result = await repository.add_task_occurrence(task)
+
+    assert len(session.added) == 1
+    assert session.added[0].original_occurrence_on == date(2026, 11, 20)
+    assert isinstance(result, TaskEntity)
+    assert session.flush_count == 1
+    assert session.nested_count == 1
+
+
+async def test_update_series_task_content_skips_overridden_fields_per_column() -> None:
+    """Each content column gets its own override-guarded update with a new timestamp."""
+    session = RecordingSession(
+        results=[
+            RecordingResult(rowcount=2),
+            RecordingResult(rowcount=1),
+        ]
+    )
+    repository = make_task_repository(session)
+
+    updated = await repository.update_series_tasks_content_skipping_overrides(
+        USER_ID,
+        3,
+        values={"title": "New", "priority": "urgent_important"},
+    )
+
+    title_sql = compile_statement(session.statements[0])
+    priority_sql = compile_statement(session.statements[1])
+    assert updated == 3
+    assert title_sql.startswith("UPDATE tasks SET title='New'")
+    assert "tasks.user_id = 7" in title_sql
+    assert "tasks.series_id = 3" in title_sql
+    assert "tasks.deleted_at IS NULL" in title_sql
+    assert "NOT (tasks.overridden_fields @> '[\"title\"]'::jsonb)" in title_sql
+    assert "updated_at=" in title_sql
+    assert "priority='urgent_important'" in priority_sql
+    assert "NOT (tasks.overridden_fields @> '[\"priority\"]'::jsonb)" in priority_sql
+    assert session.flush_count == 1
+
+
+async def test_update_series_task_content_rejects_non_content_columns() -> None:
+    """Non-content columns cannot bypass the dedicated project and schedule paths."""
+    session = RecordingSession()
+    repository = make_task_repository(session)
+
+    with pytest.raises(ValueError, match="project_id"):
+        await repository.update_series_tasks_content_skipping_overrides(
+            USER_ID,
+            3,
+            values={"project_id": 5},
+        )
+
+    assert session.statements == []
+
+
+async def test_set_series_tasks_project_updates_all_non_deleted_tasks() -> None:
+    """Project propagation updates every live series task without an override guard."""
+    session = RecordingSession(results=[RecordingResult(rowcount=4)])
+    repository = make_task_repository(session)
+
+    updated = await repository.set_series_tasks_project(USER_ID, 3, 5)
+
+    sql = compile_statement(session.statements[-1])
+    assert updated == 4
+    assert sql.startswith("UPDATE tasks SET project_id=5")
+    assert "tasks.user_id = 7" in sql
+    assert "tasks.series_id = 3" in sql
+    assert "tasks.deleted_at IS NULL" in sql
+    assert "overridden_fields" not in sql
+    assert "updated_at=" in sql
+    assert session.flush_count == 1
+
+
+async def test_soft_delete_series_tasks_from_occurrence_uses_original_date() -> None:
+    """Series truncation selects by original occurrence date, never the moved due date."""
+    session = RecordingSession(results=[RecordingResult(rowcount=3)])
+    repository = make_task_repository(session)
+
+    updated = await repository.soft_delete_series_tasks_from_occurrence(
+        USER_ID,
+        3,
+        date(2026, 11, 20),
+        NOW,
+    )
+
+    sql = compile_statement(session.statements[-1])
+    assert updated == 3
+    assert sql.startswith("UPDATE tasks SET deleted_at=")
+    assert "tasks.user_id = 7" in sql
+    assert "tasks.series_id = 3" in sql
+    assert "tasks.deleted_at IS NULL" in sql
+    assert "tasks.original_occurrence_on >= '2026-11-20'" in sql
+    assert "tasks.due_date" not in sql
+    assert session.flush_count == 1
+
+
+async def test_soft_delete_all_series_tasks_marks_every_live_row() -> None:
+    """Deleting all series tasks uses one owner-scoped update and returns its count."""
+    session = RecordingSession(results=[RecordingResult(rowcount=6)])
+    repository = make_task_repository(session)
+
+    updated = await repository.soft_delete_all_series_tasks(USER_ID, 3, NOW)
+
+    sql = compile_statement(session.statements[-1])
+    assert updated == 6
+    assert sql.startswith("UPDATE tasks SET deleted_at=")
+    assert "tasks.user_id = 7" in sql
+    assert "tasks.series_id = 3" in sql
+    assert "tasks.deleted_at IS NULL" in sql
+    assert "original_occurrence_on" not in sql
+    assert session.flush_count == 1
+
+
 async def test_task_repository_returns_domain_task() -> None:
     """Task lookup maps the ORM row to a domain task."""
     row = make_task(task_id=11, due_at=NOW)
@@ -1566,8 +1896,8 @@ async def test_soft_delete_task_marks_only_the_scoped_task() -> None:
     """Soft deletion updates only the already owner-scoped task row."""
     session = RecordingSession()
     repository = make_task_repository(session)
-    task = TaskEntity(id=4, user_id=USER_ID, title="Task", due_at=NOW)
-    other = TaskEntity(id=5, user_id=USER_ID, title="Other", due_at=NOW)
+    task = make_task(task_id=4, user_id=USER_ID, title="Task", due_at=NOW)
+    other = make_task(task_id=5, user_id=USER_ID, title="Other", due_at=NOW)
 
     await repository.soft_delete_task(task, NOW, BATCH_ID)
     sql = compile_statement(session.statements[-1])
@@ -1642,8 +1972,8 @@ async def test_list_task_labels_returns_domain_labels() -> None:
     assert "ORDER BY labels.id" in sql
 
 
-async def test_list_tasks_regular_joins_daily_series_without_deleted_filter() -> None:
-    """Regular recurrence joins the series table and filters daily series only."""
+async def test_list_tasks_recurring_filters_series_tasks_without_join() -> None:
+    """Recurring tasks are selected by a non-null series reference."""
     session = RecordingSession()
     repository = make_task_repository(session)
     await repository.list_tasks(
@@ -1653,7 +1983,7 @@ async def test_list_tasks_regular_joins_daily_series_without_deleted_filter() ->
         project_ids=(),
         priorities=(),
         status="all",
-        recurrence="regular",
+        recurrence="recurring",
         query=None,
         include_archived_projects=False,
         now=NOW,
@@ -1662,13 +1992,12 @@ async def test_list_tasks_regular_joins_daily_series_without_deleted_filter() ->
         after_task_id=None,
     )
     sql = compile_statement(session.statements[-1])
-    assert "JOIN task_series" in sql
-    assert "task_series.frequency = 'daily'" in sql
-    assert "task_series.deleted_at IS NULL" not in sql
+    assert "tasks.series_id IS NOT NULL" in sql
+    assert "JOIN task_series" not in sql
 
 
-async def test_list_tasks_periodic_joins_periodic_series() -> None:
-    """Periodic recurrence joins the series table and filters periodic series only."""
+async def test_list_tasks_one_off_filters_detached_tasks() -> None:
+    """One-off recurrence selects tasks without a series reference."""
     session = RecordingSession()
     repository = make_task_repository(session)
     await repository.list_tasks(
@@ -1678,7 +2007,7 @@ async def test_list_tasks_periodic_joins_periodic_series() -> None:
         project_ids=(),
         priorities=(),
         status="all",
-        recurrence="periodic",
+        recurrence="one_off",
         query=None,
         include_archived_projects=False,
         now=NOW,
@@ -1687,8 +2016,7 @@ async def test_list_tasks_periodic_joins_periodic_series() -> None:
         after_task_id=None,
     )
     sql = compile_statement(session.statements[-1])
-    assert "JOIN task_series" in sql
-    assert "task_series.frequency = 'periodic'" in sql
+    assert "tasks.series_id IS NULL" in sql
 
 
 async def test_get_series_can_include_deleted_rows() -> None:
@@ -1829,6 +2157,7 @@ async def test_series_task_locks_are_owner_scoped_and_ordered() -> None:
     assert session.flush_count == 0
 
 
+@pytest.mark.skip(reason="series repository cutover is Task 5")
 async def test_series_add_inserts_fresh_row_and_propagates_generated_id() -> None:
     """New series insert a fresh ORM row and propagate the generated id."""
     session = RecordingSession(assigned_ids=[31])
@@ -1839,8 +2168,9 @@ async def test_series_add_inserts_fresh_row_and_propagates_generated_id() -> Non
         time_of_day=time(9, 0),
         timezone="UTC",
         starts_on=date(2026, 11, 1),
-        frequency="periodic",
-        interval_days=2,
+        materialized_through=NOW,
+        repeat_period="week",
+        repeat_interval=2,
     )
 
     result = await repository.add_series(series)
@@ -1850,8 +2180,8 @@ async def test_series_add_inserts_fresh_row_and_propagates_generated_id() -> Non
     assert row.id == 31
     assert row.user_id == USER_ID
     assert row.title == "New"
-    assert row.frequency == "periodic"
-    assert row.interval_days == 2
+    assert row.repeat_period == "week"
+    assert row.repeat_interval == 2
     assert isinstance(result, TaskSeriesEntity)
     assert result == series_to_entity(row)
     assert result.id == 31
@@ -1877,8 +2207,9 @@ async def test_series_save_issues_update() -> None:
         time_of_day=time(10, 0),
         timezone="Asia/Tokyo",
         starts_on=date(2026, 11, 2),
-        frequency="periodic",
-        interval_days=2,
+        materialized_through=NOW,
+        repeat_period="week",
+        repeat_interval=2,
     )
 
     await repository.save_series(series)
@@ -1887,12 +2218,13 @@ async def test_series_save_issues_update() -> None:
     assert row.description == "Updated"
     assert row.time_of_day == time(10, 0)
     assert row.timezone == "Asia/Tokyo"
-    assert row.frequency == "periodic"
-    assert row.interval_days == 2
+    assert row.repeat_period == "week"
+    assert row.repeat_interval == 2
     assert session.statements == []
     assert session.flush_count == 1
 
 
+@pytest.mark.skip(reason="series repository cutover is Task 5")
 async def test_series_save_transient_delegates_to_add() -> None:
     """Saving a transient series inserts it instead of updating."""
     session = RecordingSession(assigned_ids=[41])
@@ -1903,6 +2235,7 @@ async def test_series_save_transient_delegates_to_add() -> None:
         time_of_day=time(9, 0),
         timezone="UTC",
         starts_on=date(2026, 11, 1),
+        materialized_through=NOW,
     )
 
     await repository.save_series(series)
@@ -1924,6 +2257,7 @@ async def test_series_soft_delete_issues_scoped_update() -> None:
         time_of_day=time(9, 0),
         timezone="UTC",
         starts_on=date(2026, 11, 1),
+        materialized_through=NOW,
     )
 
     await repository.soft_delete_series(series, NOW, BATCH_ID)

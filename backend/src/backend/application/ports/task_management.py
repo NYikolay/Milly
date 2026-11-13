@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import datetime
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -18,7 +18,11 @@ from backend.domain.entities import (
     TaskReminder,
     TaskSeries,
 )
-from backend.domain.task_management.models import ProjectReminderContext
+from backend.domain.task_management.models import (
+    ProjectReminderContext,
+    TaskFilters,
+    TaskListCursor,
+)
 
 
 class PaletteRepository(Protocol):
@@ -783,27 +787,340 @@ class TaskRepository(Protocol):
             project_ids: Restrict to these project identifiers when non-empty.
             priorities: Restrict to these priority values when non-empty.
             status: One of ``all``, ``open``, ``completed``, or ``overdue``.
-            recurrence: One of ``all``, ``regular``, ``periodic``, or
-                ``one_off``; ``regular`` matches daily series and ``periodic``
-                matches interval series.
+            recurrence: One of ``all``, ``one_off``, or ``recurring``;
+                ``one_off`` matches detached tasks and ``recurring`` matches
+                tasks that still reference a series.
             query: Case-insensitive title/description substring.
             include_archived_projects: Whether tasks in archived projects are
                 included.
             now: Current instant used to evaluate the overdue status.
             limit: Maximum number of tasks to return.
-            after_due_at: Cursor due time of the last task on the previous page.
-            after_task_id: Cursor identifier of the last task on the previous
-                page.
+            after_due_at: Legacy cursor due time of the last task on the
+                previous page.
+            after_task_id: Legacy cursor identifier of the last task on the
+                previous page.
 
         Returns:
-            Sequence[Task]: Matching tasks ordered by ``(due_at, id)``.
+            Sequence[Task]: Matching tasks ordered by
+                ``(due_date, all_day, due_time, id)``.
 
         Notes:
-            - The cursor predicate is applied only when both cursor values are
-              provided.
+            - The legacy due-time cursor predicate is applied only when both
+              cursor values are provided.
+            - New callers should use ``list_tasks_in_due_date_range`` for the
+              occurrence-aware cursor and local-date bounds.
             - Soft-deleted series still determine the recurrence of their
               generated tasks.
             - Performs no writes and does not commit.
+        """
+        ...
+
+    async def get_task_by_series_occurrence(
+        self,
+        user_id: int,
+        series_id: int,
+        original_occurrence_on: date,
+        *,
+        for_update: bool = False,
+        include_deleted: bool = False,
+    ) -> Task | None:
+        """
+        Load a series task by its stable original occurrence date.
+
+        Purpose:
+            Resolve a persisted occurrence after it has been moved to another
+            due date, while preserving tenant isolation and optional locking.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            original_occurrence_on: Stable occurrence date on the series grid.
+            for_update: Whether to lock the matching row until the transaction
+                ends.
+            include_deleted: Whether a soft-deleted row may be returned.
+
+        Returns:
+            Task | None: The matching domain task, or ``None``.
+
+        Notes:
+            - Filters by ``user_id``, ``series_id``, and
+              ``original_occurrence_on``; never by the moved ``due_date``.
+            - Excludes soft-deleted rows unless ``include_deleted`` is set.
+            - Performs no writes and does not commit.
+        """
+        ...
+
+    async def list_tasks_in_due_date_range(
+        self,
+        user_id: int,
+        start_on: date,
+        end_on: date,
+        *,
+        after: TaskListCursor | None,
+        limit: int,
+        filters: TaskFilters,
+    ) -> Sequence[Task]:
+        """
+        List persisted tasks in an inclusive local due-date range.
+
+        Purpose:
+            Feed the merged persisted/virtual task list using local calendar
+            dates instead of UTC ``due_at`` day bounds.
+
+        Args:
+            user_id: Owner identifier.
+            start_on: Inclusive lower local due date.
+            end_on: Inclusive upper local due date.
+            after: Ordering key of the last merged item on the previous page.
+            limit: Maximum number of tasks to return.
+            filters: Project, priority, status, recurrence, text, and archive
+                filters.
+
+        Returns:
+            Sequence[Task]: Matching non-deleted tasks ordered by
+                ``(due_date, all_day, due_time, id)``.
+
+        Notes:
+            - A cursor from a persisted task excludes that task and earlier
+              identifiers at the same ordering key.
+            - A cursor from a virtual series occurrence includes persisted
+              tasks that share its ordering key because tasks sort after
+              series entries.
+            - Performs no writes and does not commit.
+        """
+        ...
+
+    async def list_series_tasks_by_date(
+        self,
+        user_id: int,
+        series_id: int,
+        due_date: date,
+    ) -> Sequence[Task]:
+        """
+        List non-deleted tasks of a series on one local due date.
+
+        Purpose:
+            Detect persisted occurrences that share a due date, including moved
+            instances whose original occurrence differs.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            due_date: Local due date to match.
+
+        Returns:
+            Sequence[Task]: Matching tasks ordered by
+                ``(all_day, due_time, id)``.
+
+        Notes:
+            - Multiple tasks may share a due date by design.
+            - Performs no writes and does not commit.
+        """
+        ...
+
+    async def list_series_due_dates(
+        self,
+        user_id: int,
+        series_id: int,
+        start_on: date,
+        end_on: date,
+    ) -> set[date]:
+        """
+        List distinct original occurrence dates materialized for a series.
+
+        Purpose:
+            Suppress virtual occurrences for dates that already have a
+            non-deleted persisted row, including moved rows.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            start_on: Inclusive lower occurrence date.
+            end_on: Inclusive upper occurrence date.
+
+        Returns:
+            set[date]: Distinct non-deleted ``original_occurrence_on`` values.
+
+        Notes:
+            - Tasks that share a ``due_date`` still contribute their own
+              distinct original occurrence dates.
+            - Performs no writes and does not commit.
+        """
+        ...
+
+    async def list_series_tasks_after_occurrence(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+    ) -> Sequence[Task]:
+        """
+        List non-deleted series tasks after an original occurrence date.
+
+        Purpose:
+            Collect materialized occurrences that follow a selected grid date.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            occurrence_on: Exclusive lower bound on ``original_occurrence_on``.
+
+        Returns:
+            Sequence[Task]: Matching tasks ordered by
+                ``(original_occurrence_on, id)``.
+
+        Notes:
+            - Uses the original occurrence date, not the moved due date.
+            - Performs no writes and does not commit.
+        """
+        ...
+
+    async def add_task_occurrence(self, task: Task) -> Task:
+        """
+        Persist a materialized series occurrence idempotently.
+
+        Purpose:
+            Let completion, reminder, and outdated jobs race safely on the
+            partial unique key ``(series_id, original_occurrence_on)``.
+
+        Args:
+            task: Occurrence task to insert.
+
+        Returns:
+            Task: The inserted task or the existing non-deleted occurrence.
+
+        Raises:
+            IntegrityError: If the insert conflicts but no non-deleted
+                occurrence can be re-selected.
+            ValueError: If the task has no series occurrence identity.
+
+        Notes:
+            - The insert runs in a savepoint; a unique conflict rolls back only
+              that insert and re-selects the existing non-deleted row.
+            - No user-facing conflict is raised for a duplicate occurrence.
+            - Flushes but does not commit.
+        """
+        ...
+
+    async def update_series_tasks_content_skipping_overrides(
+        self,
+        user_id: int,
+        series_id: int,
+        *,
+        values: Mapping[str, object],
+    ) -> int:
+        """
+        Propagate series content to non-deleted tasks with per-field overrides.
+
+        Purpose:
+            Apply an ``All tasks`` content edit without overwriting fields that
+            were customized through ``This task``.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            values: Content column values keyed by field name. Supported keys
+                are ``title``, ``description``, ``priority``, and
+                ``reminders_enabled``.
+
+        Returns:
+            int: Total number of row updates performed across content columns.
+
+        Raises:
+            ValueError: If ``values`` contains a non-content column.
+
+        Notes:
+            - Issues one ``UPDATE`` per content column.
+            - Each update carries a JSONB containment guard such as
+              ``NOT (overridden_fields @> '["title"]'::jsonb)``.
+            - Sets ``updated_at`` explicitly.
+            - Empty ``values`` is a no-op and does not flush.
+            - Flushes but does not commit.
+        """
+        ...
+
+    async def set_series_tasks_project(
+        self,
+        user_id: int,
+        series_id: int,
+        project_id: int | None,
+    ) -> int:
+        """
+        Move every non-deleted task of a series to a project.
+
+        Purpose:
+            Apply an ``All tasks`` project edit to materialized history.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            project_id: New project identifier, or ``None`` to clear it.
+
+        Returns:
+            int: Number of updated task rows.
+
+        Notes:
+            - Does not consult ``overridden_fields``; project is a series-level
+              field and is never stored as an override.
+            - Sets ``updated_at`` explicitly.
+            - Flushes but does not commit.
+        """
+        ...
+
+    async def soft_delete_series_tasks_from_occurrence(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+        now: datetime,
+    ) -> int:
+        """
+        Soft-delete materialized occurrences at or after an original date.
+
+        Purpose:
+            Implement ``this_and_following`` deletion/truncation without
+            touching earlier history.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            occurrence_on: Inclusive lower bound on ``original_occurrence_on``.
+            now: Deletion timestamp.
+
+        Returns:
+            int: Number of soft-deleted task rows.
+
+        Notes:
+            - Selects by ``original_occurrence_on`` so moved due dates do not
+              affect the result.
+            - Only non-deleted rows are updated.
+            - Flushes but does not commit.
+        """
+        ...
+
+    async def soft_delete_all_series_tasks(
+        self,
+        user_id: int,
+        series_id: int,
+        now: datetime,
+    ) -> int:
+        """
+        Soft-delete every non-deleted task of a series.
+
+        Purpose:
+            Hide all materialized history when a series is deleted.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            now: Deletion timestamp.
+
+        Returns:
+            int: Number of soft-deleted task rows.
+
+        Notes:
+            - Includes completed and overdue rows.
+            - Flushes but does not commit.
         """
         ...
 

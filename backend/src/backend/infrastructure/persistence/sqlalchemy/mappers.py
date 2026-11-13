@@ -12,6 +12,7 @@ from backend.domain.entities import Task as TaskEntity
 from backend.domain.entities import TaskLabel as TaskLabelEntity
 from backend.domain.entities import TaskReminder as TaskReminderEntity
 from backend.domain.entities import TaskSeries as TaskSeriesEntity
+from backend.domain.entities import TaskSeriesExclusion as TaskSeriesExclusionEntity
 from backend.domain.entities import TelegramProfile as TelegramProfileEntity
 from backend.domain.entities import User as UserEntity
 from backend.models.auth_session import AuthSession as AuthSessionRow
@@ -24,6 +25,9 @@ from backend.models.task import Task as TaskRow
 from backend.models.task_label import TaskLabel as TaskLabelRow
 from backend.models.task_reminder import TaskReminder as TaskReminderRow
 from backend.models.task_series import TaskSeries as TaskSeriesRow
+from backend.models.task_series_exclusion import (
+    TaskSeriesExclusion as TaskSeriesExclusionRow,
+)
 from backend.models.telegram_profile import TelegramProfile as TelegramProfileRow
 from backend.models.user import User as UserRow
 
@@ -357,13 +361,17 @@ def series_to_entity(row: TaskSeriesRow) -> TaskSeriesEntity:
         title=row.title,
         description=row.description,
         priority=row.priority,
-        frequency=row.frequency,
-        interval_days=row.interval_days,
+        repeat_period=row.repeat_period,
+        repeat_interval=row.repeat_interval,
+        repeat_end_type=row.repeat_end_type,
+        repeat_count=row.repeat_count,
+        repeat_until=row.repeat_until,
+        repeat_cutoff_on=row.repeat_cutoff_on,
+        all_day=row.all_day,
         time_of_day=row.time_of_day,
         timezone=row.timezone,
         starts_on=row.starts_on,
-        ends_on=row.ends_on,
-        generated_through=row.generated_through,
+        materialized_through=row.materialized_through,
         reminders_enabled=row.reminders_enabled,
         deleted_at=row.deleted_at,
         deletion_batch_id=row.deletion_batch_id,
@@ -392,13 +400,17 @@ def apply_series(entity: TaskSeriesEntity, row: TaskSeriesRow) -> None:
     row.title = entity.title
     row.description = entity.description
     row.priority = entity.priority
-    row.frequency = entity.frequency
-    row.interval_days = entity.interval_days
+    row.repeat_period = entity.repeat_period
+    row.repeat_interval = entity.repeat_interval
+    row.repeat_end_type = entity.repeat_end_type
+    row.repeat_count = entity.repeat_count
+    row.repeat_until = entity.repeat_until
+    row.repeat_cutoff_on = entity.repeat_cutoff_on
+    row.all_day = entity.all_day
     row.time_of_day = entity.time_of_day
     row.timezone = entity.timezone
     row.starts_on = entity.starts_on
-    row.ends_on = entity.ends_on
-    row.generated_through = entity.generated_through
+    row.materialized_through = entity.materialized_through
     row.reminders_enabled = entity.reminders_enabled
     row.deleted_at = entity.deleted_at
     row.deletion_batch_id = entity.deletion_batch_id
@@ -428,6 +440,14 @@ def task_to_entity(row: TaskRow) -> TaskEntity:
         description=row.description,
         priority=row.priority,
         due_at=row.due_at,
+        due_date=row.due_date,
+        due_time=row.due_time,
+        all_day=row.all_day,
+        timezone=row.timezone,
+        deadline_at=row.deadline_at,
+        recurrence_locked=row.recurrence_locked,
+        original_occurrence_on=row.original_occurrence_on,
+        overridden_fields=list(row.overridden_fields),
         completed_at=row.completed_at,
         reminders_enabled=row.reminders_enabled,
         deleted_at=row.deleted_at,
@@ -459,6 +479,14 @@ def apply_task(entity: TaskEntity, row: TaskRow) -> None:
     row.description = entity.description
     row.priority = entity.priority
     row.due_at = entity.due_at
+    row.due_date = entity.due_date
+    row.due_time = entity.due_time
+    row.all_day = entity.all_day
+    row.timezone = entity.timezone
+    row.deadline_at = entity.deadline_at
+    row.recurrence_locked = entity.recurrence_locked
+    row.original_occurrence_on = entity.original_occurrence_on
+    row.overridden_fields = list(entity.overridden_fields)
     row.completed_at = entity.completed_at
     row.reminders_enabled = entity.reminders_enabled
     row.deleted_at = entity.deleted_at
@@ -487,6 +515,7 @@ def reminder_to_entity(row: TaskReminderRow) -> TaskReminderEntity:
         series_id=row.series_id,
         kind=row.kind,
         enabled=row.enabled,
+        single_shot=row.single_shot,
         offset_minutes=row.offset_minutes,
         interval_days=row.interval_days,
         time_of_day=row.time_of_day,
@@ -517,6 +546,7 @@ def apply_reminder(entity: TaskReminderEntity, row: TaskReminderRow) -> None:
     row.series_id = entity.series_id
     row.kind = entity.kind
     row.enabled = entity.enabled
+    row.single_shot = entity.single_shot
     row.offset_minutes = entity.offset_minutes
     row.interval_days = entity.interval_days
     row.time_of_day = entity.time_of_day
@@ -627,3 +657,51 @@ def series_label_to_entity(row: SeriesLabelRow) -> SeriesLabelEntity:
         user_id=row.user_id,
         created_at=row.created_at,
     )
+
+
+def exclusion_to_entity(row: TaskSeriesExclusionRow) -> TaskSeriesExclusionEntity:
+    """
+    Map an ORM series exclusion row to a domain exclusion.
+
+    Purpose:
+        Convert a persistence row into the ORM-free entity consumed by series
+        generation and occurrence lookups.
+
+    Args:
+        row: SQLAlchemy ``TaskSeriesExclusion`` row.
+
+    Returns:
+        TaskSeriesExclusionEntity: Domain exclusion populated from persisted
+            columns.
+    """
+    return TaskSeriesExclusionEntity(
+        id=row.id,
+        user_id=row.user_id,
+        series_id=row.series_id,
+        occurrence_on=row.occurrence_on,
+        created_at=row.created_at,
+    )
+
+
+def apply_exclusion(
+    entity: TaskSeriesExclusionEntity,
+    row: TaskSeriesExclusionRow,
+) -> None:
+    """
+    Copy a domain series exclusion onto an ORM exclusion row.
+
+    Purpose:
+        Keep an existing row in sync with a mutated domain entity before flush.
+
+    Args:
+        entity: Domain exclusion with the values to persist.
+        row: SQLAlchemy ``TaskSeriesExclusion`` row updated in place.
+
+    Returns:
+        None: The row is updated in memory and is not flushed.
+    """
+    row.id = entity.id
+    row.user_id = entity.user_id
+    row.series_id = entity.series_id
+    row.occurrence_on = entity.occurrence_on
+    row.created_at = entity.created_at

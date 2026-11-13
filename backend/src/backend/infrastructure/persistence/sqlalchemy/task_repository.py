@@ -2,15 +2,28 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import datetime
+import json
+from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime
+from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    delete,
+    false,
+    literal_column,
+    or_,
+    select,
+    update,
+)
+from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.domain.entities import Label, Task, TaskLabel, TaskReminder
-from backend.domain.enums import SeriesFrequency
+from backend.domain.task_management.models import TaskFilters, TaskListCursor
 from backend.infrastructure.persistence.sqlalchemy.mappers import (
     apply_task,
     label_to_entity,
@@ -23,6 +36,8 @@ from backend.models.task import Task as TaskRow
 from backend.models.task_label import TaskLabel as TaskLabelRow
 from backend.models.task_reminder import TaskReminder as TaskReminderRow
 from backend.models.task_series import TaskSeries as TaskSeriesRow
+
+_SERIES_CONTENT_FIELDS = frozenset({"title", "description", "priority", "reminders_enabled"})
 
 
 class SqlAlchemyTaskRepository:
@@ -75,24 +90,24 @@ class SqlAlchemyTaskRepository:
             project_ids: Restrict to these project identifiers when non-empty.
             priorities: Restrict to these priority values when non-empty.
             status: One of ``all``, ``open``, ``completed``, or ``overdue``.
-            recurrence: One of ``all``, ``regular``, ``periodic``, or
-                ``one_off``; ``regular`` matches daily series and ``periodic``
-                matches interval series.
+            recurrence: One of ``all``, ``one_off``, or ``recurring``.
             query: Case-insensitive title/description substring.
             include_archived_projects: Whether tasks in archived projects are
                 included.
             now: Current instant used to evaluate the overdue status.
             limit: Maximum number of tasks to return.
-            after_due_at: Cursor due time of the last task on the previous page.
-            after_task_id: Cursor identifier of the last task on the previous
-                page.
+            after_due_at: Legacy cursor due time of the last task on the
+                previous page.
+            after_task_id: Legacy cursor identifier of the last task on the
+                previous page.
 
         Returns:
-            Sequence[Task]: Matching domain tasks ordered by ``(due_at, id)``.
+            Sequence[Task]: Matching domain tasks ordered by
+                ``(due_date, all_day, due_time, id)``.
 
         Notes:
-            - The cursor predicate is applied only when both cursor values are
-              provided.
+            - The legacy due-time cursor predicate is applied only when both
+              cursor values are provided.
             - Soft-deleted series still determine the recurrence of their
               generated tasks.
             - Performs no writes and does not commit.
@@ -118,24 +133,10 @@ class SqlAlchemyTaskRepository:
                 TaskRow.completed_at.is_(None),
                 TaskRow.due_at < now,
             )
-        if recurrence == "regular":
-            statement = statement.join(
-                TaskSeriesRow,
-                and_(
-                    TaskSeriesRow.id == TaskRow.series_id,
-                    TaskSeriesRow.user_id == user_id,
-                ),
-            ).where(TaskSeriesRow.frequency == SeriesFrequency.DAILY.value)
-        elif recurrence == "periodic":
-            statement = statement.join(
-                TaskSeriesRow,
-                and_(
-                    TaskSeriesRow.id == TaskRow.series_id,
-                    TaskSeriesRow.user_id == user_id,
-                ),
-            ).where(TaskSeriesRow.frequency == SeriesFrequency.PERIODIC.value)
-        elif recurrence == "one_off":
+        if recurrence == "one_off":
             statement = statement.where(TaskRow.series_id.is_(None))
+        elif recurrence == "recurring":
+            statement = statement.where(TaskRow.series_id.is_not(None))
         if query:
             pattern = f"%{query}%"
             statement = statement.where(
@@ -167,9 +168,504 @@ class SqlAlchemyTaskRepository:
                 )
             )
         result = await self._session.execute(
-            statement.order_by(TaskRow.due_at, TaskRow.id).limit(limit)
+            statement.order_by(
+                TaskRow.due_date,
+                TaskRow.all_day,
+                TaskRow.due_time,
+                TaskRow.id,
+            ).limit(limit)
         )
         return [task_to_entity(row) for row in result.scalars().all()]
+
+    async def get_task_by_series_occurrence(
+        self,
+        user_id: int,
+        series_id: int,
+        original_occurrence_on: date,
+        *,
+        for_update: bool = False,
+        include_deleted: bool = False,
+    ) -> Task | None:
+        """
+        Load a series task by its stable original occurrence date.
+
+        Purpose:
+            Resolve a persisted occurrence after it has been moved to another
+            due date, while preserving tenant isolation and optional locking.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            original_occurrence_on: Stable occurrence date on the series grid.
+            for_update: Whether to lock the matching row until the transaction
+                ends.
+            include_deleted: Whether a soft-deleted row may be returned.
+
+        Returns:
+            Task | None: The matching domain task, or ``None``.
+
+        Notes:
+            - Filters by ``user_id``, ``series_id``, and
+              ``original_occurrence_on``; never by the moved ``due_date``.
+            - Excludes soft-deleted rows unless ``include_deleted`` is set.
+            - Performs no writes and does not commit.
+        """
+        statement = select(TaskRow).where(
+            TaskRow.user_id == user_id,
+            TaskRow.series_id == series_id,
+            TaskRow.original_occurrence_on == original_occurrence_on,
+        )
+        if not include_deleted:
+            statement = statement.where(TaskRow.deleted_at.is_(None))
+        if for_update:
+            statement = statement.with_for_update()
+        result = await self._session.execute(statement)
+        row = result.scalar_one_or_none()
+        return task_to_entity(row) if row is not None else None
+
+    async def list_tasks_in_due_date_range(
+        self,
+        user_id: int,
+        start_on: date,
+        end_on: date,
+        *,
+        after: TaskListCursor | None,
+        limit: int,
+        filters: TaskFilters,
+    ) -> Sequence[Task]:
+        """
+        List persisted tasks in an inclusive local due-date range.
+
+        Purpose:
+            Feed the merged persisted/virtual task list using local calendar
+            dates instead of UTC ``due_at`` day bounds.
+
+        Args:
+            user_id: Owner identifier.
+            start_on: Inclusive lower local due date.
+            end_on: Inclusive upper local due date.
+            after: Ordering key of the last merged item on the previous page.
+            limit: Maximum number of tasks to return.
+            filters: Project, priority, status, recurrence, text, and archive
+                filters.
+
+        Returns:
+            Sequence[Task]: Matching domain tasks ordered by
+                ``(due_date, all_day, due_time, id)``.
+
+        Notes:
+            - A cursor from a persisted task excludes that task and earlier
+              identifiers at the same ordering key.
+            - A cursor from a virtual series occurrence includes persisted
+              tasks that share its ordering key because tasks sort after
+              series entries.
+            - Performs no writes and does not commit.
+        """
+        statement = select(TaskRow).where(
+            TaskRow.user_id == user_id,
+            TaskRow.deleted_at.is_(None),
+            TaskRow.due_date.between(start_on, end_on),
+        )
+        if filters.project_ids:
+            statement = statement.where(TaskRow.project_id.in_(filters.project_ids))
+        if filters.priorities:
+            statement = statement.where(
+                TaskRow.priority.in_(tuple(priority.value for priority in filters.priorities))
+            )
+        if filters.status == "open":
+            statement = statement.where(TaskRow.completed_at.is_(None))
+        elif filters.status == "completed":
+            statement = statement.where(TaskRow.completed_at.is_not(None))
+        elif filters.status == "overdue":
+            statement = statement.where(
+                TaskRow.completed_at.is_(None),
+                TaskRow.due_at < datetime.now(UTC),
+            )
+        if filters.recurrence == "one_off":
+            statement = statement.where(TaskRow.series_id.is_(None))
+        elif filters.recurrence == "recurring":
+            statement = statement.where(TaskRow.series_id.is_not(None))
+        if filters.repeat_period is not None:
+            statement = statement.join(
+                TaskSeriesRow,
+                and_(
+                    TaskSeriesRow.id == TaskRow.series_id,
+                    TaskSeriesRow.user_id == user_id,
+                ),
+            ).where(TaskSeriesRow.repeat_period == filters.repeat_period.value)
+        if filters.query:
+            pattern = f"%{filters.query}%"
+            statement = statement.where(
+                or_(
+                    TaskRow.title.ilike(pattern),
+                    TaskRow.description.ilike(pattern),
+                )
+            )
+        if not filters.include_archived_projects:
+            active_project_ids = select(ProjectRow.id).where(
+                ProjectRow.user_id == user_id,
+                ProjectRow.deleted_at.is_(None),
+                ProjectRow.archived_at.is_(None),
+            )
+            statement = statement.where(
+                or_(
+                    TaskRow.project_id.is_(None),
+                    TaskRow.project_id.in_(active_project_ids),
+                )
+            )
+        if after is not None:
+            statement = statement.where(_task_cursor_after(after))
+        result = await self._session.execute(
+            statement.order_by(
+                TaskRow.due_date,
+                TaskRow.all_day,
+                TaskRow.due_time,
+                TaskRow.id,
+            ).limit(limit)
+        )
+        return [task_to_entity(row) for row in result.scalars().all()]
+
+    async def list_series_tasks_by_date(
+        self,
+        user_id: int,
+        series_id: int,
+        due_date: date,
+    ) -> Sequence[Task]:
+        """
+        List non-deleted tasks of a series on one local due date.
+
+        Purpose:
+            Detect persisted occurrences that share a due date, including moved
+            instances whose original occurrence differs.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            due_date: Local due date to match.
+
+        Returns:
+            Sequence[Task]: Matching tasks ordered by
+                ``(all_day, due_time, id)``.
+
+        Notes:
+            - Multiple tasks may share a due date by design.
+            - Performs no writes and does not commit.
+        """
+        result = await self._session.execute(
+            select(TaskRow)
+            .where(
+                TaskRow.user_id == user_id,
+                TaskRow.series_id == series_id,
+                TaskRow.due_date == due_date,
+                TaskRow.deleted_at.is_(None),
+            )
+            .order_by(TaskRow.all_day, TaskRow.due_time, TaskRow.id)
+        )
+        return [task_to_entity(row) for row in result.scalars().all()]
+
+    async def list_series_due_dates(
+        self,
+        user_id: int,
+        series_id: int,
+        start_on: date,
+        end_on: date,
+    ) -> set[date]:
+        """
+        List distinct original occurrence dates materialized for a series.
+
+        Purpose:
+            Suppress virtual occurrences for dates that already have a
+            non-deleted persisted row, including moved rows.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            start_on: Inclusive lower occurrence date.
+            end_on: Inclusive upper occurrence date.
+
+        Returns:
+            set[date]: Distinct non-deleted ``original_occurrence_on`` values.
+
+        Notes:
+            - Tasks that share a ``due_date`` still contribute their own
+              distinct original occurrence dates.
+            - Performs no writes and does not commit.
+        """
+        result = await self._session.execute(
+            select(TaskRow.original_occurrence_on)
+            .where(
+                TaskRow.user_id == user_id,
+                TaskRow.series_id == series_id,
+                TaskRow.deleted_at.is_(None),
+                TaskRow.original_occurrence_on.is_not(None),
+                TaskRow.original_occurrence_on.between(start_on, end_on),
+            )
+            .distinct()
+        )
+        return {
+            occurrence_on for occurrence_on in result.scalars().all() if occurrence_on is not None
+        }
+
+    async def list_series_tasks_after_occurrence(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+    ) -> Sequence[Task]:
+        """
+        List non-deleted series tasks after an original occurrence date.
+
+        Purpose:
+            Collect materialized occurrences that follow a selected grid date.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            occurrence_on: Exclusive lower bound on ``original_occurrence_on``.
+
+        Returns:
+            Sequence[Task]: Matching tasks ordered by
+                ``(original_occurrence_on, id)``.
+
+        Notes:
+            - Uses the original occurrence date, not the moved due date.
+            - Performs no writes and does not commit.
+        """
+        result = await self._session.execute(
+            select(TaskRow)
+            .where(
+                TaskRow.user_id == user_id,
+                TaskRow.series_id == series_id,
+                TaskRow.deleted_at.is_(None),
+                TaskRow.original_occurrence_on > occurrence_on,
+            )
+            .order_by(TaskRow.original_occurrence_on, TaskRow.id)
+        )
+        return [task_to_entity(row) for row in result.scalars().all()]
+
+    async def add_task_occurrence(self, task: Task) -> Task:
+        """
+        Persist a materialized series occurrence idempotently.
+
+        Purpose:
+            Let completion, reminder, and outdated jobs race safely on the
+            partial unique key ``(series_id, original_occurrence_on)``.
+
+        Args:
+            task: Occurrence task to insert.
+
+        Returns:
+            Task: The inserted task or the existing non-deleted occurrence.
+
+        Raises:
+            IntegrityError: If the insert conflicts but no non-deleted
+                occurrence can be re-selected.
+            ValueError: If the task has no series occurrence identity.
+
+        Notes:
+            - The insert runs in a savepoint; a unique conflict rolls back only
+              that insert and re-selects the existing non-deleted row.
+            - No user-facing conflict is raised for a duplicate occurrence.
+            - Flushes but does not commit.
+        """
+        if task.series_id is None or task.original_occurrence_on is None:
+            raise ValueError("Task occurrence requires a series identity")
+        row = _new_task_row(task)
+        try:
+            async with self._session.begin_nested():
+                self._session.add(row)
+                await self._session.flush()
+        except IntegrityError:
+            existing = await self.get_task_by_series_occurrence(
+                task.user_id,
+                task.series_id,
+                task.original_occurrence_on,
+            )
+            if existing is None:
+                raise
+            return existing
+        return task_to_entity(row)
+
+    async def update_series_tasks_content_skipping_overrides(
+        self,
+        user_id: int,
+        series_id: int,
+        *,
+        values: Mapping[str, object],
+    ) -> int:
+        """
+        Propagate series content to non-deleted tasks with per-field overrides.
+
+        Purpose:
+            Apply an ``All tasks`` content edit without overwriting fields that
+            were customized through ``This task``.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            values: Content column values keyed by field name. Supported keys
+                are ``title``, ``description``, ``priority``, and
+                ``reminders_enabled``.
+
+        Returns:
+            int: Total number of row updates performed across content columns.
+
+        Raises:
+            ValueError: If ``values`` contains a non-content column.
+
+        Notes:
+            - Issues one ``UPDATE`` per content column.
+            - Each update carries a JSONB containment guard such as
+              ``NOT (overridden_fields @> '["title"]'::jsonb)``.
+            - Sets ``updated_at`` explicitly.
+            - Empty ``values`` is a no-op and does not flush.
+            - Flushes but does not commit.
+        """
+        unsupported = set(values) - _SERIES_CONTENT_FIELDS
+        if unsupported:
+            fields = ", ".join(sorted(unsupported))
+            raise ValueError(f"Unsupported series content fields: {fields}")
+        if not values:
+            return 0
+        now = datetime.now(UTC)
+        updated = 0
+        for field, value in values.items():
+            guard: ColumnElement[bool] = literal_column(
+                f"NOT (tasks.overridden_fields @> '{json.dumps([field])}'::jsonb)"
+            )
+            result = await self._session.execute(
+                update(TaskRow)
+                .where(
+                    TaskRow.user_id == user_id,
+                    TaskRow.series_id == series_id,
+                    TaskRow.deleted_at.is_(None),
+                    guard,
+                )
+                .values({field: value, "updated_at": now})
+                .execution_options(synchronize_session=False)
+            )
+            updated += cast(CursorResult[Any], result).rowcount or 0
+        await self._session.flush()
+        return updated
+
+    async def set_series_tasks_project(
+        self,
+        user_id: int,
+        series_id: int,
+        project_id: int | None,
+    ) -> int:
+        """
+        Move every non-deleted task of a series to a project.
+
+        Purpose:
+            Apply an ``All tasks`` project edit to materialized history.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            project_id: New project identifier, or ``None`` to clear it.
+
+        Returns:
+            int: Number of updated task rows.
+
+        Notes:
+            - Does not consult ``overridden_fields``; project is a series-level
+              field and is never stored as an override.
+            - Sets ``updated_at`` explicitly.
+            - Flushes but does not commit.
+        """
+        result = await self._session.execute(
+            update(TaskRow)
+            .where(
+                TaskRow.user_id == user_id,
+                TaskRow.series_id == series_id,
+                TaskRow.deleted_at.is_(None),
+            )
+            .values(project_id=project_id, updated_at=datetime.now(UTC))
+            .execution_options(synchronize_session=False)
+        )
+        await self._session.flush()
+        return cast(CursorResult[Any], result).rowcount or 0
+
+    async def soft_delete_series_tasks_from_occurrence(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+        now: datetime,
+    ) -> int:
+        """
+        Soft-delete materialized occurrences at or after an original date.
+
+        Purpose:
+            Implement ``this_and_following`` deletion/truncation without
+            touching earlier history.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            occurrence_on: Inclusive lower bound on ``original_occurrence_on``.
+            now: Deletion timestamp.
+
+        Returns:
+            int: Number of soft-deleted task rows.
+
+        Notes:
+            - Selects by ``original_occurrence_on`` so moved due dates do not
+              affect the result.
+            - Only non-deleted rows are updated.
+            - Flushes but does not commit.
+        """
+        result = await self._session.execute(
+            update(TaskRow)
+            .where(
+                TaskRow.user_id == user_id,
+                TaskRow.series_id == series_id,
+                TaskRow.deleted_at.is_(None),
+                TaskRow.original_occurrence_on >= occurrence_on,
+            )
+            .values(deleted_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        await self._session.flush()
+        return cast(CursorResult[Any], result).rowcount or 0
+
+    async def soft_delete_all_series_tasks(
+        self,
+        user_id: int,
+        series_id: int,
+        now: datetime,
+    ) -> int:
+        """
+        Soft-delete every non-deleted task of a series.
+
+        Purpose:
+            Hide all materialized history when a series is deleted.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            now: Deletion timestamp.
+
+        Returns:
+            int: Number of soft-deleted task rows.
+
+        Notes:
+            - Includes completed and overdue rows.
+            - Flushes but does not commit.
+        """
+        result = await self._session.execute(
+            update(TaskRow)
+            .where(
+                TaskRow.user_id == user_id,
+                TaskRow.series_id == series_id,
+                TaskRow.deleted_at.is_(None),
+            )
+            .values(deleted_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        await self._session.flush()
+        return cast(CursorResult[Any], result).rowcount or 0
 
     async def get_task(
         self,
@@ -278,13 +774,12 @@ class SqlAlchemyTaskRepository:
             LookupError: If the task row is not present in the session.
 
         Notes:
-            - A transient task with ``id == 0`` is inserted through
-              ``add_task``.
+            - A task without an identifier is inserted through ``add_task``.
             - Resolves the tracked row by primary key; the caller is
               responsible for loading the entity through a tenant-scoped read.
             - Flushes but does not commit.
         """
-        if task.id == 0:
+        if not task.id:
             await self.add_task(task)
             return
         row = await self._session.get(TaskRow, task.id)
@@ -597,6 +1092,81 @@ class SqlAlchemyTaskRepository:
         return [task_to_entity(row) for row in result.scalars().all()]
 
 
+def _task_cursor_after(cursor: TaskListCursor) -> ColumnElement[bool]:
+    """
+    Build the lexicographic predicate that follows a merged-list cursor.
+
+    Purpose:
+        Page persisted tasks by the stable ordering key
+        ``(due_date, all_day, due_time, id)`` while cooperating with virtual
+        series occurrences in the merged list.
+
+    Args:
+        cursor: Ordering key of the last item on the previous page.
+
+    Returns:
+        ColumnElement[bool]: Predicate selecting rows that sort after the
+            cursor.
+
+    Notes:
+        - A persisted-task cursor excludes the cursor task and earlier ids at
+          the same key.
+        - A series cursor includes persisted tasks sharing its key because
+          ``series:<id>`` sorts before ``task:<id>`` at equal keys.
+    """
+    same_date = TaskRow.due_date == cursor.due_date
+    same_all_day = TaskRow.all_day == cursor.all_day
+    later_date = TaskRow.due_date > cursor.due_date
+    later_all_day: ColumnElement[bool] = (
+        false() if cursor.all_day else and_(same_date, TaskRow.all_day.is_(True))
+    )
+
+    if cursor.source == "series":
+        same_key_time: ColumnElement[bool]
+        if cursor.all_day:
+            same_key_time = TaskRow.due_time.is_(None)
+        elif cursor.due_time is None:
+            same_key_time = TaskRow.due_time.is_not(None)
+        else:
+            same_key_time = TaskRow.due_time >= cursor.due_time
+        return or_(
+            later_date,
+            later_all_day,
+            and_(same_date, same_all_day, same_key_time),
+        )
+
+    if cursor.task_id is None:
+        return or_(later_date, later_all_day)
+
+    if cursor.all_day:
+        later_time = and_(same_date, same_all_day, TaskRow.due_time.is_(None))
+        same_time = later_time
+    elif cursor.due_time is None:
+        later_time = and_(same_date, same_all_day, TaskRow.due_time.is_not(None))
+        same_time = and_(
+            same_date,
+            same_all_day,
+            TaskRow.due_time.is_(None),
+        )
+    else:
+        later_time = and_(
+            same_date,
+            same_all_day,
+            TaskRow.due_time > cursor.due_time,
+        )
+        same_time = and_(
+            same_date,
+            same_all_day,
+            TaskRow.due_time == cursor.due_time,
+        )
+    return or_(
+        later_date,
+        later_all_day,
+        later_time,
+        and_(same_time, TaskRow.id > cursor.task_id),
+    )
+
+
 def _new_task_row(task: Task) -> TaskRow:
     """
     Build a fresh ORM task row from a domain task.
@@ -622,6 +1192,14 @@ def _new_task_row(task: Task) -> TaskRow:
         description=task.description,
         priority=task.priority,
         due_at=task.due_at,
+        due_date=task.due_date,
+        due_time=task.due_time,
+        all_day=task.all_day,
+        timezone=task.timezone,
+        deadline_at=task.deadline_at,
+        recurrence_locked=task.recurrence_locked,
+        original_occurrence_on=task.original_occurrence_on,
+        overridden_fields=list(task.overridden_fields),
         completed_at=task.completed_at,
         reminders_enabled=task.reminders_enabled,
         deleted_at=task.deleted_at,

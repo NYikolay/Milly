@@ -18,13 +18,15 @@ from backend.domain.entities import Task as TaskEntity
 from backend.domain.entities import TaskLabel as TaskLabelEntity
 from backend.domain.entities import TaskReminder as TaskReminderEntity
 from backend.domain.entities import TaskSeries as TaskSeriesEntity
+from backend.domain.entities import TaskSeriesExclusion as TaskSeriesExclusionEntity
 from backend.domain.entities import TelegramProfile as TelegramProfileEntity
 from backend.domain.entities import User as UserEntity
-from backend.domain.enums import DeliveryStatus, Priority, ReminderKind, SeriesFrequency
+from backend.domain.enums import DeliveryStatus, Priority, ReminderKind
 from backend.infrastructure.persistence.sqlalchemy.mappers import (
     apply_auth_session,
     apply_color,
     apply_delivery,
+    apply_exclusion,
     apply_label,
     apply_profile,
     apply_project,
@@ -35,6 +37,7 @@ from backend.infrastructure.persistence.sqlalchemy.mappers import (
     auth_session_to_entity,
     color_to_entity,
     delivery_to_entity,
+    exclusion_to_entity,
     label_to_entity,
     profile_to_entity,
     project_to_entity,
@@ -55,6 +58,9 @@ from backend.models.task import Task as TaskRow
 from backend.models.task_label import TaskLabel as TaskLabelRow
 from backend.models.task_reminder import TaskReminder as TaskReminderRow
 from backend.models.task_series import TaskSeries as TaskSeriesRow
+from backend.models.task_series_exclusion import (
+    TaskSeriesExclusion as TaskSeriesExclusionRow,
+)
 from backend.models.telegram_profile import TelegramProfile as TelegramProfileRow
 from backend.models.user import User as UserRow
 
@@ -302,7 +308,7 @@ def test_project_mapper_round_trip_preserves_persisted_fields() -> None:
 
 
 def test_series_mapper_round_trip_preserves_persisted_fields() -> None:
-    """Series mapping preserves recurrence, schedule, and reminder fields."""
+    """Series mapping preserves repeat, schedule, watermark, and reminder fields."""
     row = TaskSeriesRow(
         id=1,
         user_id=7,
@@ -310,13 +316,17 @@ def test_series_mapper_round_trip_preserves_persisted_fields() -> None:
         title="Daily review",
         description="Review the day",
         priority=Priority.URGENT_IMPORTANT.value,
-        frequency=SeriesFrequency.DAILY.value,
-        interval_days=1,
+        repeat_period="day",
+        repeat_interval=1,
+        repeat_end_type="never",
+        repeat_count=None,
+        repeat_until=None,
+        repeat_cutoff_on=None,
+        all_day=False,
         time_of_day=time(9, 30),
         timezone="Europe/Moscow",
         starts_on=date(2026, 1, 1),
-        ends_on=None,
-        generated_through=None,
+        materialized_through=NOW,
         reminders_enabled=True,
         deleted_at=None,
         deletion_batch_id=None,
@@ -337,24 +347,54 @@ def test_series_mapper_round_trip_preserves_persisted_fields() -> None:
             "title": "Weekly review",
             "description": None,
             "priority": Priority.NEITHER.value,
-            "frequency": SeriesFrequency.PERIODIC.value,
-            "interval_days": 7,
-            "time_of_day": time(18, 0),
+            "repeat_period": "week",
+            "repeat_interval": 2,
+            "repeat_end_type": "until",
+            "repeat_count": None,
+            "repeat_until": date(2026, 3, 1),
+            "repeat_cutoff_on": date(2026, 2, 15),
+            "all_day": True,
+            "time_of_day": None,
             "timezone": "Asia/Tokyo",
             "starts_on": date(2026, 2, 1),
-            "ends_on": date(2026, 3, 1),
-            "generated_through": LATER,
+            "materialized_through": LATER,
             "reminders_enabled": False,
             "deleted_at": LATER,
             "deletion_batch_id": BATCH_ID,
             "created_at": LATER,
             "updated_at": LATER,
         },
+        persisted=frozenset(
+            {
+                "id",
+                "user_id",
+                "project_id",
+                "title",
+                "description",
+                "priority",
+                "repeat_period",
+                "repeat_interval",
+                "repeat_end_type",
+                "repeat_count",
+                "repeat_until",
+                "repeat_cutoff_on",
+                "all_day",
+                "time_of_day",
+                "timezone",
+                "starts_on",
+                "materialized_through",
+                "reminders_enabled",
+                "deleted_at",
+                "deletion_batch_id",
+                "created_at",
+                "updated_at",
+            }
+        ),
     )
 
 
 def test_task_mapper_round_trip_preserves_persisted_fields() -> None:
-    """Task mapping preserves ownership, scheduling, and completion fields."""
+    """Task mapping preserves ownership, lazy scheduling, overrides, and completion."""
     row = TaskRow(
         id=1,
         user_id=7,
@@ -364,6 +404,14 @@ def test_task_mapper_round_trip_preserves_persisted_fields() -> None:
         description="Body",
         priority=Priority.URGENT_IMPORTANT.value,
         due_at=NOW,
+        due_date=date(2026, 1, 2),
+        due_time=time(3, 4, 5),
+        all_day=False,
+        timezone="Europe/Moscow",
+        deadline_at=None,
+        recurrence_locked=False,
+        original_occurrence_on=date(2026, 1, 2),
+        overridden_fields=["title"],
         completed_at=None,
         reminders_enabled=True,
         deleted_at=None,
@@ -391,6 +439,14 @@ def test_task_mapper_round_trip_preserves_persisted_fields() -> None:
             "description": None,
             "priority": Priority.NEITHER.value,
             "due_at": LATER,
+            "due_date": date(2026, 2, 3),
+            "due_time": None,
+            "all_day": True,
+            "timezone": "Asia/Tokyo",
+            "deadline_at": None,
+            "recurrence_locked": True,
+            "original_occurrence_on": date(2026, 2, 4),
+            "overridden_fields": ["description", "due_date"],
             "completed_at": LATER,
             "reminders_enabled": False,
             "deleted_at": LATER,
@@ -410,6 +466,7 @@ def test_reminder_mapper_round_trip_preserves_persisted_fields() -> None:
         series_id=None,
         kind=ReminderKind.BEFORE_DUE.value,
         enabled=True,
+        single_shot=False,
         offset_minutes=15,
         interval_days=None,
         time_of_day=None,
@@ -432,6 +489,7 @@ def test_reminder_mapper_round_trip_preserves_persisted_fields() -> None:
             "series_id": 3,
             "kind": ReminderKind.SCHEDULED.value,
             "enabled": False,
+            "single_shot": True,
             "offset_minutes": None,
             "interval_days": 2,
             "time_of_day": time(8, 15),
@@ -481,6 +539,32 @@ def test_delivery_mapper_round_trip_preserves_persisted_fields() -> None:
             "last_error": "delivery failed",
             "created_at": LATER,
             "updated_at": LATER,
+        },
+    )
+
+
+def test_exclusion_mapper_round_trip_preserves_persisted_fields() -> None:
+    """Exclusion mapping preserves the tenant, series, date, and audit fields."""
+    row = TaskSeriesExclusionRow(
+        id=1,
+        user_id=7,
+        series_id=3,
+        occurrence_on=date(2026, 1, 2),
+        created_at=NOW,
+    )
+
+    entity = exclusion_to_entity(row)
+    assert isinstance(entity, TaskSeriesExclusionEntity)
+    _assert_round_trip(
+        entity,
+        row,
+        apply_exclusion,
+        {
+            "id": 2,
+            "user_id": 8,
+            "series_id": 4,
+            "occurrence_on": date(2026, 2, 3),
+            "created_at": LATER,
         },
     )
 
