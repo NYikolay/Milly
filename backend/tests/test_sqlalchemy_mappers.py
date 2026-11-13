@@ -501,6 +501,52 @@ def test_reminder_mapper_round_trip_preserves_persisted_fields() -> None:
     )
 
 
+def test_single_shot_reminder_maps_to_entity_and_row() -> None:
+    """Single-shot delivery flags survive both mapper directions."""
+    row = TaskReminderRow(
+        id=1,
+        user_id=7,
+        task_id=2,
+        series_id=None,
+        kind=ReminderKind.SCHEDULED.value,
+        enabled=True,
+        single_shot=True,
+        offset_minutes=None,
+        interval_days=1,
+        time_of_day=time(9, 0),
+        timezone="UTC",
+        next_run_at=NOW,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+    entity = reminder_to_entity(row)
+
+    assert isinstance(entity, TaskReminderEntity)
+    assert entity.single_shot is True
+
+    target = TaskReminderRow(
+        id=2,
+        user_id=7,
+        task_id=3,
+        series_id=None,
+        kind=ReminderKind.BEFORE_DUE.value,
+        enabled=True,
+        single_shot=False,
+        offset_minutes=30,
+        interval_days=None,
+        time_of_day=None,
+        timezone="UTC",
+        next_run_at=None,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+    apply_reminder(entity, target)
+
+    assert target.single_shot is True
+
+
 def test_delivery_mapper_round_trip_preserves_persisted_fields() -> None:
     """Delivery mapping preserves retry, lock, and Telegram result fields."""
     row = ReminderDeliveryRow(

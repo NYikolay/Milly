@@ -1780,6 +1780,233 @@ class SeriesRepository(Protocol):
         """
         ...
 
+    async def list_active_series(self, user_id: int) -> Sequence[TaskSeries]:
+        """
+        List non-deleted series owned by a user.
+
+        Purpose:
+            Resolve active series templates for virtual occurrence projection.
+
+        Args:
+            user_id: Owner identifier.
+
+        Returns:
+            Sequence[TaskSeries]: Non-deleted series ordered by identifier.
+
+        Notes:
+            - Soft-deleted templates are excluded; archived or deleted
+              projects do not hide their series.
+            - Performs no writes and does not commit.
+        """
+        ...
+
+    async def list_materialization_candidates(
+        self,
+        now: datetime,
+        limit: int,
+    ) -> Sequence[tuple[int, int]]:
+        """
+        List series whose outdated occurrences may need materialization.
+
+        Purpose:
+            Feed the outdated job with lockable batched series that are behind
+            their materialization watermark.
+
+        Args:
+            now: Current instant used as the watermark threshold.
+            limit: Maximum number of series to return.
+
+        Returns:
+            Sequence[tuple[int, int]]: Stable ``(user_id, series_id)`` pairs
+                ordered by owner and identifier.
+
+        Notes:
+            - Requires a non-deleted series with
+              ``materialized_through < now``.
+            - Archived and deleted-project series are included so their
+              watermark can advance without creating rows.
+            - Locks selected ``task_series`` rows with
+              ``FOR UPDATE SKIP LOCKED`` until the transaction ends.
+            - Does not flush or commit.
+        """
+        ...
+
+    async def list_reminder_materialization_candidates(
+        self,
+        now: datetime,
+        window_end: datetime,
+        limit: int,
+    ) -> Sequence[tuple[int, int]]:
+        """
+        List series whose reminder window may need an occurrence row.
+
+        Purpose:
+            Feed the reminder materialization job only series with enabled
+            template reminders in a dispatchable project.
+
+        Args:
+            now: Current instant marking the start of the dispatch window.
+            window_end: End of the dispatch window used as the watermark
+                threshold.
+            limit: Maximum number of series to return.
+
+        Returns:
+            Sequence[tuple[int, int]]: Stable ``(user_id, series_id)`` pairs
+                ordered by owner and identifier.
+
+        Notes:
+            - Requires a non-deleted, reminder-enabled series with
+              ``materialized_through < window_end`` and at least one enabled
+              template reminder (``series_id`` bound, not an instance rule).
+            - Archived and deleted-project series are excluded.
+            - Locks selected ``task_series`` rows with
+              ``FOR UPDATE SKIP LOCKED`` until the transaction ends.
+            - Does not flush or commit.
+        """
+        ...
+
+    async def add_exclusion(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+    ) -> None:
+        """
+        Exclude one occurrence date from a series.
+
+        Purpose:
+            Suppress a virtual instance after a ``this`` deletion without
+            creating a task row.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            occurrence_on: Original occurrence date to suppress.
+
+        Returns:
+            None: The change stays in the current unit of work.
+
+        Notes:
+            - Idempotent: a duplicate ``(series_id, occurrence_on)`` is ignored
+              through ``ON CONFLICT DO NOTHING``.
+            - The insert carries ``user_id`` and is protected by the composite
+              series foreign key.
+            - Flushes but does not commit.
+        """
+        ...
+
+    async def list_exclusions(
+        self,
+        user_id: int,
+        series_id: int,
+        start_on: date,
+        end_on: date,
+    ) -> set[date]:
+        """
+        List excluded occurrence dates in an inclusive range.
+
+        Purpose:
+            Filter virtual series projection without loading the whole series
+            history.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            start_on: First occurrence date to include.
+            end_on: Last occurrence date to include.
+
+        Returns:
+            set[date]: Owner-scoped excluded dates within the range.
+
+        Notes:
+            - Both range bounds are inclusive.
+            - Performs no writes and does not commit.
+        """
+        ...
+
+    async def has_exclusion(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+    ) -> bool:
+        """
+        Check whether one occurrence date is excluded from a series.
+
+        Purpose:
+            Prevent completing, editing, or materializing an excluded date.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            occurrence_on: Original occurrence date to check.
+
+        Returns:
+            bool: ``True`` when the owner-scoped exclusion exists.
+
+        Notes:
+            - Performs no writes and does not commit.
+        """
+        ...
+
+    async def set_materialized_through(
+        self,
+        series: TaskSeries,
+        value: datetime,
+        *,
+        force: bool = False,
+    ) -> None:
+        """
+        Advance a series materialization watermark.
+
+        Purpose:
+            Record progress of outdated materialization while preventing
+            accidental regression of the watermark.
+
+        Args:
+            series: Domain series to update.
+            value: New watermark instant.
+            force: Whether an explicit schedule reset may move the watermark
+                backwards.
+
+        Returns:
+            None: The change stays in the current unit of work.
+
+        Notes:
+            - Without ``force`` the watermark only advances; a lower or equal
+              value is a no-op.
+            - Updates the row by primary key for an already tenant-scoped
+              entity.
+            - Flushes but does not commit.
+        """
+        ...
+
+    async def truncate_series(self, series: TaskSeries, cutoff_on: date) -> None:
+        """
+        Truncate a series before one occurrence date.
+
+        Purpose:
+            Implement permanent ``this_and_following`` deletion by moving
+            ``repeat_cutoff_on`` backwards.
+
+        Args:
+            series: Domain series to truncate.
+            cutoff_on: Exclusive first date that must no longer generate
+                occurrences.
+
+        Returns:
+            None: The change stays in the current unit of work.
+
+        Notes:
+            - Uses SQL ``LEAST`` so an existing cutoff only decreases.
+            - Leaves ``repeat_count`` unchanged, so truncation works for
+              series with more than 99 occurrences.
+            - Updates the row by primary key for an already tenant-scoped
+              entity.
+            - Flushes but does not commit.
+        """
+        ...
+
 
 class ReminderRepository(Protocol):
     """
@@ -2127,6 +2354,27 @@ class ReminderRepository(Protocol):
 
         Notes:
             - Flushes but does not commit.
+        """
+        ...
+
+    async def has_sent_delivery(self, user_id: int, reminder_id: int) -> bool:
+        """
+        Check whether a reminder already has a successful delivery.
+
+        Purpose:
+            Keep project resume from re-arming a delivered single-shot
+            instance reminder.
+
+        Args:
+            user_id: Owner identifier.
+            reminder_id: Reminder identifier.
+
+        Returns:
+            bool: ``True`` when an owner-scoped delivery reached ``sent``.
+
+        Notes:
+            - Checks delivery history rather than the current reminder slot.
+            - Performs no writes and does not commit.
         """
         ...
 

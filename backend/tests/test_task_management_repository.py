@@ -2218,7 +2218,6 @@ async def test_series_task_locks_are_owner_scoped_and_ordered() -> None:
     assert session.flush_count == 0
 
 
-@pytest.mark.skip(reason="series repository cutover is Task 5")
 async def test_series_add_inserts_fresh_row_and_propagates_generated_id() -> None:
     """New series insert a fresh ORM row and propagate the generated id."""
     session = RecordingSession(assigned_ids=[31])
@@ -2285,7 +2284,6 @@ async def test_series_save_issues_update() -> None:
     assert session.flush_count == 1
 
 
-@pytest.mark.skip(reason="series repository cutover is Task 5")
 async def test_series_save_transient_delegates_to_add() -> None:
     """Saving a transient series inserts it instead of updating."""
     session = RecordingSession(assigned_ids=[41])
@@ -2739,3 +2737,270 @@ async def test_delivery_state_transitions_are_persisted() -> None:
     assert "telegram_message_id=NULL" in reactivate_sql
     assert "last_error=NULL" in reactivate_sql
     assert session.flush_count == 6
+
+
+async def test_list_active_series_excludes_soft_deleted_templates() -> None:
+    """Active series listing is tenant-scoped, non-deleted, and ordered."""
+    row = make_series(series_id=3, time_of_day=time(9, 0), starts_on=date(2026, 11, 1))
+    session = RecordingSession(results=[RecordingResult(values=[row])])
+    repository = make_series_repository(session)
+
+    series = await repository.list_active_series(USER_ID)
+    sql = compile_statement(session.statements[-1])
+
+    assert list(series) == [series_to_entity(row)]
+    assert "task_series.user_id = 7" in sql
+    assert "task_series.deleted_at IS NULL" in sql
+    assert "ORDER BY task_series.id" in sql
+
+
+async def test_materialization_candidates_include_archived_and_deleted_projects_for_watermark_advance(  # noqa: E501
+) -> None:
+    """Outdated candidates ignore project state so archived series watermarks advance."""
+    session = RecordingSession(results=[RecordingResult(values=[(7, 3), (8, 4)])])
+    repository = make_series_repository(session)
+
+    candidates = await repository.list_materialization_candidates(NOW, 10)
+    sql = compile_statement(session.statements[-1])
+
+    assert list(candidates) == [(7, 3), (8, 4)]
+    assert "SELECT task_series.user_id, task_series.id" in sql
+    assert "task_series.materialized_through < " in sql
+    assert "task_series.deleted_at IS NULL" in sql
+    assert "projects.archived_at" not in sql
+    assert "projects.deleted_at" not in sql
+    assert "ORDER BY task_series.user_id, task_series.id" in sql
+    assert "LIMIT 10" in sql
+
+
+async def test_materialization_candidates_use_for_update_skip_locked() -> None:
+    """Outdated candidates are claimed with a non-blocking row lock."""
+    session = RecordingSession(results=[RecordingResult(values=[(7, 3)])])
+    repository = make_series_repository(session)
+
+    await repository.list_materialization_candidates(NOW, 10)
+    sql = compile_statement(session.statements[-1])
+
+    assert "FOR UPDATE SKIP LOCKED" in sql
+
+
+async def test_reminder_candidates_use_template_slots_and_skip_archived_projects() -> None:
+    """Reminder candidates require enabled template reminders and active projects."""
+    window_end = NOW + timedelta(minutes=1)
+    session = RecordingSession(results=[RecordingResult(values=[(7, 3)])])
+    repository = make_series_repository(session)
+
+    candidates = await repository.list_reminder_materialization_candidates(NOW, window_end, 10)
+    sql = compile_statement(session.statements[-1])
+
+    assert list(candidates) == [(7, 3)]
+    assert "SELECT task_series.user_id, task_series.id" in sql
+    assert "EXISTS" in sql
+    assert "task_reminders.series_id = task_series.id" in sql
+    assert "task_reminders.user_id = task_series.user_id" in sql
+    assert "task_reminders.enabled IS true" in sql
+    assert "task_series.reminders_enabled IS true" in sql
+    assert "task_series.materialized_through < " in sql
+    assert "projects.archived_at IS NULL" in sql
+    assert "projects.deleted_at IS NULL" in sql
+    assert "ORDER BY task_series.user_id, task_series.id" in sql
+    assert "FOR UPDATE SKIP LOCKED" in sql
+    assert "LIMIT 10" in sql
+
+
+async def test_add_exclusion_is_idempotent_and_tenant_scoped() -> None:
+    """Exclusion inserts carry the owner and ignore duplicate occurrence dates."""
+    session = RecordingSession()
+    repository = make_series_repository(session)
+    occurrence_on = date(2026, 11, 20)
+
+    await repository.add_exclusion(USER_ID, 3, occurrence_on)
+    await repository.add_exclusion(USER_ID, 3, occurrence_on)
+
+    assert len(session.statements) == 2
+    for statement in session.statements:
+        sql = compile_statement(statement)
+        assert sql.startswith("INSERT INTO task_series_exclusions")
+        assert "(user_id, series_id, occurrence_on" in sql
+        assert "VALUES (7, 3, '2026-11-20'" in sql
+        assert "ON CONFLICT (series_id, occurrence_on) DO NOTHING" in sql
+    assert session.flush_count == 2
+
+
+async def test_list_exclusions_is_tenant_scoped_and_range_bounded() -> None:
+    """Exclusion dates are owner-scoped and bounded by an inclusive date range."""
+    start_on = date(2026, 11, 10)
+    end_on = date(2026, 11, 12)
+    session = RecordingSession(
+        results=[RecordingResult(values=[start_on, end_on])],
+    )
+    repository = make_series_repository(session)
+
+    exclusions = await repository.list_exclusions(USER_ID, 3, start_on, end_on)
+    sql = compile_statement(session.statements[-1])
+
+    assert exclusions == {start_on, end_on}
+    assert "task_series_exclusions.user_id = 7" in sql
+    assert "task_series_exclusions.series_id = 3" in sql
+    assert "task_series_exclusions.occurrence_on BETWEEN" in sql
+
+
+async def test_has_exclusion_is_tenant_scoped() -> None:
+    """Exclusion checks are owner-scoped and return a boolean."""
+    found_session = RecordingSession(results=[RecordingResult(scalar=1)])
+    found_repository = make_series_repository(found_session)
+
+    assert await found_repository.has_exclusion(USER_ID, 3, date(2026, 11, 20)) is True
+    found_sql = compile_statement(found_session.statements[-1])
+    assert "task_series_exclusions.user_id = 7" in found_sql
+    assert "task_series_exclusions.series_id = 3" in found_sql
+    assert "task_series_exclusions.occurrence_on = " in found_sql
+    assert "LIMIT 1" in found_sql
+
+    missing_session = RecordingSession(results=[RecordingResult(scalar=None)])
+    missing_repository = make_series_repository(missing_session)
+    assert await missing_repository.has_exclusion(USER_ID, 3, date(2026, 11, 20)) is False
+
+
+async def test_truncate_series_only_decreases_cutoff() -> None:
+    """Truncation keeps the earlier cutoff and never rewrites the repeat count."""
+    session = RecordingSession()
+    repository = make_series_repository(session)
+    series = make_series(
+        series_id=3,
+        starts_on=date(2026, 1, 1),
+        repeat_cutoff_on=date(2026, 12, 1),
+        materialized_through=NOW,
+    )
+
+    await repository.truncate_series(series, date(2026, 11, 20))
+    first_sql = compile_statement(session.statements[-1])
+
+    assert series.repeat_cutoff_on == date(2026, 11, 20)
+    assert "UPDATE task_series SET repeat_cutoff_on=least(" in first_sql
+    assert "'2026-11-20'" in first_sql
+    assert "task_series.id = 3" in first_sql
+    assert "repeat_count" not in first_sql
+
+    await repository.truncate_series(series, date(2026, 12, 1))
+    second_sql = compile_statement(session.statements[-1])
+
+    assert series.repeat_cutoff_on == date(2026, 11, 20)
+    assert "least(" in second_sql
+    assert "'2026-12-01'" in second_sql
+    assert session.flush_count == 2
+
+
+async def test_truncate_cutoff_is_permanent_beyond_99_occurrences() -> None:
+    """A date cutoff stays permanent for series with more than 99 occurrences."""
+    session = RecordingSession()
+    repository = make_series_repository(session)
+    starts_on = date(2026, 1, 1)
+    cutoff_on = starts_on + timedelta(days=149)
+    series = make_series(
+        series_id=3,
+        starts_on=starts_on,
+        repeat_period="day",
+        repeat_interval=1,
+        materialized_through=NOW,
+    )
+
+    await repository.truncate_series(series, cutoff_on)
+    sql = compile_statement(session.statements[-1])
+
+    assert (cutoff_on - series.starts_on).days + 1 == 150
+    assert series.repeat_cutoff_on == cutoff_on
+    assert series.repeat_count is None
+    assert "'2026-05-30'" in sql
+    assert "repeat_count" not in sql
+
+
+async def test_set_materialized_through_is_monotonic_without_force() -> None:
+    """Watermarks only advance unless an explicit force resets them."""
+    session = RecordingSession()
+    repository = make_series_repository(session)
+    series = make_series(series_id=3, materialized_through=NOW)
+
+    await repository.set_materialized_through(series, NOW - timedelta(hours=1))
+
+    assert series.materialized_through == NOW
+    assert session.statements == []
+    assert session.flush_count == 0
+
+    later = NOW + timedelta(hours=1)
+    await repository.set_materialized_through(series, later)
+    advance_sql = compile_statement(session.statements[-1])
+
+    assert series.materialized_through == later
+    assert advance_sql.startswith("UPDATE task_series SET materialized_through=")
+    assert "task_series.id = 3" in advance_sql
+    assert "task_series.materialized_through < " in advance_sql
+    assert session.flush_count == 1
+
+    forced = NOW - timedelta(hours=2)
+    await repository.set_materialized_through(series, forced, force=True)
+    force_sql = compile_statement(session.statements[-1])
+
+    assert series.materialized_through == forced
+    assert "task_series.materialized_through < " not in force_sql
+    assert session.flush_count == 2
+
+
+async def test_reminder_repository_persists_single_shot_on_add_save_and_list() -> None:
+    """Single-shot flags round-trip through reminder inserts, saves, and reads."""
+    add_session = RecordingSession(assigned_ids=[11])
+    add_repository = make_reminder_repository(add_session)
+    reminder = TaskReminderEntity(
+        user_id=USER_ID,
+        task_id=4,
+        kind="before_due",
+        single_shot=True,
+        offset_minutes=30,
+    )
+
+    added = await add_repository.add_reminder(reminder)
+
+    assert add_session.added[0].single_shot is True
+    assert added.single_shot is True
+
+    existing = make_reminder(reminder_id=9, task_id=4, single_shot=False)
+    save_session = RecordingSession(get_results=[existing])
+    save_repository = make_reminder_repository(save_session)
+    updated = TaskReminderEntity(
+        id=9,
+        user_id=USER_ID,
+        task_id=4,
+        kind="before_due",
+        single_shot=True,
+        offset_minutes=30,
+    )
+
+    await save_repository.save_reminder(updated)
+
+    assert existing.single_shot is True
+
+    listed_row = make_reminder(reminder_id=9, task_id=4, single_shot=True)
+    list_session = RecordingSession(results=[RecordingResult(values=[listed_row])])
+    list_repository = make_reminder_repository(list_session)
+
+    listed = await list_repository.list_task_reminders(USER_ID, 4)
+
+    assert [item.single_shot for item in listed] == [True]
+
+
+async def test_has_sent_delivery_detects_sent_single_shot() -> None:
+    """Sent-delivery checks are tenant-scoped and look at the delivery status."""
+    sent_session = RecordingSession(results=[RecordingResult(scalar=5)])
+    sent_repository = make_reminder_repository(sent_session)
+
+    assert await sent_repository.has_sent_delivery(USER_ID, 11) is True
+    sent_sql = compile_statement(sent_session.statements[-1])
+    assert "reminder_deliveries.user_id = 7" in sent_sql
+    assert "reminder_deliveries.reminder_id = 11" in sent_sql
+    assert "reminder_deliveries.status = 'sent'" in sent_sql
+    assert "LIMIT 1" in sent_sql
+
+    unsent_session = RecordingSession(results=[RecordingResult(scalar=None)])
+    unsent_repository = make_reminder_repository(unsent_session)
+
+    assert await unsent_repository.has_sent_delivery(USER_ID, 11) is False

@@ -654,6 +654,36 @@ class SqlAlchemyReminderRepository:
         )
         await self._session.flush()
 
+    async def has_sent_delivery(self, user_id: int, reminder_id: int) -> bool:
+        """
+        Check whether a reminder already has a successful delivery.
+
+        Purpose:
+            Keep project resume from re-arming a delivered single-shot
+            instance reminder.
+
+        Args:
+            user_id: Owner identifier.
+            reminder_id: Reminder identifier.
+
+        Returns:
+            bool: ``True`` when an owner-scoped delivery reached ``sent``.
+
+        Notes:
+            - Checks delivery history rather than the current reminder slot.
+            - Performs no writes and does not commit.
+        """
+        result = await self._session.execute(
+            select(ReminderDeliveryRow.id)
+            .where(
+                ReminderDeliveryRow.user_id == user_id,
+                ReminderDeliveryRow.reminder_id == reminder_id,
+                ReminderDeliveryRow.status == DeliveryStatus.SENT.value,
+            )
+            .limit(1)
+        )
+        return result.scalar_one_or_none() is not None
+
     async def get_delivery(
         self,
         reminder_id: int,
@@ -1012,6 +1042,7 @@ def _new_reminder_row(reminder: TaskReminder) -> TaskReminderRow:
         series_id=reminder.series_id,
         kind=reminder.kind,
         enabled=reminder.enabled,
+        single_shot=reminder.single_shot,
         offset_minutes=reminder.offset_minutes,
         interval_days=reminder.interval_days,
         time_of_day=reminder.time_of_day,
