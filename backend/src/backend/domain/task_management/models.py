@@ -24,7 +24,6 @@ from backend.domain.enums import (
     ReminderKind,
     RepeatEndType,
     RepeatPeriod,
-    TaskRecurrence,
 )
 
 
@@ -67,35 +66,85 @@ class TaskFilters:
     project_ids: tuple[int, ...] = ()
     priorities: tuple[Priority, ...] = ()
     status: Literal["all", "open", "completed", "overdue"] = "all"
-    recurrence: Literal["all", "regular", "periodic", "one_off"] = "all"
+    recurrence: Literal["all", "one_off", "recurring"] = "all"
+    repeat_period: RepeatPeriod | None = None
     query: str | None = None
     include_archived_projects: bool = False
+
+    def __post_init__(self) -> None:
+        """
+        Reject recurrence filters outside the lazy recurrence contract.
+
+        Purpose:
+            Fail fast when a caller forwards a legacy ``regular`` or
+            ``periodic`` filter that no longer has a domain meaning.
+
+        Raises:
+            ValueError: If ``recurrence`` is not ``all``, ``one_off``, or ``recurring``.
+        """
+        if self.recurrence not in ("all", "one_off", "recurring"):
+            raise ValueError(f"Unsupported recurrence filter: {self.recurrence!r}")
 
 
 @dataclass(frozen=True)
 class TaskDetail:
-    """A task with its labels, reminders, owning project, and recurrence."""
+    """A persisted task with labels, reminders, project, and series metadata."""
 
     task: Task
     labels: Sequence[Label]
     reminders: Sequence[TaskReminder]
     project: Project | None
-    recurrence: TaskRecurrence = TaskRecurrence.ONE_OFF
+    series: TaskSeries | None = None
+    repeat: RepeatRule | None = None
+    is_virtual: Literal[False] = False
+    is_exception: bool = False
+
+    def __post_init__(self) -> None:
+        """
+        Derive exception state from the task's overridden fields.
+
+        Purpose:
+            Keep ``is_exception`` consistent with the persisted override list
+            regardless of the value supplied at construction.
+        """
+        object.__setattr__(self, "is_exception", bool(self.task.overridden_fields))
+
+
+@dataclass(frozen=True)
+class VirtualTaskDetail:
+    """A computed series occurrence without a persisted task row."""
+
+    series: TaskSeries
+    labels: Sequence[Label]
+    reminders: Sequence[TaskReminder]
+    project: Project | None
+    occurrence_on: date
+    due_at: datetime
+    repeat: RepeatRule
+    is_virtual: Literal[True] = True
+    is_exception: Literal[False] = False
+
+
+TaskItem = TaskDetail | VirtualTaskDetail
 
 
 @dataclass(frozen=True)
 class TaskListCursor:
-    """Ordering key of the last task on a page."""
+    """Ordering key of the last task or series occurrence on a page."""
 
-    due_at: datetime
-    task_id: int
+    due_date: date
+    all_day: bool
+    due_time: time | None
+    source: Literal["task", "series"]
+    task_id: int | None
+    series_id: int | None
 
 
 @dataclass(frozen=True)
 class TaskPage:
-    """One page of task details with a cursor for the next page."""
+    """One page of persisted or virtual occurrences with a cursor for the next page."""
 
-    items: Sequence[TaskDetail]
+    items: Sequence[TaskItem]
     next_cursor: TaskListCursor | None
 
 

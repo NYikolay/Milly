@@ -96,17 +96,25 @@ class Project:
 
 @dataclass
 class TaskSeries:
-    """Recurring daily or periodic task template owned by a user."""
+    """Recurring task template; legacy frequency fields must not be used after Task 2."""
 
     user_id: int
     title: str
-    time_of_day: time
+    time_of_day: time | None
     timezone: str
     starts_on: date
+    materialized_through: datetime
     id: int = 0
     project_id: int | None = None
     description: str | None = None
     priority: str = "neither"
+    all_day: bool = False
+    repeat_period: str = "day"
+    repeat_interval: int = 1
+    repeat_end_type: str = "never"
+    repeat_count: int | None = None
+    repeat_until: date | None = None
+    repeat_cutoff_on: date | None = None
     frequency: str = "daily"
     interval_days: int = 1
     ends_on: date | None = None
@@ -119,12 +127,24 @@ class TaskSeries:
 
 
 @dataclass
+class TaskSeriesExclusion:
+    """Excluded occurrence date that suppresses virtual generation for a series."""
+
+    user_id: int
+    series_id: int
+    occurrence_on: date
+    id: int = 0
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+
+@dataclass
 class Task:
-    """One-off or series-generated task owned by a user."""
+    """One-off or materialized series task with local date, timezone, deadline, and overrides."""
 
     user_id: int
     title: str
     due_at: datetime
+    due_date: date
     id: int = 0
     series_id: int | None = None
     project_id: int | None = None
@@ -136,6 +156,13 @@ class Task:
     deletion_batch_id: UUID | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    due_time: time | None = None
+    all_day: bool = False
+    timezone: str = "UTC"
+    deadline_at: datetime | None = None
+    recurrence_locked: bool = False
+    original_occurrence_on: date | None = None
+    overridden_fields: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -148,6 +175,7 @@ class TaskReminder:
     task_id: int | None = None
     series_id: int | None = None
     enabled: bool = True
+    single_shot: bool = False
     offset_minutes: int | None = None
     interval_days: int | None = None
     time_of_day: time | None = None

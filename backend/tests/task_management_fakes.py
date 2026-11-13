@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import is_dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, cast
 from uuid import UUID
 
@@ -15,6 +15,7 @@ from backend.domain.entities import (
     Task,
     TaskReminder,
     TaskSeries,
+    TaskSeriesExclusion,
 )
 from backend.domain.enums import DeliveryStatus, ReminderKind, SeriesFrequency
 from backend.domain.task_management.models import ProjectReminderContext
@@ -122,6 +123,7 @@ class FakeTaskManagementRepository:
         self.labels: dict[int, Label] = {}
         self.tasks: dict[int, Any] = {}
         self.series: dict[int, Any] = {}
+        self.exclusions: dict[int, TaskSeriesExclusion] = {}
         self.reminders: dict[int, Any] = {}
         self.deliveries: dict[int, ReminderDelivery] = {}
         self.task_labels: set[tuple[int, int]] = set()
@@ -170,6 +172,7 @@ class FakeTaskManagementRepository:
             self.labels,
             self.series,
             self.tasks,
+            self.exclusions,
             self.reminders,
             self.deliveries,
         ):
@@ -182,6 +185,7 @@ class FakeTaskManagementRepository:
             "labels": dict(self.labels),
             "series": dict(self.series),
             "tasks": dict(self.tasks),
+            "exclusions": dict(self.exclusions),
             "reminders": dict(self.reminders),
             "deliveries": dict(self.deliveries),
             "task_labels": set(self.task_labels),
@@ -205,6 +209,7 @@ class FakeTaskManagementRepository:
             "labels",
             "series",
             "tasks",
+            "exclusions",
             "reminders",
             "deliveries",
         ):
@@ -270,6 +275,19 @@ class FakeTaskManagementRepository:
             series.id = self._next_id("series", self.series)
         self.series[series.id] = series
         return series
+
+    def insert_exclusion(self, exclusion: TaskSeriesExclusion) -> TaskSeriesExclusion:
+        """Insert an exclusion once per series and occurrence date."""
+        for existing in self.exclusions.values():
+            if (
+                existing.series_id == exclusion.series_id
+                and existing.occurrence_on == exclusion.occurrence_on
+            ):
+                return existing
+        if not exclusion.id:
+            exclusion.id = self._next_id("exclusion", self.exclusions)
+        self.exclusions[exclusion.id] = exclusion
+        return exclusion
 
     def insert_reminder(self, reminder: Any) -> Any:
         """Insert a reminder and return it."""
@@ -1447,17 +1465,46 @@ def make_task(
     title: str = "Task",
     description: str | None = None,
     priority: str = "neither",
-    due_at: datetime,
+    due_at: datetime | None = None,
+    due_date: date | None = None,
+    due_time: time | None = None,
+    all_day: bool = False,
+    timezone: str = "UTC",
+    deadline_at: datetime | None = None,
+    recurrence_locked: bool = False,
+    original_occurrence_on: date | None = None,
+    overridden_fields: Sequence[str] | None = None,
     completed_at: datetime | None = None,
     reminders_enabled: bool = False,
     deleted_at: datetime | None = None,
 ) -> Any:
     """Build a domain task with deterministic values.
 
+    Purpose:
+        Produce tasks with consistent local date, time, and override defaults
+        for tests of persisted and series-derived occurrences.
+
+    Args:
+        due_at: Absolute due moment; defaults to the fixed test clock.
+        due_date: Local due date; defaults to the date part of ``due_at``.
+        due_time: Local due time; defaults from ``due_at`` for timed tasks.
+        all_day: Whether the task occupies the whole local due date.
+        overridden_fields: Field names overridden on a series occurrence.
+        Other arguments mirror :class:`backend.domain.entities.Task`.
+
+    Returns:
+        Task: The constructed domain task.
+
     Notes:
         - The ``Any`` return keeps legacy ORM-row repository tests
           type-compatible until the Task 18 bridge cleanup.
+        - ``overridden_fields`` is always reassigned to a fresh list.
     """
+    resolved_due_at = due_at if due_at is not None else fixed_now()
+    resolved_due_date = due_date if due_date is not None else resolved_due_at.date()
+    resolved_due_time = due_time
+    if resolved_due_time is None and not all_day:
+        resolved_due_time = resolved_due_at.timetz().replace(tzinfo=None)
     return Task(
         id=cast(int, task_id),
         user_id=user_id,
@@ -1466,7 +1513,15 @@ def make_task(
         title=title,
         description=description,
         priority=priority,
-        due_at=due_at,
+        due_at=resolved_due_at,
+        due_date=resolved_due_date,
+        due_time=resolved_due_time,
+        all_day=all_day,
+        timezone=timezone,
+        deadline_at=deadline_at,
+        recurrence_locked=recurrence_locked,
+        original_occurrence_on=original_occurrence_on,
+        overridden_fields=list(overridden_fields or []),
         completed_at=completed_at,
         reminders_enabled=reminders_enabled,
         deleted_at=deleted_at,
@@ -1489,14 +1544,39 @@ def make_series(
     starts_on: Any = None,
     ends_on: Any = None,
     generated_through: datetime | None = None,
+    all_day: bool = False,
+    repeat_period: str = "day",
+    repeat_interval: int = 1,
+    repeat_end_type: str = "never",
+    repeat_count: int | None = None,
+    repeat_until: date | None = None,
+    repeat_cutoff_on: date | None = None,
+    materialized_through: datetime | None = None,
     reminders_enabled: bool = False,
     deleted_at: datetime | None = None,
 ) -> Any:
     """Build a domain series with deterministic values.
 
+    Purpose:
+        Produce templates with the lazy repeat defaults and a fixed
+        materialization watermark for occurrence tests.
+
+    Args:
+        repeat_period: Repeat calendar unit; defaults to ``"day"``.
+        repeat_interval: Repeat interval; defaults to ``1``.
+        repeat_end_type: Repeat end mode; defaults to ``"never"``.
+        materialized_through: Materialization watermark; defaults to the fixed
+            test clock.
+        Other arguments mirror :class:`backend.domain.entities.TaskSeries`.
+
+    Returns:
+        TaskSeries: The constructed domain series.
+
     Notes:
         - The ``Any`` return keeps legacy ORM-row repository tests
           type-compatible until the Task 18 bridge cleanup.
+        - Legacy ``frequency``, ``interval_days``, ``ends_on``, and
+          ``generated_through`` arguments remain only for the migration window.
     """
     return TaskSeries(
         id=cast(int, series_id),
@@ -1512,9 +1592,49 @@ def make_series(
         starts_on=starts_on,
         ends_on=ends_on,
         generated_through=generated_through,
+        all_day=all_day,
+        repeat_period=repeat_period,
+        repeat_interval=repeat_interval,
+        repeat_end_type=repeat_end_type,
+        repeat_count=repeat_count,
+        repeat_until=repeat_until,
+        repeat_cutoff_on=repeat_cutoff_on,
+        materialized_through=(
+            materialized_through if materialized_through is not None else fixed_now()
+        ),
         reminders_enabled=reminders_enabled,
         deleted_at=deleted_at,
         deletion_batch_id=None,
+    )
+
+
+def make_exclusion(
+    *,
+    exclusion_id: int = 0,
+    user_id: int = 7,
+    series_id: int,
+    occurrence_on: date,
+) -> TaskSeriesExclusion:
+    """
+    Build a series exclusion for one occurrence date.
+
+    Purpose:
+        Provide deterministic exclusion rows for repository and fake tests.
+
+    Args:
+        exclusion_id: Identifier to assign; ``0`` leaves it unassigned.
+        user_id: Owning user identifier.
+        series_id: Series whose occurrence is excluded.
+        occurrence_on: Original occurrence date to suppress.
+
+    Returns:
+        TaskSeriesExclusion: The constructed exclusion.
+    """
+    return TaskSeriesExclusion(
+        id=exclusion_id,
+        user_id=user_id,
+        series_id=series_id,
+        occurrence_on=occurrence_on,
     )
 
 
@@ -1526,6 +1646,7 @@ def make_reminder(
     series_id: int | None = None,
     kind: ReminderKind = ReminderKind.BEFORE_DUE,
     enabled: bool = True,
+    single_shot: bool = False,
     offset_minutes: int | None = 30,
     interval_days: int | None = None,
     time_of_day: Any = None,
@@ -1545,6 +1666,7 @@ def make_reminder(
         series_id=series_id,
         kind=kind.value,
         enabled=enabled,
+        single_shot=single_shot,
         offset_minutes=offset_minutes,
         interval_days=interval_days,
         time_of_day=time_of_day,
