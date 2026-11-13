@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Time,
     UniqueConstraint,
+    false,
     func,
     text,
     true,
@@ -86,6 +87,12 @@ class TaskReminder(Base):
         Boolean,
         server_default=true(),
         default=True,
+        nullable=False,
+    )
+    single_shot: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=false(),
+        default=False,
         nullable=False,
     )
     offset_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)

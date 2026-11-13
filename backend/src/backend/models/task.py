@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -14,12 +15,14 @@ from sqlalchemy import (
     Index,
     String,
     Text,
+    Time,
     UniqueConstraint,
     Uuid,
     false,
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.db.base import Base
@@ -35,6 +38,23 @@ class Task(Base):
     __table_args__ = (
         UniqueConstraint("id", "user_id", name="uq_tasks_id_user_id"),
         CheckConstraint(_PRIORITY_CHECK, name="priority"),
+        CheckConstraint(
+            "(all_day = true AND due_time IS NULL) OR (all_day = false AND due_time IS NOT NULL)",
+            name="all_day_due_time",
+        ),
+        CheckConstraint(
+            "deadline_at IS NULL OR series_id IS NULL",
+            name="deadline_one_off",
+        ),
+        CheckConstraint(
+            "(series_id IS NULL AND original_occurrence_on IS NULL)"
+            " OR (series_id IS NOT NULL AND original_occurrence_on IS NOT NULL)",
+            name="series_occurrence",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(overridden_fields) = 'array'",
+            name="overridden_fields_array",
+        ),
         ForeignKeyConstraint(
             ["project_id", "user_id"],
             ["projects.id", "projects.user_id"],
@@ -46,11 +66,27 @@ class Task(Base):
             ondelete="RESTRICT",
         ),
         Index(
-            "uq_tasks_series_id_due_at",
+            "uq_tasks_series_id_original_occurrence_on",
             "series_id",
-            "due_at",
+            "original_occurrence_on",
             unique=True,
             postgresql_where=text("series_id IS NOT NULL AND deleted_at IS NULL"),
+        ),
+        Index(
+            "ix_tasks_user_id_due_date_due_time_id",
+            "user_id",
+            "due_date",
+            "all_day",
+            "due_time",
+            "id",
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        Index(
+            "ix_tasks_user_id_series_id_original_occurrence_on",
+            "user_id",
+            "series_id",
+            "original_occurrence_on",
+            postgresql_where=text("deleted_at IS NULL"),
         ),
         Index(
             "ix_tasks_user_id_due_at_id",
@@ -109,6 +145,32 @@ class Task(Base):
         nullable=False,
     )
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    due_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    all_day: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=false(),
+        default=False,
+        nullable=False,
+    )
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False)
+    deadline_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    recurrence_locked: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=false(),
+        default=False,
+        nullable=False,
+    )
+    original_occurrence_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    overridden_fields: Mapped[list[str]] = mapped_column(
+        JSONB,
+        server_default=text("'[]'::jsonb"),
+        default=list,
+        nullable=False,
+    )
     completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,

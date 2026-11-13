@@ -10,6 +10,7 @@ from backend.models.task import Task
 from backend.models.task_label import TaskLabel
 from backend.models.task_reminder import TaskReminder
 from backend.models.task_series import TaskSeries
+from backend.models.task_series_exclusion import TaskSeriesExclusion
 from backend.models.telegram_profile import TelegramProfile
 from backend.models.user import User
 
@@ -24,6 +25,7 @@ __all__ = [
     "TaskLabel",
     "TaskReminder",
     "TaskSeries",
+    "TaskSeriesExclusion",
     "TelegramProfile",
     "User",
 ]

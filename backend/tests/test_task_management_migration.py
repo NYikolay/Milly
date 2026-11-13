@@ -48,6 +48,37 @@ def _load_periodic_migration() -> ModuleType:
     return module
 
 
+def _load_lazy_migration() -> ModuleType:
+    """Load the lazy recurring-tasks migration module from disk."""
+    path = Path("alembic/versions/0007_lazy_recurring_tasks.py")
+    spec = importlib.util.spec_from_file_location("migration_0007", path)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def _render_migration_sql(
+    migration: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    run: Callable[[], None],
+) -> list[str]:
+    """Render one migration step offline and return the emitted SQL statements."""
+    output = io.StringIO()
+    context = MigrationContext.configure(
+        dialect_name="postgresql",
+        opts={
+            "target_metadata": Base.metadata,
+            "as_sql": True,
+            "output_buffer": output,
+        },
+    )
+    monkeypatch.setattr(migration, "op", Operations(context))
+    run()
+    return [statement.strip() for statement in output.getvalue().split(";") if statement.strip()]
+
+
 def test_periodic_migration_chain() -> None:
     """Chain the periodic migration after the series generation index."""
     migration = _load_periodic_migration()
@@ -95,26 +126,6 @@ def test_periodic_migration_upgrade_and_downgrade_operations(
     assert any(call[0] == "execute" for call in calls)
 
 
-def _render_migration_sql(
-    migration: ModuleType,
-    monkeypatch: pytest.MonkeyPatch,
-    run: Callable[[], None],
-) -> list[str]:
-    """Render one migration step offline and return the emitted SQL statements."""
-    output = io.StringIO()
-    context = MigrationContext.configure(
-        dialect_name="postgresql",
-        opts={
-            "target_metadata": Base.metadata,
-            "as_sql": True,
-            "output_buffer": output,
-        },
-    )
-    monkeypatch.setattr(migration, "op", Operations(context))
-    run()
-    return [statement.strip() for statement in output.getvalue().split(";") if statement.strip()]
-
-
 def test_periodic_migration_renders_exact_sql(monkeypatch: pytest.MonkeyPatch) -> None:
     """Render the periodic migration offline and pin its exact SQL statements."""
     migration = _load_periodic_migration()
@@ -158,7 +169,7 @@ def test_periodic_migration_renders_exact_sql(monkeypatch: pytest.MonkeyPatch) -
     ]
 
 
-def test_generation_index_migration_chain_and_model_index() -> None:
+def test_generation_index_migration_chain_and_materialized_model_index() -> None:
     """Chain the index migration and mirror its predicate in the ORM metadata."""
     migration = _load_generation_index_migration()
     assert migration.revision == "0004_task_series_generation_idx"
@@ -166,9 +177,11 @@ def test_generation_index_migration_chain_and_model_index() -> None:
 
     table = Base.metadata.tables["task_series"]
     index = next(
-        index for index in table.indexes if index.name == "ix_task_series_generated_through_active"
+        index
+        for index in table.indexes
+        if index.name == "ix_task_series_materialized_through_active"
     )
-    assert [column.name for column in index.columns] == ["generated_through"]
+    assert [column.name for column in index.columns] == ["materialized_through"]
     assert index.dialect_options["postgresql"]["where"] is not None
 
 
@@ -231,3 +244,96 @@ def test_migration_seed_matches_spec_table_exactly() -> None:
         (14, "indigo", "Индиго", "#5B6CFF"),
         (15, "gray", "Серый", "#828282"),
     ]
+
+
+def test_migration_0007_chain_and_revision_length() -> None:
+    """Chain lazy recurring tasks directly after the Telegram Bot API revision."""
+    migration = _load_lazy_migration()
+    assert migration.revision == "0007_lazy_recurring_tasks"
+    assert migration.down_revision == "0006_telegram_bot_api_version"
+    assert len(migration.revision) <= 32
+
+
+def test_migration_0007_backfills_series_and_tasks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Backfill repeat rules, task occurrence identity, and reminder scope."""
+    migration = _load_lazy_migration()
+    statements = _render_migration_sql(migration, monkeypatch, migration.upgrade)
+    sql = "\n".join(statements)
+
+    assert "repeat_period = 'day'" in sql
+    assert "LEAST(interval_days, 99)" in sql
+    assert "repeat_end_type" in sql
+    assert "repeat_until = ends_on" in sql
+    assert "materialized_through = now()" in sql
+    assert "original_occurrence_on" in sql
+    assert "overridden_fields" in sql
+    assert "single_shot" in sql
+
+
+def test_migration_0007_preserves_existing_reminder_timezone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Backfill only single_shot on reminders and never rewrite their timezone."""
+    migration = _load_lazy_migration()
+    statements = _render_migration_sql(migration, monkeypatch, migration.upgrade)
+    reminder_updates = [
+        statement for statement in statements if statement.startswith("UPDATE task_reminders")
+    ]
+    assert reminder_updates
+    assert all("timezone" not in statement for statement in reminder_updates)
+    assert any("single_shot = true" in statement for statement in reminder_updates)
+
+
+def test_migration_0007_deletes_future_eager_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Physically remove future open eager rows before tightening constraints."""
+    migration = _load_lazy_migration()
+    statements = _render_migration_sql(migration, monkeypatch, migration.upgrade)
+    deletes = [statement for statement in statements if statement.startswith("DELETE FROM tasks")]
+    assert len(deletes) == 1
+    delete = deletes[0]
+    assert "series_id IS NOT NULL" in delete
+    assert "completed_at IS NULL" in delete
+    assert "due_at > now()" in delete
+    assert "deleted_at IS NULL" in delete
+
+
+def test_migration_0007_drops_old_columns_and_replaces_unique_index(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Drop legacy series fields and swap the series/due_at unique key."""
+    migration = _load_lazy_migration()
+    statements = _render_migration_sql(migration, monkeypatch, migration.upgrade)
+    sql = "\n".join(statements)
+
+    for column in ("frequency", "interval_days", "ends_on", "generated_through"):
+        drop_column = f"DROP COLUMN {column}"
+        assert any(
+            statement.startswith("ALTER TABLE task_series") and drop_column in statement
+            for statement in statements
+        ), f"missing {drop_column}"
+
+    assert "DROP INDEX uq_tasks_series_id_due_at" in sql
+    assert "CREATE UNIQUE INDEX uq_tasks_series_id_original_occurrence_on" in sql
+    assert "CREATE INDEX ix_tasks_user_id_due_date_due_time_id" in sql
+    assert "CREATE TABLE task_series_exclusions" in sql
+
+
+def test_migration_0007_downgrade_renders_lossy_mapping(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Render the documented lossy downgrade back to daily/periodic fields."""
+    migration = _load_lazy_migration()
+    assert "lossy" in (migration.downgrade.__doc__ or "").lower()
+
+    statements = _render_migration_sql(migration, monkeypatch, migration.downgrade)
+    sql = "\n".join(statements)
+    assert "THEN 'daily'" in sql
+    assert "ELSE 'periodic'" in sql
+    assert "interval_days" in sql
+    assert "ends_on = repeat_until" in sql
+    assert "generated_through = materialized_through" in sql
+    assert "DROP TABLE task_series_exclusions" in sql

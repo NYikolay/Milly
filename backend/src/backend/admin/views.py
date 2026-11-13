@@ -454,13 +454,17 @@ class TaskSeriesAdmin(ModelView, model=TaskSeries):
         TaskSeries.project_id,
         TaskSeries.title,
         TaskSeries.priority,
-        TaskSeries.frequency,
-        TaskSeries.interval_days,
+        TaskSeries.repeat_period,
+        TaskSeries.repeat_interval,
+        TaskSeries.repeat_end_type,
+        TaskSeries.repeat_count,
+        TaskSeries.repeat_until,
+        TaskSeries.repeat_cutoff_on,
+        TaskSeries.all_day,
         TaskSeries.time_of_day,
         TaskSeries.timezone,
         TaskSeries.starts_on,
-        TaskSeries.ends_on,
-        TaskSeries.generated_through,
+        TaskSeries.materialized_through,
         TaskSeries.reminders_enabled,
         TaskSeries.deleted_at,
         TaskSeries.created_at,
@@ -474,16 +478,17 @@ class TaskSeriesAdmin(ModelView, model=TaskSeries):
     column_sortable_list = [
         TaskSeries.id,
         TaskSeries.priority,
-        TaskSeries.frequency,
+        TaskSeries.repeat_period,
         TaskSeries.starts_on,
-        TaskSeries.ends_on,
-        TaskSeries.generated_through,
+        TaskSeries.repeat_until,
+        TaskSeries.materialized_through,
         TaskSeries.created_at,
     ]
     column_filters = [
         BooleanFilter(TaskSeries.reminders_enabled),
         AllUniqueStringValuesFilter(TaskSeries.priority),
-        AllUniqueStringValuesFilter(TaskSeries.frequency),
+        AllUniqueStringValuesFilter(TaskSeries.repeat_period),
+        AllUniqueStringValuesFilter(TaskSeries.repeat_end_type),
         ExplicitForeignKeyFilter(
             TaskSeries.user_id,
             User.id,
@@ -498,7 +503,7 @@ class TaskSeriesAdmin(ModelView, model=TaskSeries):
             title="Project",
         ),
         OperationColumnFilter(TaskSeries.starts_on),
-        OperationColumnFilter(TaskSeries.generated_through),
+        OperationColumnFilter(TaskSeries.materialized_through),
     ]
     column_default_sort = (TaskSeries.id, True)
     form_include_pk = True
