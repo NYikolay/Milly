@@ -8,6 +8,9 @@ from typing import Any, cast
 
 import pytest
 
+from backend.application.task_management.occurrence_materializer import (
+    OccurrenceMaterializer,
+)
 from backend.application.task_management.project_reminders import ProjectReminderService
 from backend.application.task_management.reminder_presenter import (
     build_reminder_widget_state,
@@ -1791,3 +1794,47 @@ async def test_project_reminder_service_pause_keeps_the_bulk_pause() -> None:
 
     assert reminder.next_run_at is None
     assert repository.save_reminder_batches == 0
+
+
+async def test_all_day_before_due_materialization_anchors_at_start_of_local_day() -> None:
+    """An all-day occurrence anchors its before-due slot at the local start of day."""
+    repository = FakeTaskManagementRepository()
+    series = make_series(
+        series_id=1,
+        user_id=USER_ID,
+        starts_on=date(2026, 11, 4),
+        all_day=True,
+        time_of_day=None,
+        timezone="Europe/Moscow",
+        materialized_through=datetime(2026, 11, 1, tzinfo=UTC),
+        reminders_enabled=True,
+    )
+    repository.insert_series(series)
+    repository.insert_reminder(
+        make_reminder(
+            user_id=USER_ID,
+            series_id=series.id,
+            kind=ReminderKind.BEFORE_DUE,
+            offset_minutes=120,
+            next_run_at=None,
+        )
+    )
+    materializer = OccurrenceMaterializer(repository, repository, repository, repository)
+    now = datetime(2026, 11, 3, 18, 59, 30, tzinfo=UTC)
+
+    task = await materializer.materialize_occurrence(
+        USER_ID,
+        series.id,
+        date(2026, 11, 4),
+        completed=False,
+        reminder_mode="due_window",
+        now=now,
+    )
+
+    assert task.all_day is True
+    assert task.due_time is None
+    instance = next(
+        reminder for reminder in repository.reminders.values() if reminder.task_id == task.id
+    )
+    assert instance.next_run_at == datetime(2026, 11, 3, 19, 0, tzinfo=UTC)
+    assert instance.single_shot is True

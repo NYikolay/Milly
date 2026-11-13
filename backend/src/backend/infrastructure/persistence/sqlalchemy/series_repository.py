@@ -6,9 +6,10 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from backend.domain.entities import Label, Task, TaskSeries
 from backend.domain.task_management.policies import HORIZON_DAYS
@@ -567,6 +568,8 @@ class SqlAlchemySeriesRepository:
         self,
         now: datetime,
         limit: int,
+        *,
+        after: tuple[int, int] | None = None,
     ) -> Sequence[tuple[int, int]]:
         """
         List series whose outdated occurrences may need materialization.
@@ -578,6 +581,8 @@ class SqlAlchemySeriesRepository:
         Args:
             now: Current instant used as the watermark threshold.
             limit: Maximum number of series to return.
+            after: Exclusive ``(user_id, series_id)`` keyset cursor from the
+                previous page.
 
         Returns:
             Sequence[tuple[int, int]]: Stable ``(user_id, series_id)`` pairs
@@ -588,17 +593,20 @@ class SqlAlchemySeriesRepository:
               ``materialized_through < now``.
             - Archived and deleted-project series are included so their
               watermark can advance without creating rows.
+            - Keyset pagination lets the job drain every eligible series even
+              when more than ``limit`` rows are behind their watermark.
             - Locks selected ``task_series`` rows with
               ``FOR UPDATE SKIP LOCKED`` until the transaction ends.
             - Does not flush or commit.
         """
+        statement = select(TaskSeriesRow.user_id, TaskSeriesRow.id).where(
+            TaskSeriesRow.deleted_at.is_(None),
+            TaskSeriesRow.materialized_through < now,
+        )
+        if after is not None:
+            statement = statement.where(_after_series_cursor(after))
         result = await self._session.execute(
-            select(TaskSeriesRow.user_id, TaskSeriesRow.id)
-            .where(
-                TaskSeriesRow.deleted_at.is_(None),
-                TaskSeriesRow.materialized_through < now,
-            )
-            .order_by(TaskSeriesRow.user_id, TaskSeriesRow.id)
+            statement.order_by(TaskSeriesRow.user_id, TaskSeriesRow.id)
             .limit(limit)
             .with_for_update(skip_locked=True)
         )
@@ -609,6 +617,8 @@ class SqlAlchemySeriesRepository:
         now: datetime,
         window_end: datetime,
         limit: int,
+        *,
+        after: tuple[int, int] | None = None,
     ) -> Sequence[tuple[int, int]]:
         """
         List series whose reminder window may need an occurrence row.
@@ -622,6 +632,8 @@ class SqlAlchemySeriesRepository:
             window_end: End of the dispatch window used as the watermark
                 threshold.
             limit: Maximum number of series to return.
+            after: Exclusive ``(user_id, series_id)`` keyset cursor from the
+                previous page.
 
         Returns:
             Sequence[tuple[int, int]]: Stable ``(user_id, series_id)`` pairs
@@ -632,6 +644,9 @@ class SqlAlchemySeriesRepository:
               ``materialized_through < window_end`` and at least one enabled
               template reminder (``series_id`` bound, not an instance rule).
             - Archived and deleted-project series are excluded.
+            - Keyset pagination lets the job drain every eligible series even
+              though near-permanent eligibility would otherwise starve later
+              series behind a deterministic ``LIMIT``.
             - Template slots are computed by the caller, so ``now`` marks the
               window start while the query bounds the watermark by
               ``window_end``.
@@ -652,19 +667,20 @@ class SqlAlchemySeriesRepository:
             )
             .exists()
         )
+        statement = select(TaskSeriesRow.user_id, TaskSeriesRow.id).where(
+            TaskSeriesRow.deleted_at.is_(None),
+            TaskSeriesRow.reminders_enabled.is_(True),
+            TaskSeriesRow.materialized_through < window_end,
+            or_(
+                TaskSeriesRow.project_id.is_(None),
+                TaskSeriesRow.project_id.in_(active_project_ids),
+            ),
+            template_reminder_exists,
+        )
+        if after is not None:
+            statement = statement.where(_after_series_cursor(after))
         result = await self._session.execute(
-            select(TaskSeriesRow.user_id, TaskSeriesRow.id)
-            .where(
-                TaskSeriesRow.deleted_at.is_(None),
-                TaskSeriesRow.reminders_enabled.is_(True),
-                TaskSeriesRow.materialized_through < window_end,
-                or_(
-                    TaskSeriesRow.project_id.is_(None),
-                    TaskSeriesRow.project_id.in_(active_project_ids),
-                ),
-                template_reminder_exists,
-            )
-            .order_by(TaskSeriesRow.user_id, TaskSeriesRow.id)
+            statement.order_by(TaskSeriesRow.user_id, TaskSeriesRow.id)
             .limit(limit)
             .with_for_update(skip_locked=True)
         )
@@ -861,6 +877,35 @@ class SqlAlchemySeriesRepository:
             .execution_options(synchronize_session=False)
         )
         await self._session.flush()
+
+
+def _after_series_cursor(after: tuple[int, int]) -> ColumnElement[bool]:
+    """
+    Build the keyset predicate for stable series candidate pages.
+
+    Purpose:
+        Let materialization jobs walk past a deterministic page boundary
+        without re-reading or starving previously selected series.
+
+    Args:
+        after: Exclusive ``(user_id, series_id)`` cursor pair.
+
+    Returns:
+        ColumnElement[bool]: SQL predicate selecting only later series rows.
+
+    Notes:
+        - Ordering is ``(user_id, series_id)`` ascending, so the predicate is
+          a lexicographic "greater than" comparison.
+        - Performs no I/O.
+    """
+    after_user_id, after_series_id = after
+    return or_(
+        TaskSeriesRow.user_id > after_user_id,
+        and_(
+            TaskSeriesRow.user_id == after_user_id,
+            TaskSeriesRow.id > after_series_id,
+        ),
+    )
 
 
 def _new_series_row(series: TaskSeries) -> TaskSeriesRow:

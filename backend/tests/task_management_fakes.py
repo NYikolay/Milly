@@ -152,7 +152,15 @@ class FakeTaskManagementRepository:
         self.post_write_errors: dict[int, Exception] = {}
         self.task_errors: set[int] = set()
         self.on_claim: Callable[[], None] | None = None
+        self.on_add_task_occurrence: Callable[[Any], None] | None = None
         self.events: list[tuple[str, int | None]] = []
+        self.locked_series_reads: list[int] = []
+        self.materialization_candidate_calls: list[
+            tuple[datetime, int, tuple[int, int] | None]
+        ] = []
+        self.reminder_candidate_calls: list[
+            tuple[datetime, datetime, int, tuple[int, int] | None]
+        ] = []
         self._next_ids: dict[str, int] = {}
         self._transaction_state: dict[str, Any] | None = None
 
@@ -1105,6 +1113,10 @@ class FakeTaskManagementRepository:
         include_deleted: bool = False,
     ) -> Any:
         """Return a series owned by a user, including soft-deleted rows on demand."""
+        if for_update:
+            self.locked_series_reads.append(series_id)
+            if series_id in self.blocked_series_ids:
+                return None
         series = self.series.get(series_id)
         if series is None or series.user_id != user_id:
             return None
@@ -1303,24 +1315,33 @@ class FakeTaskManagementRepository:
         self,
         now: datetime,
         limit: int,
+        *,
+        after: tuple[int, int] | None = None,
     ) -> Sequence[tuple[int, int]]:
-        """List series behind their materialization watermark."""
-        return sorted(
+        """List series behind their materialization watermark after a cursor."""
+        self.materialization_candidate_calls.append((now, limit, after))
+        pairs = sorted(
             (
                 (series.user_id, series.id)
                 for series in self.series.values()
                 if series.deleted_at is None and series.materialized_through < now
             ),
             key=lambda pair: pair,
-        )[:limit]
+        )
+        if after is not None:
+            pairs = [pair for pair in pairs if pair > after]
+        return pairs[:limit]
 
     async def list_reminder_materialization_candidates(
         self,
         now: datetime,
         window_end: datetime,
         limit: int,
+        *,
+        after: tuple[int, int] | None = None,
     ) -> Sequence[tuple[int, int]]:
-        """List reminder-enabled series behind the reminder window."""
+        """List reminder-enabled series behind the reminder window after a cursor."""
+        self.reminder_candidate_calls.append((now, window_end, limit, after))
         candidates: list[tuple[int, int]] = []
         for series in self.series.values():
             if (
@@ -1338,7 +1359,10 @@ class FakeTaskManagementRepository:
             )
             if has_template_reminder:
                 candidates.append((series.user_id, series.id))
-        return sorted(candidates)[:limit]
+        pairs = sorted(candidates)
+        if after is not None:
+            pairs = [pair for pair in pairs if pair > after]
+        return pairs[:limit]
 
     async def add_exclusion(
         self,
@@ -1487,6 +1511,8 @@ class FakeTaskManagementRepository:
     async def add_task_occurrence(self, task: Any) -> Any:
         """Persist one occurrence idempotently by series and original date."""
         self._begin_transaction()
+        if self.on_add_task_occurrence is not None:
+            self.on_add_task_occurrence(task)
         existing = await self.get_task_by_series_occurrence(
             task.user_id,
             task.series_id,

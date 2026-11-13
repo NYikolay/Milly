@@ -1806,6 +1806,8 @@ class SeriesRepository(Protocol):
         self,
         now: datetime,
         limit: int,
+        *,
+        after: tuple[int, int] | None = None,
     ) -> Sequence[tuple[int, int]]:
         """
         List series whose outdated occurrences may need materialization.
@@ -1817,6 +1819,8 @@ class SeriesRepository(Protocol):
         Args:
             now: Current instant used as the watermark threshold.
             limit: Maximum number of series to return.
+            after: Exclusive ``(user_id, series_id)`` keyset cursor from the
+                previous page.
 
         Returns:
             Sequence[tuple[int, int]]: Stable ``(user_id, series_id)`` pairs
@@ -1827,6 +1831,8 @@ class SeriesRepository(Protocol):
               ``materialized_through < now``.
             - Archived and deleted-project series are included so their
               watermark can advance without creating rows.
+            - Keyset pagination lets the job drain every eligible series even
+              when more than ``limit`` rows are behind their watermark.
             - Locks selected ``task_series`` rows with
               ``FOR UPDATE SKIP LOCKED`` until the transaction ends.
             - Does not flush or commit.
@@ -1838,6 +1844,8 @@ class SeriesRepository(Protocol):
         now: datetime,
         window_end: datetime,
         limit: int,
+        *,
+        after: tuple[int, int] | None = None,
     ) -> Sequence[tuple[int, int]]:
         """
         List series whose reminder window may need an occurrence row.
@@ -1851,6 +1859,8 @@ class SeriesRepository(Protocol):
             window_end: End of the dispatch window used as the watermark
                 threshold.
             limit: Maximum number of series to return.
+            after: Exclusive ``(user_id, series_id)`` keyset cursor from the
+                previous page.
 
         Returns:
             Sequence[tuple[int, int]]: Stable ``(user_id, series_id)`` pairs
@@ -1861,6 +1871,9 @@ class SeriesRepository(Protocol):
               ``materialized_through < window_end`` and at least one enabled
               template reminder (``series_id`` bound, not an instance rule).
             - Archived and deleted-project series are excluded.
+            - Keyset pagination lets the job drain every eligible series even
+              though near-permanent eligibility would otherwise starve later
+              series behind a deterministic ``LIMIT``.
             - Locks selected ``task_series`` rows with
               ``FOR UPDATE SKIP LOCKED`` until the transaction ends.
             - Does not flush or commit.

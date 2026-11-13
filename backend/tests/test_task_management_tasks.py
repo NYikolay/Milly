@@ -1390,3 +1390,55 @@ def replace_exclusion(
         series_id=series_id,
         occurrence_on=occurrence_on,
     )
+
+
+async def test_complete_materialized_series_occurrence_cancels_deliveries() -> None:
+    """Completing a materialized occurrence stamps it and cancels its deliveries."""
+    from backend.application.task_management.occurrence_materializer import (
+        OccurrenceMaterializer,
+    )
+
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=TARGET,
+            time_of_day=time(13, 0),
+            timezone="UTC",
+            materialized_through=fixed_now(),
+            reminders_enabled=True,
+        )
+    )
+    materializer = OccurrenceMaterializer(repository, repository, repository, repository)
+    occurrence = await materializer.materialize_occurrence(
+        USER_ID,
+        series.id,
+        TARGET,
+        completed=False,
+        reminder_mode="none",
+        now=fixed_now(),
+    )
+    reminder = repository.insert_reminder(
+        make_reminder(
+            reminder_id=99,
+            task_id=occurrence.id,
+            next_run_at=fixed_now() + timedelta(minutes=30),
+        )
+    )
+    delivery = repository.insert_delivery(
+        make_delivery(
+            delivery_id=99,
+            reminder_id=reminder.id,
+            scheduled_for=fixed_now() + timedelta(minutes=30),
+        )
+    )
+    service = make_service(repository)
+
+    detail = await service.complete(USER_ID, occurrence.id)
+
+    assert detail.task.completed_at == fixed_now()
+    assert occurrence.original_occurrence_on == TARGET
+    assert reminder.next_run_at is None
+    assert delivery.status == "cancelled"
+    assert len(repository.tasks) == 1
