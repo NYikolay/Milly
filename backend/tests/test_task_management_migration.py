@@ -301,6 +301,34 @@ def test_migration_0007_deletes_future_eager_rows(
     assert "deleted_at IS NULL" in delete
 
 
+def test_migration_0007_soft_deletes_duplicate_occurrences_before_unique_index(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Normalize legacy duplicate local dates before the occurrence unique index."""
+    migration = _load_lazy_migration()
+    statements = _render_migration_sql(migration, monkeypatch, migration.upgrade)
+    dedup_positions = [
+        position
+        for position, statement in enumerate(statements)
+        if statement.startswith("UPDATE tasks AS duplicate")
+    ]
+    assert len(dedup_positions) == 1
+    dedup = statements[dedup_positions[0]]
+    assert "deleted_at = now()" in dedup
+    assert "deletion_batch_id = '00000000-0000-0000-0000-000000000007'::uuid" in dedup
+    assert "keeper.series_id = duplicate.series_id" in dedup
+    assert "keeper.due_date = duplicate.due_date" in dedup
+    assert "keeper.id < duplicate.id" in dedup
+    assert dedup.startswith("UPDATE")
+
+    index_position = next(
+        position
+        for position, statement in enumerate(statements)
+        if statement.startswith("CREATE UNIQUE INDEX uq_tasks_series_id_original_occurrence_on")
+    )
+    assert dedup_positions[0] < index_position
+
+
 def test_migration_0007_drops_old_columns_and_replaces_unique_index(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

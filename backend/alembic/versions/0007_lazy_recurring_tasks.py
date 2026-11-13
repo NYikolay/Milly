@@ -32,6 +32,9 @@ def upgrade() -> None:
         - Legacy periodic intervals above 99 are clamped to 99.
         - Existing reminder timezones are preserved; only ``single_shot`` is
           backfilled.
+        - Lossy legacy normalization: duplicate non-deleted series rows sharing
+          one local ``due_date`` are soft-deleted, keeping the lowest ``id``
+          (oldest history) with a fixed deletion batch UUID.
         - Check constraint names omit the ``ck_`` prefix so the configured
           naming convention renders the final identifiers.
     """
@@ -157,6 +160,23 @@ def upgrade() -> None:
         " AND completed_at IS NULL"
         " AND due_at > now()"
         " AND deleted_at IS NULL"
+    )
+    # Documented lossy legacy normalization: old generation could leave several
+    # non-deleted rows for one series/local date after a time change. Soft-delete
+    # every duplicate except the lowest id, which is the oldest history row.
+    op.execute(
+        "UPDATE tasks AS duplicate"
+        " SET deleted_at = now(),"
+        " deletion_batch_id = '00000000-0000-0000-0000-000000000007'::uuid"
+        " WHERE duplicate.series_id IS NOT NULL"
+        " AND duplicate.deleted_at IS NULL"
+        " AND EXISTS ("
+        "  SELECT 1 FROM tasks keeper"
+        "  WHERE keeper.series_id = duplicate.series_id"
+        "    AND keeper.due_date = duplicate.due_date"
+        "    AND keeper.deleted_at IS NULL"
+        "    AND keeper.id < duplicate.id"
+        " )"
     )
 
     op.alter_column("task_series", "repeat_period", nullable=False)
