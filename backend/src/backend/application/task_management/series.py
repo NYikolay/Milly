@@ -563,12 +563,15 @@ class SeriesService:
 
         Raises:
             NotFoundError: If the series does not exist for this user.
-            BadRequestError: If ``occurrence_on`` is not on the current
-                recurrence grid.
+            BadRequestError: If ``occurrence_on`` is neither on the current
+                recurrence grid nor a non-deleted persisted occurrence.
 
         Notes:
             - Truncating at the first occurrence is equivalent to deleting the
               whole series.
+            - A persisted occurrence retained after a repeat narrowing remains
+              a valid truncation date even when it is outside the current
+              ``repeat.end``.
             - Never changes ``repeat_count``, so the cutoff works beyond the
               99-occurrence count limit.
             - Cancels reminder slots and active deliveries for affected tasks.
@@ -577,7 +580,13 @@ class SeriesService:
         series = await self._require_series(user_id, series_id, for_update=True)
         rule = _repeat_rule(series)
         if not self._is_grid_occurrence(rule, series.starts_on, occurrence_on):
-            raise BadRequestError(_GRID_ERROR)
+            persisted = await self._task_repository.get_task_by_series_occurrence(
+                user_id,
+                series.id,
+                occurrence_on,
+            )
+            if persisted is None:
+                raise BadRequestError(_GRID_ERROR)
         if occurrence_on == series.starts_on:
             await self._delete_all_locked(user_id, series, now)
             await self._unit_of_work.flush()
@@ -789,6 +798,8 @@ class SeriesService:
         Notes:
             - Completed tasks never receive active instance reminders.
             - Instance reminders created from a template are single-shot.
+            - Template scheduled reminders are retargeted to a changed series
+              timezone before any toggle-driven return.
             - Skips tasks that override ``reminders`` or
               ``reminders_enabled``.
             - Does not commit.
@@ -806,12 +817,6 @@ class SeriesService:
                 )
             await self._rebuild_instance_reminders(user_id, series, now=now)
             return
-        if toggle_changed:
-            if series.reminders_enabled:
-                await self._rebuild_instance_reminders(user_id, series, now=now)
-            else:
-                await self._cancel_instance_reminders(user_id, series.id)
-            return
         if timezone_changed:
             for template in await self._reminder_repository.list_series_reminders(
                 user_id,
@@ -820,6 +825,11 @@ class SeriesService:
                 if template.kind == ReminderKind.SCHEDULED.value:
                     template.timezone = series.timezone
                     await self._reminder_repository.save_reminder(template)
+        if toggle_changed:
+            if series.reminders_enabled:
+                await self._rebuild_instance_reminders(user_id, series, now=now)
+            else:
+                await self._cancel_instance_reminders(user_id, series.id)
 
     async def _rebuild_instance_reminders(
         self,

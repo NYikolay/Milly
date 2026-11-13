@@ -251,6 +251,63 @@ async def test_timezone_update_affects_template_and_future_virtual_only() -> Non
     assert template.timezone == "Europe/Moscow"
 
 
+async def test_combined_timezone_and_toggle_retargets_template_reminder() -> None:
+    """Retarget template reminder timezones even when the toggle also changes."""
+    repository = FakeTaskManagementRepository()
+    service = make_service(repository)
+    series = await create_series(
+        service,
+        repository=repository,
+        reminders=(
+            ReminderInput(
+                ReminderKind.SCHEDULED,
+                interval_days=1,
+                time_of_day=time(9, 0),
+            ),
+        ),
+        reminders_enabled=False,
+    )
+    due_at = datetime(2026, 11, 5, 9, 0, tzinfo=UTC)
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            series_id=series.id,
+            original_occurrence_on=date(2026, 11, 5),
+            due_date=date(2026, 11, 5),
+            due_time=time(9, 0),
+            due_at=due_at,
+            timezone="UTC",
+            reminders_enabled=False,
+        )
+    )
+    repository.insert_reminder(
+        make_reminder(
+            reminder_id=10,
+            task_id=task.id,
+            kind=ReminderKind.SCHEDULED,
+            interval_days=1,
+            time_of_day=time(9, 0),
+            timezone="UTC",
+            next_run_at=due_at,
+        )
+    )
+
+    updated = await service.update(
+        USER_ID,
+        series.id,
+        timezone="Europe/Moscow",
+        reminders_enabled=True,
+        now=fixed_now(),
+    )
+
+    assert updated.timezone == "Europe/Moscow"
+    template = next(item for item in repository.reminders.values() if item.series_id == series.id)
+    assert template.timezone == "Europe/Moscow"
+    assert task.timezone == "UTC"
+    instance_reminders = [item for item in repository.reminders.values() if item.task_id == task.id]
+    assert [(item.timezone, item.next_run_at) for item in instance_reminders] == [("UTC", due_at)]
+
+
 async def test_project_update_propagates_to_all_series_tasks() -> None:
     """A project edit moves the template and every materialized task."""
     repository = FakeTaskManagementRepository()
@@ -378,6 +435,45 @@ async def test_truncate_survives_repeat_expansion() -> None:
 
     assert updated.repeat_period == RepeatPeriod.YEAR.value
     assert updated.repeat_cutoff_on == cutoff
+
+
+async def test_truncate_accepts_persisted_occurrence_after_repeat_until_narrowing() -> None:
+    """Retained history after a repeat narrowing can still truncate the series."""
+    repository = FakeTaskManagementRepository()
+    service = make_service(repository)
+    series = await create_series(
+        service,
+        repository=repository,
+        repeat=daily_rule(until=date(2026, 11, 20)),
+    )
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            series_id=series.id,
+            original_occurrence_on=date(2026, 11, 10),
+            due_date=date(2026, 11, 10),
+            due_time=time(9, 0),
+            due_at=datetime(2026, 11, 10, 9, 0, tzinfo=UTC),
+        )
+    )
+    await service.update(
+        USER_ID,
+        series.id,
+        repeat=daily_rule(until=date(2026, 11, 5)),
+        now=fixed_now(),
+    )
+    assert series.repeat_until == date(2026, 11, 5)
+    assert task.deleted_at is None
+
+    await service.truncate(
+        USER_ID,
+        series.id,
+        date(2026, 11, 10),
+        fixed_now(),
+    )
+
+    assert series.repeat_cutoff_on == date(2026, 11, 10)
+    assert task.deleted_at == fixed_now()
 
 
 async def test_truncate_first_occurrence_equals_delete_all() -> None:
