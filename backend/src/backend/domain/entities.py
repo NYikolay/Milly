@@ -145,6 +145,7 @@ class Task:
     title: str
     due_at: datetime
     due_date: date
+    due_time: time | None
     id: int = 0
     series_id: int | None = None
     project_id: int | None = None
@@ -156,7 +157,6 @@ class Task:
     deletion_batch_id: UUID | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
-    due_time: time | None = None
     all_day: bool = False
     timezone: str = "UTC"
     deadline_at: datetime | None = None

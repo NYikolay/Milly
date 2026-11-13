@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from dataclasses import fields
+from dataclasses import MISSING, fields
 from datetime import date
 from typing import Any, cast
 
@@ -43,6 +43,13 @@ def test_task_exposes_all_day_deadline_and_override_fields() -> None:
     assert (task.all_day, task.due_time, task.timezone) == (True, None, "UTC")
     assert task.deadline_at is None and task.recurrence_locked is False
     assert task.overridden_fields == []
+
+
+def test_task_due_time_is_required() -> None:
+    """A task must supply due_time so timed and all-day rules stay explicit."""
+    due_time_field = next(item for item in fields(Task) if item.name == "due_time")
+    assert due_time_field.default is MISSING
+    assert due_time_field.default_factory is MISSING
 
 
 def test_task_series_exposes_repeat_cutoff_and_materialized_through() -> None:
