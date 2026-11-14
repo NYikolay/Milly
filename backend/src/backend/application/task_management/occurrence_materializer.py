@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date, datetime, time, timedelta
 from typing import Literal
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from backend.application.ports.task_management import (
     ProjectRepository,
@@ -198,6 +198,7 @@ class OccurrenceMaterializer:
         if existing is not None:
             if completed and existing.completed_at is None:
                 existing.completed_at = now
+                existing.updated_at = now
                 await self._reminder_repository.cancel_task_reminders(user_id, existing.id)
                 await self._task_repository.save_task(existing)
             return existing
@@ -222,7 +223,7 @@ class OccurrenceMaterializer:
         await self._validate_occurrence(series, rule, occurrence_on)
         try:
             due_at = self._due_at(series, occurrence_on)
-        except (ValueError, OverflowError) as error:
+        except (ValueError, OverflowError, ZoneInfoNotFoundError) as error:
             raise NotFoundError(
                 _OCCURRENCE_NOT_FOUND,
                 description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
@@ -245,6 +246,8 @@ class OccurrenceMaterializer:
             overridden_fields=[],
             completed_at=now if completed else None,
             reminders_enabled=series.reminders_enabled,
+            created_at=now,
+            updated_at=now,
         )
         created, inserted = await self._task_repository.add_task_occurrence(task)
         if not inserted:
@@ -553,9 +556,13 @@ class OccurrenceMaterializer:
             - Scheduled reminders also inspect the previous occurrence so a
               slot moved forward onto the next occurrence is still detected.
             - Dates outside the supported grid are ignored.
+            - An unresolvable stored series timezone yields no targets.
             - Performs no writes.
         """
-        zone = ZoneInfo(series.timezone)
+        try:
+            zone = ZoneInfo(series.timezone)
+        except ZoneInfoNotFoundError:
+            return {}
         dates: set[date] = set()
         window_start_date = now.astimezone(zone).date()
         window_end_date = window_end.astimezone(zone).date()
@@ -586,7 +593,7 @@ class OccurrenceMaterializer:
                 continue
             try:
                 due_at = self._due_at(series, occurrence_on)
-            except ValueError, OverflowError:
+            except ValueError, OverflowError, ZoneInfoNotFoundError:
                 continue
             for template in templates:
                 slot = await self._reminder_slot(
@@ -636,9 +643,13 @@ class OccurrenceMaterializer:
         Notes:
             - Excluded and existing dates stay in the collected list so they
               count toward the cap and the watermark still advances past them.
+            - An unresolvable stored series timezone yields no occurrences.
             - Performs no writes.
         """
-        zone = ZoneInfo(series.timezone)
+        try:
+            zone = ZoneInfo(series.timezone)
+        except ZoneInfoNotFoundError:
+            return [], False
         start_date = series.materialized_through.astimezone(zone).date()
         end_date = now.astimezone(zone).date()
         current = occurrence_on_or_after(rule, series.starts_on, start_date)
@@ -649,7 +660,7 @@ class OccurrenceMaterializer:
                 break
             try:
                 due_at = self._due_at(series, current)
-            except ValueError, OverflowError:
+            except ValueError, OverflowError, ZoneInfoNotFoundError:
                 current = next_occurrence(rule, series.starts_on, current)
                 continue
             if series.materialized_through < due_at <= now:
@@ -660,7 +671,7 @@ class OccurrenceMaterializer:
         if len(occurrences) == limit and current is not None and current <= end_date:
             try:
                 has_more = self._due_at(series, current) <= now
-            except ValueError, OverflowError:
+            except ValueError, OverflowError, ZoneInfoNotFoundError:
                 has_more = False
         return occurrences, has_more
 
@@ -886,10 +897,12 @@ class OccurrenceMaterializer:
             - Queries exclusions through the series repository but performs no
               writes.
         """
-        zone = ZoneInfo(series.timezone)
         wall_time = template.time_of_day or time(0, 0)
-        anchor = due_at if not series.all_day else self._occurrence_anchor(series, occurrence_on)
         try:
+            zone = ZoneInfo(series.timezone)
+            anchor = (
+                due_at if not series.all_day else self._occurrence_anchor(series, occurrence_on)
+            )
             slot = first_scheduled_time(
                 due_at=anchor,
                 time_of_day=wall_time,
@@ -905,7 +918,7 @@ class OccurrenceMaterializer:
                     return None
                 effective_on = next_on
                 slot = localize_wall_time(effective_on, wall_time, zone)
-        except ValueError, OverflowError:
+        except ValueError, OverflowError, ZoneInfoNotFoundError:
             return None
         if series.repeat_cutoff_on is not None and effective_on >= series.repeat_cutoff_on:
             return None

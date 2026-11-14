@@ -18,7 +18,7 @@ from backend.api.task_schemas import (
     TaskLabelResponse,
     TaskListResponse,
     TaskResponse,
-    UntilRepeatEnd,
+    UntilRepeatEndResponse,
 )
 from backend.domain.entities import ColorPalette, Label, TaskReminder, TaskSeries
 from backend.domain.enums import Priority, ReminderKind, RepeatEndType, RepeatPeriod
@@ -59,19 +59,23 @@ def reminder_response(reminder: TaskReminder) -> ReminderResponse:
     )
 
 
-def _repeat_end_response(end: RepeatEnd) -> NeverRepeatEnd | AfterCountRepeatEnd | UntilRepeatEnd:
+def _repeat_end_response(
+    end: RepeatEnd,
+) -> NeverRepeatEnd | AfterCountRepeatEnd | UntilRepeatEndResponse:
     """
     Map one domain repeat end onto its API response variant.
 
     Purpose:
-        Preserve the discriminated ``type`` wire shape used by requests.
+        Preserve the discriminated ``type`` wire shape used by requests
+        without re-applying request-only supported-date validation to stored
+        history.
 
     Args:
         end: Domain repeat end condition.
 
     Returns:
-        NeverRepeatEnd | AfterCountRepeatEnd | UntilRepeatEnd: The matching
-            response variant.
+        NeverRepeatEnd | AfterCountRepeatEnd | UntilRepeatEndResponse: The
+            matching response variant.
 
     Notes:
         - Domain validation guarantees the required count or until date is
@@ -80,7 +84,7 @@ def _repeat_end_response(end: RepeatEnd) -> NeverRepeatEnd | AfterCountRepeatEnd
     if end.type is RepeatEndType.AFTER_COUNT:
         return AfterCountRepeatEnd(count=cast(int, end.count))
     if end.type is RepeatEndType.UNTIL:
-        return UntilRepeatEnd(date=cast(date, end.until))
+        return UntilRepeatEndResponse(date=cast(date, end.until))
     return NeverRepeatEnd()
 
 

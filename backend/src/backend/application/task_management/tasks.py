@@ -493,6 +493,7 @@ class TaskService:
         task = await self._require_task(user_id, task_id, for_update=True)
         if task.completed_at is None:
             task.completed_at = now
+            task.updated_at = now
             await self._reminder_repository.cancel_task_reminders(user_id, task.id)
             await self._repository.save_task(task)
         await self._unit_of_work.flush()

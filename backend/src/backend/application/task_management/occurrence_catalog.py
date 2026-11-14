@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, datetime
+from zoneinfo import ZoneInfoNotFoundError
 
 from backend.application.ports.collaborators import ProjectReader
 from backend.application.ports.task_management import SeriesRepository, TaskRepository
@@ -165,7 +166,7 @@ class OccurrenceCatalog:
                     series,
                     projected_dates,
                 )
-            except ValueError, OverflowError:
+            except ValueError, OverflowError, ZoneInfoNotFoundError:
                 continue
             occurrences.extend(
                 detail for detail in details if filters.status != "overdue" or detail.due_at < now
@@ -231,7 +232,7 @@ class OccurrenceCatalog:
             return None
         try:
             return await self._details.detail_virtual(user_id, series, occurrence_on)
-        except ValueError, OverflowError:
+        except ValueError, OverflowError, ZoneInfoNotFoundError:
             return None
 
     def _project_is_visible(

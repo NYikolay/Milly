@@ -375,6 +375,7 @@ class TaskMutationService:
                 now=now,
                 single_shot=True,
             )
+            task.updated_at = now
             await self._repository.save_task(task)
             await self._series_operations.create_from_task(
                 user_id,
@@ -392,6 +393,7 @@ class TaskMutationService:
                 reminders=reminders,
                 now=now,
             )
+        task.updated_at = now
         await self._repository.save_task(task)
         await self._unit_of_work.flush()
         return await self._details.detail(user_id, task)
@@ -511,6 +513,7 @@ class TaskMutationService:
                 reminders=reminders,
                 now=now,
             )
+        task.updated_at = now
         await self._repository.save_task(task)
         await self._unit_of_work.flush()
         return await self._details.detail(user_id, task)
@@ -683,6 +686,7 @@ class TaskMutationService:
                 reminder,
                 next_run_at,
             )
+        task.updated_at = resolved_now
         await self._repository.save_task(task)
         await self._unit_of_work.flush()
         return await self._details.detail(user_id, task)

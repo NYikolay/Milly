@@ -365,3 +365,35 @@ def test_migration_0007_downgrade_renders_lossy_mapping(
     assert "ends_on = repeat_until" in sql
     assert "generated_through = materialized_through" in sql
     assert "DROP TABLE task_series_exclusions" in sql
+
+
+def test_migration_0007_downgrade_deduplicates_due_at_before_unique_index(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Normalize duplicate series due instants before restoring the old unique key."""
+    migration = _load_lazy_migration()
+    docstring = (migration.downgrade.__doc__ or "").lower()
+    assert "lossy" in docstring
+    assert "duplicate" in docstring
+
+    statements = _render_migration_sql(migration, monkeypatch, migration.downgrade)
+    dedup_positions = [
+        position
+        for position, statement in enumerate(statements)
+        if statement.startswith("UPDATE tasks AS duplicate")
+    ]
+    assert len(dedup_positions) == 1
+    dedup = statements[dedup_positions[0]]
+    assert "deleted_at = now()" in dedup
+    assert "deletion_batch_id = '00000000-0000-0000-0000-000000000007'::uuid" in dedup
+    assert "keeper.series_id = duplicate.series_id" in dedup
+    assert "keeper.due_at = duplicate.due_at" in dedup
+    assert "keeper.id < duplicate.id" in dedup
+    assert "duplicate.deleted_at IS NULL" in dedup
+
+    index_position = next(
+        position
+        for position, statement in enumerate(statements)
+        if statement.startswith("CREATE UNIQUE INDEX uq_tasks_series_id_due_at")
+    )
+    assert dedup_positions[0] < index_position

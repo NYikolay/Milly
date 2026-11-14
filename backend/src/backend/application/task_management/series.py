@@ -519,11 +519,13 @@ class SeriesService:
             and resolved_starts_on >= series.repeat_cutoff_on
         ):
             series.repeat_cutoff_on = resolved_starts_on
+        series.updated_at = resolved_now
         await self._repository.save_series(series)
 
         if content_changes:
             for task in tasks:
                 if any(not is_overridden(task, field) for field in content_changes):
+                    task.updated_at = resolved_now
                     await self._task_repository.save_task(task)
         if not isinstance(project_id, UnsetType):
             for task in tasks:

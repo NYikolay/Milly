@@ -598,6 +598,72 @@ async def test_get_virtual_returns_occurrence_on_original_date() -> None:
     assert repository.tasks == {}
 
 
+async def test_get_virtual_with_invalid_stored_timezone_returns_not_found() -> None:
+    """A corrupt series timezone resolves as a missing occurrence, not a 500."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            timezone="Mars/Olympus",
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    with pytest.raises(NotFoundError) as error:
+        await service.get(USER_ID, series.id, date(2026, 11, 20))
+
+    assert error.value.message == "Task occurrence not found"
+    assert repository.tasks == {}
+
+
+async def test_complete_virtual_with_invalid_stored_timezone_returns_not_found() -> None:
+    """Completion cannot materialize a series with an unresolvable timezone."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            timezone="Mars/Olympus",
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    with pytest.raises(NotFoundError):
+        await service.complete(USER_ID, series.id, date(2026, 11, 20), now=fixed_now())
+
+    assert repository.tasks == {}
+
+
+async def test_outdated_materialization_skips_invalid_stored_timezone() -> None:
+    """An invalid series timezone is skipped without failing the per-series path."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 1),
+            time_of_day=time(9, 0),
+            timezone="Mars/Olympus",
+            materialized_through=fixed_now() - timedelta(days=1),
+        )
+    )
+    materializer = OccurrenceMaterializer(repository, repository, repository, repository)
+
+    created = await materializer.materialize_outdated_series(
+        USER_ID,
+        series.id,
+        fixed_now(),
+    )
+
+    assert created == 0
+    assert repository.tasks == {}
+
+
 async def test_get_persisted_moved_task_by_original_date() -> None:
     """Moved occurrences answer by original date; the new due date keeps its own row."""
     repository = FakeTaskManagementRepository()

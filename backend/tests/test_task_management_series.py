@@ -191,6 +191,7 @@ async def test_schedule_update_resets_watermark_without_moving_materialized_date
     assert updated.materialized_through == fixed_now()
     assert updated.starts_on == date(2026, 11, 20)
     assert updated.time_of_day == time(7, 30)
+    assert updated.updated_at == fixed_now()
     assert task.due_date == date(2026, 11, 5)
     assert task.due_time == time(9, 0)
     assert task.due_at == datetime(2026, 11, 5, 9, 0, tzinfo=UTC)
@@ -379,9 +380,12 @@ async def test_series_content_update_skips_overridden_fields() -> None:
     )
 
     assert updated.title == "Updated"
+    assert updated.updated_at == fixed_now()
     assert regular.title == "Updated"
     assert regular.description == "New description"
+    assert regular.updated_at == fixed_now()
     assert overridden.title == "Custom"
+    assert overridden.updated_at == fixed_now()
 
 
 async def test_truncate_sets_cutoff_not_repeat_count() -> None:

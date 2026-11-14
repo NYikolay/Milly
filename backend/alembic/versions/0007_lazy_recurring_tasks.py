@@ -387,6 +387,11 @@ def downgrade() -> None:
           overrides are dropped.
         - Lossy: all-day series lose their all-day flag and get ``00:00`` as
           the legacy wall time.
+        - Lossy: duplicate non-deleted series tasks sharing one absolute
+          ``due_at`` are soft-deleted before the legacy unique index returns,
+          keeping the lowest ``id`` (oldest history) with a fixed deletion
+          batch UUID. The new model legitimately allows several occurrences on
+          one local date, so this normalization hides history permanently.
         - Future virtual occurrences are not materialized again.
         - Constraint names omit the ``ck_`` prefix so the configured naming
           convention renders the final identifiers.
@@ -519,6 +524,24 @@ def downgrade() -> None:
     op.drop_column("tasks", "all_day")
     op.drop_column("tasks", "due_time")
     op.drop_column("tasks", "due_date")
+    # Documented lossy normalization: lazy occurrences allow duplicate local
+    # due dates, and all-day or moved instances can share one end-of-day
+    # due_at. Soft-delete every duplicate except the lowest id before restoring
+    # the legacy unique key.
+    op.execute(
+        "UPDATE tasks AS duplicate"
+        " SET deleted_at = now(),"
+        " deletion_batch_id = '00000000-0000-0000-0000-000000000007'::uuid"
+        " WHERE duplicate.series_id IS NOT NULL"
+        " AND duplicate.deleted_at IS NULL"
+        " AND EXISTS ("
+        "  SELECT 1 FROM tasks keeper"
+        "  WHERE keeper.series_id = duplicate.series_id"
+        "    AND keeper.due_at = duplicate.due_at"
+        "    AND keeper.deleted_at IS NULL"
+        "    AND keeper.id < duplicate.id"
+        " )"
+    )
     op.create_index(
         "uq_tasks_series_id_due_at",
         "tasks",

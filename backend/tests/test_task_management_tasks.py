@@ -1291,6 +1291,7 @@ async def test_complete_sets_timestamp_and_cancels_deliveries() -> None:
     detail = await service.complete(USER_ID, task.id)
 
     assert detail.task.completed_at == fixed_now()
+    assert detail.task.updated_at == fixed_now()
     assert reminder.next_run_at is None
     assert delivery.status == "cancelled"
     assert delivery.locked_at is None
@@ -1461,6 +1462,24 @@ async def test_list_virtual_projection_reads_template_related_data_once() -> Non
     assert len(repository.project_read_ids) <= 2
 
 
+async def test_list_skips_series_with_invalid_stored_timezone() -> None:
+    """A corrupt stored series timezone hides that series instead of failing the list."""
+    repository = FakeTaskManagementRepository()
+    repository.insert_series(
+        make_series(
+            series_id=1,
+            starts_on=TARGET,
+            time_of_day=time(9, 0),
+            timezone="Mars/Olympus",
+        )
+    )
+    service = make_service(repository)
+
+    page = await service.list(USER_ID, TaskFilters(date=TARGET), limit=50)
+
+    assert page.items == []
+
+
 def replace_exclusion(
     user_id: int,
     series_id: int,
@@ -1567,6 +1586,7 @@ async def test_this_task_content_updates_only_selected_task_and_records_override
 
     assert detail.task.title == "Custom"
     assert detail.task.description == "Local only"
+    assert selected.updated_at == fixed_now()
     assert selected.overridden_fields == ["title", "description"]
     assert sibling.title == series.title
     assert sibling.description == series.description
@@ -2069,6 +2089,7 @@ async def test_uncomplete_does_not_recreate_soft_deleted_series() -> None:
     detail = await service.uncomplete(USER_ID, task.id, now=fixed_now())
 
     assert detail.task.completed_at is None
+    assert detail.task.updated_at == fixed_now()
     assert len(repository.series) == 1
     assert repository.series[series.id].deleted_at is not None
 

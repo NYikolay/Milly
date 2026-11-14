@@ -533,6 +533,7 @@ async def test_series_patch_updates_schedule_content_and_repeat(
     assert body["repeat"]["interval"] == 2
     assert body["repeat"]["end"] == {"type": "after_count", "count": 10}
     assert repository.series[1].starts_on == date(2026, 11, 20)
+    assert repository.series[1].updated_at == fixed_now()
 
 
 async def test_series_patch_repeat_null_is_422(
@@ -549,6 +550,32 @@ async def test_series_patch_repeat_null_is_422(
     assert body["code"] == "validation_error"
     assert body["description"] == "Проверьте правильность заполнения полей"
     assert body["request_id"] == response.headers["x-request-id"]
+
+
+async def test_series_patch_out_of_range_until_is_422(
+    series_client: AsyncClient,
+    repository: FakeTaskManagementRepository,
+) -> None:
+    """Reject a repeat until outside the supported calendar range on series update."""
+    _seed_series(repository, starts_on=date(2026, 11, 5))
+
+    response = await series_client.patch(
+        "/api/v1/task-series/1",
+        json={
+            "repeat": {
+                "period": "week",
+                "interval": 1,
+                "end": {"type": "until", "date": "2101-01-01"},
+            }
+        },
+    )
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "validation_error"
+    assert body["description"] == "Проверьте правильность заполнения полей"
+    assert body["request_id"] == response.headers["x-request-id"]
+    assert repository.series[1].repeat_end_type == "never"
 
 
 async def test_series_patch_until_before_stored_anchor_is_422_without_due_date(

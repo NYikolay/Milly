@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date
 from typing import cast
+from zoneinfo import ZoneInfoNotFoundError
 
 from backend.application.ports.collaborators import ProjectReader
 from backend.application.ports.task_management import (
@@ -231,7 +232,8 @@ class TaskDetails:
                 reminders, project, repeat rule, and localized due instant.
 
         Raises:
-            ValueError: If the template schedule or occurrence date is invalid.
+            ValueError: If the template schedule, occurrence date, or stored
+                timezone is invalid.
             OverflowError: If the localized instant is outside the supported
                 datetime range.
 
@@ -267,8 +269,8 @@ class TaskDetails:
                 localized due instants.
 
         Raises:
-            ValueError: If the template schedule or an occurrence date is
-                invalid.
+            ValueError: If the template schedule, an occurrence date, or the
+                stored timezone is invalid.
             OverflowError: If a localized instant is outside the supported
                 datetime range.
 
@@ -290,20 +292,23 @@ class TaskDetails:
             else None
         )
         repeat = repeat_rule_from_series(series)
-        return [
-            VirtualTaskDetail(
-                series=series,
-                labels=labels,
-                reminders=reminders,
-                project=project,
-                occurrence_on=occurrence_on,
-                due_at=localize_occurrence(
-                    occurrence_on,
-                    series.time_of_day,
-                    series.timezone,
-                    all_day=series.all_day,
-                ),
-                repeat=repeat,
-            )
-            for occurrence_on in occurrences
-        ]
+        try:
+            return [
+                VirtualTaskDetail(
+                    series=series,
+                    labels=labels,
+                    reminders=reminders,
+                    project=project,
+                    occurrence_on=occurrence_on,
+                    due_at=localize_occurrence(
+                        occurrence_on,
+                        series.time_of_day,
+                        series.timezone,
+                        all_day=series.all_day,
+                    ),
+                    repeat=repeat,
+                )
+                for occurrence_on in occurrences
+            ]
+        except ZoneInfoNotFoundError as error:
+            raise ValueError("Invalid series timezone") from error

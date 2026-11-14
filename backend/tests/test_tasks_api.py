@@ -349,6 +349,26 @@ def test_until_before_due_date_is_rejected() -> None:
     assert end.date == DUE_DATE
 
 
+@pytest.mark.parametrize("until", [date(2024, 12, 31), date(2101, 1, 1)])
+def test_until_repeat_end_rejects_out_of_range_dates(until: date) -> None:
+    """Keep repeat until dates inside the shared supported calendar range."""
+    with pytest.raises(ValidationError):
+        UntilRepeatEnd(date=until)
+
+    with pytest.raises(ValidationError):
+        TaskCreate.model_validate(
+            {
+                "title": "Out of range",
+                "due_date": "2026-11-15",
+                "repeat": {
+                    "period": "day",
+                    "interval": 1,
+                    "end": {"type": "until", "date": until.isoformat()},
+                },
+            }
+        )
+
+
 def test_missing_due_date_is_422() -> None:
     """Require due date on task creation."""
     with pytest.raises(ValidationError) as error:
@@ -913,6 +933,66 @@ async def test_create_missing_due_date_or_bad_repeat_returns_422_validation_erro
     assert repository.series == {}
 
 
+async def test_create_out_of_range_repeat_until_returns_422_validation_error(
+    task_client: AsyncClient,
+    repository: FakeTaskManagementRepository,
+) -> None:
+    """Reject an until date outside the supported calendar range on creation."""
+    response = await task_client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "Out of range",
+            "due_date": "2026-11-05",
+            "due_time": "09:00:00",
+            "repeat": {
+                "period": "day",
+                "interval": 1,
+                "end": {"type": "until", "date": "2101-01-01"},
+            },
+        },
+    )
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "validation_error"
+    assert body["request_id"] == response.headers["x-request-id"]
+    assert repository.tasks == {}
+    assert repository.series == {}
+
+
+async def test_update_out_of_range_repeat_until_returns_422_validation_error(
+    task_client: AsyncClient,
+    repository: FakeTaskManagementRepository,
+) -> None:
+    """Reject an until date outside the supported calendar range on update."""
+    repository.insert_task(
+        make_task(
+            task_id=1,
+            user_id=USER_ID,
+            due_date=date(2026, 11, 5),
+            due_time=time(9, 0),
+            timezone="UTC",
+        )
+    )
+
+    response = await task_client.patch(
+        "/api/v1/tasks/1",
+        json={
+            "repeat": {
+                "period": "day",
+                "interval": 1,
+                "end": {"type": "until", "date": "2101-01-01"},
+            }
+        },
+    )
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "validation_error"
+    assert body["request_id"] == response.headers["x-request-id"]
+    assert repository.series == {}
+
+
 async def test_patch_series_task_without_scope_returns_400_exact_message(
     task_client: AsyncClient,
     repository: FakeTaskManagementRepository,
@@ -1066,6 +1146,30 @@ async def test_patch_one_off_timezone_is_rejected_with_exact_message(
     body = response.json()
     assert body["message"] == "Timezone can only be changed for all tasks"
     assert body["description"] == "Часовой пояс задачи меняется для всех задач серии."
+
+
+async def test_patch_one_off_updates_updated_at(
+    task_client: AsyncClient,
+    repository: FakeTaskManagementRepository,
+) -> None:
+    """Editing a one-off task bumps the persisted updated timestamp."""
+    repository.insert_task(
+        make_task(
+            task_id=1,
+            user_id=USER_ID,
+            due_date=date(2026, 11, 5),
+            due_time=time(9, 0),
+            timezone="UTC",
+        )
+    )
+    previous = repository.tasks[1].updated_at
+
+    response = await task_client.patch("/api/v1/tasks/1", json={"title": "Renamed"})
+
+    assert response.status_code == 200
+    assert repository.tasks[1].title == "Renamed"
+    assert repository.tasks[1].updated_at == fixed_now()
+    assert repository.tasks[1].updated_at != previous
 
 
 async def test_update_repeat_until_without_due_date_uses_stored_anchor_returns_422(
@@ -1301,6 +1405,7 @@ async def test_complete_open_persisted_row_route_returns_completed(
     assert body["completed_at"] is not None
     assert body["is_virtual"] is False
     assert repository.tasks[1].completed_at is not None
+    assert repository.tasks[1].updated_at == fixed_now()
 
 
 async def test_uncomplete_soft_deleted_series_does_not_recreate_it(
@@ -1321,6 +1426,7 @@ async def test_uncomplete_soft_deleted_series_does_not_recreate_it(
     assert response.status_code == 200
     assert response.json()["completed_at"] is None
     assert repository.tasks[1].completed_at is None
+    assert repository.tasks[1].updated_at == fixed_now()
     assert repository.series[1].deleted_at is not None
     assert len(repository.series) == 1
 

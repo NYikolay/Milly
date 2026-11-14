@@ -240,8 +240,8 @@ async def delete_series(
     Delete an owned recurring series.
 
     Purpose:
-        Stop generation and delivery, physically remove future incomplete
-        instances, and preserve completed and past task history.
+        Stop future generation and delivery, then hide every materialized
+        occurrence and the template.
 
     Args:
         series_id: Series identifier.
@@ -258,8 +258,8 @@ async def delete_series(
 
     Notes:
         - Equivalent to deleting every task of the series with ``scope=all``.
-        - Future incomplete instances are physically deleted.
-        - Completed and past instances are soft-deleted from history.
+        - Every materialized task, including completed and past occurrences, is
+          soft-deleted, so the whole history is hidden.
         - The template remains as a soft-deleted audit row.
         - The deletion is committed by the request-scoped session.
     """

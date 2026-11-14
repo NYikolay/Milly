@@ -449,9 +449,42 @@ class UntilRepeatEnd(BaseModel):
     type: Literal["until"] = "until"
     date: Date
 
+    @field_validator("date")
+    @classmethod
+    def _validate_date(cls, value: Date) -> Date:
+        """
+        Require the repeat end date inside the supported calendar range.
+
+        Purpose:
+            Reject write requests whose repeated horizon would silently clamp
+            at the shared supported-date boundary.
+
+        Args:
+            value: Candidate inclusive repeat end date.
+
+        Returns:
+            Date: The unchanged supported date.
+
+        Raises:
+            ValueError: If the date is outside the inclusive supported range.
+        """
+        return require_supported_date(value)
+
+
+class UntilRepeatEndResponse(BaseModel):
+    """Repeat end response that preserves stored dates without revalidation."""
+
+    type: Literal["until"] = "until"
+    date: Date
+
 
 type RepeatEndSchema = Annotated[
     NeverRepeatEnd | AfterCountRepeatEnd | UntilRepeatEnd,
+    Field(discriminator="type"),
+]
+
+type RepeatEndResponseSchema = Annotated[
+    NeverRepeatEnd | AfterCountRepeatEnd | UntilRepeatEndResponse,
     Field(discriminator="type"),
 ]
 
@@ -493,7 +526,7 @@ class RepeatResponse(BaseModel):
 
     period: RepeatPeriod
     interval: int
-    end: RepeatEndSchema
+    end: RepeatEndResponseSchema
 
 
 class TaskLabelResponse(BaseModel):
