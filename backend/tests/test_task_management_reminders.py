@@ -2757,3 +2757,51 @@ async def test_moved_scheduled_slot_is_owned_by_trigger_occurrence_and_single_sh
     )
     assert instance.next_run_at == now
     assert next_reminder_slot(instance, current=now, now=now + timedelta(minutes=1)) is None
+
+
+async def test_all_tasks_disabled_rule_stays_stored_unarmed() -> None:
+    """All tasks keeps a disabled rule on the template and materialized open tasks."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            starts_on=date(2026, 11, 5),
+            time_of_day=time(9, 0),
+            reminders_enabled=True,
+        )
+    )
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            series_id=series.id,
+            original_occurrence_on=date(2026, 11, 5),
+            due_at=datetime(2026, 11, 5, 9, 0, tzinfo=UTC),
+            reminders_enabled=True,
+        )
+    )
+    service = make_task_mutation_service(repository)
+
+    await service.update(
+        USER_ID,
+        task.id,
+        scope=EditScope.ALL,
+        reminders=(
+            ReminderInput(
+                ReminderKind.SCHEDULED,
+                enabled=False,
+                interval_days=1,
+                time_of_day=time(10, 0),
+            ),
+        ),
+        now=fixed_now(),
+    )
+
+    template_reminders = await repository.list_series_reminders(USER_ID, series.id)
+    task_reminders = await repository.list_task_reminders(USER_ID, task.id)
+    assert len(template_reminders) == 1
+    assert template_reminders[0].enabled is False
+    assert template_reminders[0].next_run_at is None
+    assert len(task_reminders) == 1
+    assert task_reminders[0].enabled is False
+    assert task_reminders[0].single_shot is True
+    assert task_reminders[0].next_run_at is None

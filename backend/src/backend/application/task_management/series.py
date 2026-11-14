@@ -17,7 +17,7 @@ from backend.application.task_management.occurrence_overrides import (
 )
 from backend.application.task_management.task_references import TaskReferences
 from backend.core.errors import BadRequestError, NotFoundError
-from backend.domain.entities import Task, TaskSeries
+from backend.domain.entities import Task, TaskReminder, TaskSeries
 from backend.domain.enums import Priority, ReminderKind, RepeatEndType, RepeatPeriod
 from backend.domain.task_management.errors import ReminderConfigurationError
 from backend.domain.task_management.models import (
@@ -887,9 +887,10 @@ class SeriesService:
             None: The changes stay in the current unit of work.
 
         Notes:
-            - Completed tasks only lose active slots; rule changes also remove
-              their reminder rows.
+            - Completed tasks only lose active slots; rule changes also replace
+              their rule rows with unarmed single-shot rows.
             - A disabled master toggle keeps rows but clears active slots.
+            - Disabled rules stay stored with ``next_run_at=None``.
             - Rebuilt instance reminders are single-shot.
             - Does not commit.
         """
@@ -904,8 +905,6 @@ class SeriesService:
         if not rules_changed and not toggle_applies:
             return
         await self._reminder_repository.cancel_task_reminders(user_id, task.id)
-        if not rules_changed and not task.reminders_enabled:
-            return
         if rules_changed:
             configs: Sequence[ReminderInput] = validated_reminders or ()
         else:
@@ -914,17 +913,19 @@ class SeriesService:
                 task.id,
             )
             configs = tuple(reminder_input_from_row(reminder) for reminder in existing)
-        if (
+        inactive = (
             task.completed_at is not None
             or not series.reminders_enabled
             or not task.reminders_enabled
-        ):
-            if rules_changed:
-                await self._reminder_repository.delete_task_reminders(user_id, task.id)
+        )
+        if not rules_changed and inactive:
             return
         await self._reminder_repository.delete_task_reminders(user_id, task.id)
         for config in configs:
-            if not config.enabled:
+            if inactive or not config.enabled:
+                await self._reminder_repository.add_reminder(
+                    self._inactive_instance_reminder(config, task, series)
+                )
                 continue
             reminder = build_task_reminder(
                 config,
@@ -938,6 +939,59 @@ class SeriesService:
                 continue
             reminder.single_shot = True
             await self._reminder_repository.add_reminder(reminder)
+
+    def _inactive_instance_reminder(
+        self,
+        config: ReminderInput,
+        task: Task,
+        series: TaskSeries,
+    ) -> TaskReminder:
+        """
+        Build one unarmed single-shot instance rule.
+
+        Purpose:
+            Preserve a disabled or inactive template rule on a materialized
+            occurrence without scheduling any delivery.
+
+        Args:
+            config: Validated reminder rule from the template or local rules.
+            task: Materialized occurrence that owns the rule.
+            series: Series template holding the task timezone.
+
+        Returns:
+            TaskReminder: Rule row with ``next_run_at=None``.
+
+        Notes:
+            - Scheduled rules keep their interval, wall time, and the task
+              timezone.
+            - Before-due rules keep their offset and never carry a timezone.
+            - Performs no persistence.
+        """
+        if config.kind is ReminderKind.BEFORE_DUE:
+            return TaskReminder(
+                user_id=task.user_id,
+                task_id=task.id,
+                kind=config.kind.value,
+                enabled=config.enabled,
+                single_shot=True,
+                offset_minutes=config.offset_minutes,
+                interval_days=None,
+                time_of_day=None,
+                timezone=None,
+                next_run_at=None,
+            )
+        return TaskReminder(
+            user_id=task.user_id,
+            task_id=task.id,
+            kind=config.kind.value,
+            enabled=config.enabled,
+            single_shot=True,
+            offset_minutes=None,
+            interval_days=config.interval_days,
+            time_of_day=config.time_of_day,
+            timezone=task.timezone or series.timezone,
+            next_run_at=None,
+        )
 
     async def _require_series(
         self,
