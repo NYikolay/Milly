@@ -790,6 +790,15 @@ def test_worker_command_includes_materialization_module() -> None:
     worker_command = worker_section.split("  scheduler:", 1)[0]
 
     assert "backend.tasks.materialization" in worker_command
+    assert "backend.tasks.generation" not in worker_command
+
+
+def test_scheduler_command_includes_materialization_module() -> None:
+    """The compose scheduler command loads materialization instead of generation."""
+    scheduler_section = Path("compose.yml").read_text(encoding="utf-8").split("  scheduler:", 1)[1]
+
+    assert "backend.tasks.materialization" in scheduler_section
+    assert "backend.tasks.generation" not in scheduler_section
 
 
 def test_fixed_now_is_stable() -> None:

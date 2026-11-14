@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import fields
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -12,6 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import backend.composition.task_management as task_management_composition
+import backend.domain.enums as domain_enums
 from backend.api.deps import (
     get_current_access,
     get_label_service,
@@ -20,29 +22,34 @@ from backend.api.deps import (
     get_series_service,
     get_task_management_services,
     get_task_mutation_service,
+    get_task_occurrence_service,
     get_task_service,
 )
 from backend.application.auth.service import AuthService
 from backend.application.task_management.labels import LabelService
+from backend.application.task_management.occurrence_catalog import OccurrenceCatalog
+from backend.application.task_management.occurrence_materializer import (
+    OccurrenceMaterializer,
+)
 from backend.application.task_management.palette import PaletteService
 from backend.application.task_management.project_reminders import ProjectReminderService
 from backend.application.task_management.projects import ProjectService
 from backend.application.task_management.series import SeriesService
-from backend.application.task_management.series_generation import (
-    SeriesGenerationService,
-)
+from backend.application.task_management.task_mutations import TaskMutationService
+from backend.application.task_management.task_occurrences import TaskOccurrenceService
 from backend.application.task_management.tasks import TaskService
 from backend.composition.auth import build_auth_service, build_token_verifier
 from backend.composition.task_management import (
     TaskManagementAdapters,
     _build_task_management_adapters,
+    build_materialization_runtime,
     build_palette_service,
     build_reminder_dispatcher,
-    build_series_generation_service,
     build_series_service,
     build_task_management_services,
 )
 from backend.core.config import Settings
+from backend.domain.entities import TaskSeries
 from backend.infrastructure.auth.tokens import JwtTokenVerifier, create_access_token
 from backend.infrastructure.persistence.sqlalchemy.account_repository import (
     SqlAlchemyAccountRepository,
@@ -69,6 +76,13 @@ from backend.infrastructure.persistence.sqlalchemy.unit_of_work import (
     SqlAlchemyUnitOfWork,
 )
 from tests.task_management_fakes import FakeSender, fixed_now
+
+LEGACY_GENERATION_MODULES = (
+    Path("src/backend/application/task_management/series_generation.py"),
+    Path("src/backend/application/task_management/series_materializer.py"),
+    Path("src/backend/application/task_management/series_reminders.py"),
+    Path("src/backend/tasks/generation.py"),
+)
 
 
 class RecordingSession:
@@ -127,6 +141,10 @@ def test_task_composition_uses_one_session_and_shared_uow() -> None:
     assert isinstance(services.labels, LabelService)
     assert isinstance(services.series, SeriesService)
     assert isinstance(services.tasks, TaskService)
+    assert isinstance(services.task_mutations, TaskMutationService)
+    assert isinstance(services.occurrence_catalog, OccurrenceCatalog)
+    assert isinstance(services.occurrence_materializer, OccurrenceMaterializer)
+    assert isinstance(services.task_occurrence_service, TaskOccurrenceService)
     tasks = cast(Any, services.tasks)
     projects = cast(Any, services.projects)
     series = cast(Any, services.series)
@@ -144,6 +162,33 @@ def test_task_composition_uses_one_session_and_shared_uow() -> None:
     assert reminder_commands._repository._session is session
     assert labels._repository._session is session
     assert palette._repository._session is session
+
+
+def test_composition_exposes_occurrence_services() -> None:
+    """The composed graph shares one catalog and materializer across services."""
+    services = build_task_management_services(make_session(), clock=fixed_now)
+
+    assert isinstance(services.occurrence_catalog, OccurrenceCatalog)
+    assert isinstance(services.occurrence_materializer, OccurrenceMaterializer)
+    assert isinstance(services.task_occurrence_service, TaskOccurrenceService)
+    assert cast(Any, services.tasks)._catalog is services.occurrence_catalog
+    assert cast(Any, services.tasks)._materializer is services.occurrence_materializer
+    assert cast(Any, services.task_occurrence_service)._catalog is services.occurrence_catalog
+    assert (
+        cast(Any, services.task_occurrence_service)._materializer
+        is services.occurrence_materializer
+    )
+    assert cast(Any, services.task_occurrence_service)._mutations is services.task_mutations
+    assert cast(Any, services.task_occurrence_service)._series_operations is services.series
+
+
+def test_composition_does_not_expose_series_generation() -> None:
+    """The composition root no longer selects the eager generator or materializer."""
+    services = build_task_management_services(make_session(), clock=fixed_now)
+
+    assert not hasattr(services, "series_generation")
+    assert not hasattr(services, "series_materializer")
+    assert not hasattr(task_management_composition, "build_series_generation_service")
 
 
 def test_task_composition_passes_the_project_repository_as_today_progress_reader() -> None:
@@ -203,7 +248,7 @@ def test_task_management_builders_consume_the_shared_adapter_builder(
 
     services = build_task_management_services(session, clock=fixed_now)
     series_service = build_series_service(session, clock=fixed_now)
-    generation_service = build_series_generation_service(session, clock=fixed_now)
+    runtime = build_materialization_runtime(session)
     dispatcher = build_reminder_dispatcher(
         session,
         FakeSender(),
@@ -214,8 +259,11 @@ def test_task_management_builders_consume_the_shared_adapter_builder(
     assert calls == [session, session, session, session]
     assert cast(Any, services.tasks)._repository is adapters.tasks
     assert cast(Any, services.series)._repository is adapters.series
+    assert cast(Any, services.task_occurrence_service)._tasks is adapters.tasks
     assert cast(Any, series_service)._repository is adapters.series
-    assert generation_service._series_repository is adapters.series
+    assert runtime.series_repository is adapters.series
+    assert runtime.unit_of_work is adapters.unit_of_work
+    assert cast(Any, runtime.materializer)._series_repository is adapters.series
     assert dispatcher._reminder_repository is adapters.reminders
 
 
@@ -226,39 +274,31 @@ def test_series_builder_uses_the_account_and_aggregate_adapters() -> None:
     service = build_series_service(session, clock=fixed_now)
 
     references = cast(Any, service._references)
-    materializer = cast(Any, service._materializer)
     assert isinstance(service._repository, SqlAlchemySeriesRepository)
     assert isinstance(service._task_repository, SqlAlchemyTaskRepository)
     assert isinstance(service._reminder_repository, SqlAlchemyReminderRepository)
     assert isinstance(references._account_repository, SqlAlchemyAccountRepository)
-    assert isinstance(materializer._series_repository, SqlAlchemySeriesRepository)
-    assert isinstance(materializer._task_repository, SqlAlchemyTaskRepository)
-    assert isinstance(materializer._reminder_repository, SqlAlchemyReminderRepository)
-    assert isinstance(materializer._project_reader, SqlAlchemyProjectRepository)
-    assert materializer._references is references
     assert isinstance(references._label_reader, SqlAlchemyLabelRepository)
     assert isinstance(service._unit_of_work, SqlAlchemyUnitOfWork)
     assert service._unit_of_work._session is session
+    assert not hasattr(service, "_materializer")
 
 
-def test_generation_builder_uses_the_aggregate_adapters() -> None:
-    """The generation builder wires series, materializer, and unit-of-work ports."""
+def test_materialization_runtime_uses_the_composition_root() -> None:
+    """The materialization job runtime is built from the shared adapter graph."""
     session = make_session()
 
-    service = build_series_generation_service(session, clock=fixed_now)
+    runtime = build_materialization_runtime(session)
 
-    materializer = cast(Any, service._materializer)
-    assert isinstance(service, SeriesGenerationService)
-    assert isinstance(service._series_repository, SqlAlchemySeriesRepository)
-    assert isinstance(materializer._series_repository, SqlAlchemySeriesRepository)
-    assert isinstance(materializer._task_repository, SqlAlchemyTaskRepository)
-    assert isinstance(materializer._reminder_repository, SqlAlchemyReminderRepository)
-    assert isinstance(materializer._project_reader, SqlAlchemyProjectRepository)
-    assert isinstance(materializer._references._account_repository, SqlAlchemyAccountRepository)
-    assert isinstance(materializer._references._label_reader, SqlAlchemyLabelRepository)
-    assert isinstance(service._unit_of_work, SqlAlchemyUnitOfWork)
-    assert service._unit_of_work is materializer._unit_of_work
-    assert service._unit_of_work._session is session
+    assert isinstance(runtime.materializer, OccurrenceMaterializer)
+    assert isinstance(runtime.series_repository, SqlAlchemySeriesRepository)
+    assert isinstance(runtime.unit_of_work, SqlAlchemyUnitOfWork)
+    assert runtime.series_repository._session is session
+    assert runtime.unit_of_work._session is session
+    assert cast(Any, runtime.materializer)._series_repository._session is session
+    assert cast(Any, runtime.materializer)._task_repository._session is session
+    assert cast(Any, runtime.materializer)._reminder_repository._session is session
+    assert cast(Any, runtime.materializer)._project_repository._session is session
 
 
 def test_dispatcher_builder_uses_aggregate_readers_and_sender() -> None:
@@ -325,12 +365,14 @@ async def test_api_services_share_one_request_graph() -> None:
     series = await get_series_service(services)
     tasks = await get_task_service(services)
     mutations = await get_task_mutation_service(services)
+    occurrences = await get_task_occurrence_service(services)
 
     assert cast(Any, projects)._repository is cast(Any, services.projects)._repository
     assert cast(Any, labels)._repository is cast(Any, services.labels)._repository
     assert cast(Any, series) is services.series
     assert cast(Any, tasks) is services.tasks
     assert cast(Any, mutations) is services.task_mutations
+    assert cast(Any, occurrences) is services.task_occurrence_service
     assert cast(Any, tasks)._unit_of_work is cast(Any, services.task_mutations)._unit_of_work
 
 
@@ -409,12 +451,44 @@ async def test_current_access_uses_the_app_state_token_verifier() -> None:
 
 def test_taskiq_entrypoints_use_the_composition_root() -> None:
     """Taskiq entrypoints build services through composition, not adapters."""
-    generation = Path("src/backend/tasks/generation.py").read_text()
+    materialization = Path("src/backend/tasks/materialization.py").read_text()
     delivery = Path("src/backend/tasks/delivery.py").read_text()
 
-    assert "build_series_generation_service" in generation
-    assert "SqlAlchemySeriesRepository" not in generation
+    assert "build_materialization_runtime" in materialization
+    assert "SqlAlchemy" not in materialization
     assert "build_reminder_dispatcher" in delivery
+    assert "SqlAlchemy" not in delivery
+
+
+def test_scheduler_loads_materialization_and_not_generation() -> None:
+    """The scheduler imports the lazy materialization jobs, not eager generation."""
+    source = Path("src/backend/tasks/scheduler.py").read_text()
+
+    assert "backend.tasks.materialization" in source
+    assert "materialize_outdated_occurrences" in source
+    assert "materialize_due_occurrence_reminders" in source
+    assert "backend.tasks.generation" not in source
+    assert "generate_task_series" not in source
+
+
+def test_old_generation_modules_are_deleted() -> None:
+    """Every eager generation module is removed from the source tree."""
+    for path in LEGACY_GENERATION_MODULES:
+        assert not path.exists(), f"{path} must be removed"
+
+
+def test_no_legacy_enums_or_series_fields_remain() -> None:
+    """Legacy recurrence enums and eager series columns are gone."""
+    assert not hasattr(domain_enums, "SeriesFrequency")
+    assert not hasattr(domain_enums, "TaskRecurrence")
+    field_names = {item.name for item in fields(TaskSeries)}
+    assert field_names.isdisjoint({"frequency", "interval_days", "ends_on", "generated_through"})
+
+
+def test_no_generate_task_series_schedule() -> None:
+    """No Taskiq module still declares the eager series generation job."""
+    for path in Path("src/backend/tasks").glob("*.py"):
+        assert "generate_task_series" not in path.read_text(), f"{path}"
 
 
 def test_fixed_now_is_timezone_aware() -> None:

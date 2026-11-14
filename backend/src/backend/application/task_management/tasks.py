@@ -83,6 +83,7 @@ class TaskService:
         series_repository: SeriesRepository | None = None,
         series_service: SeriesService | None = None,
         occurrence_materializer: OccurrenceMaterializer | None = None,
+        occurrence_catalog: OccurrenceCatalog | None = None,
     ) -> None:
         """
         Initialize the service with persistence, collaborators, and time ports.
@@ -107,6 +108,9 @@ class TaskService:
             occurrence_materializer: Completion primitive for materialized
                 series occurrences; defaults to a materializer over the supplied
                 ports.
+            occurrence_catalog: Virtual occurrence projection shared with the
+                occurrence service; defaults to a catalog over the supplied
+                ports.
 
         Notes:
             - The service never commits; the request unit of work owns the
@@ -124,11 +128,15 @@ class TaskService:
             if series_repository is not None
             else cast(SeriesRepository, repository)
         )
-        self._catalog = OccurrenceCatalog(
-            resolved_series_repository,
-            repository,
-            project_reader,
-            details,
+        self._catalog = (
+            occurrence_catalog
+            if occurrence_catalog is not None
+            else OccurrenceCatalog(
+                resolved_series_repository,
+                repository,
+                project_reader,
+                details,
+            )
         )
         self._series_service = series_service
         self._materializer = (

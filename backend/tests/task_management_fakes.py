@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import is_dataclass, replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from typing import Any, cast
 from uuid import UUID
 
@@ -19,7 +19,6 @@ from backend.domain.entities import (
 )
 from backend.domain.enums import DeliveryStatus, ReminderKind
 from backend.domain.task_management.models import ProjectReminderContext, TaskListCursor
-from backend.domain.task_management.policies import HORIZON_DAYS
 
 _ACTIVE_DELIVERY_STATUSES = {
     DeliveryStatus.PENDING.value,
@@ -1225,23 +1224,6 @@ class FakeTaskManagementRepository:
             and self.labels[label_id].deleted_at is None
         ]
 
-    async def list_series_for_generation(self, now: datetime) -> Any:
-        """List active series that may need new instances."""
-        self._record("list_series_for_generation")
-        threshold = now + timedelta(days=HORIZON_DAYS) - timedelta(days=1)
-        utc_today = now.astimezone(UTC).date()
-        return sorted(
-            (
-                series
-                for series in self.series.values()
-                if series.deleted_at is None
-                and (series.generated_through is None or series.generated_through < threshold)
-                and (series.ends_on is None or series.ends_on >= utc_today - timedelta(days=1))
-                and self._project_is_active(series.project_id)
-            ),
-            key=lambda series: series.id,
-        )
-
     async def claim_series_for_generation(
         self,
         series_id: int,
@@ -1947,13 +1929,9 @@ def make_series(
     title: str = "Daily",
     description: str | None = None,
     priority: str = "neither",
-    frequency: str = "daily",
-    interval_days: int = 1,
     time_of_day: Any = None,
     timezone: str = "UTC",
     starts_on: Any = None,
-    ends_on: Any = None,
-    generated_through: datetime | None = None,
     all_day: bool = False,
     repeat_period: str = "day",
     repeat_interval: int = 1,
@@ -1983,10 +1961,7 @@ def make_series(
         TaskSeries: The constructed domain series.
 
     Notes:
-        - The ``Any`` return keeps legacy ORM-row repository tests
-          type-compatible until the Task 18 bridge cleanup.
-        - Legacy ``frequency``, ``interval_days``, ``ends_on``, and
-          ``generated_through`` arguments remain only for the migration window.
+        - A ``None`` materialization watermark defaults to the fixed test clock.
     """
     return TaskSeries(
         id=cast(int, series_id),
@@ -1995,13 +1970,9 @@ def make_series(
         title=title,
         description=description,
         priority=priority,
-        frequency=frequency,
-        interval_days=interval_days,
         time_of_day=time_of_day,
         timezone=timezone,
         starts_on=starts_on,
-        ends_on=ends_on,
-        generated_through=generated_through,
         all_day=all_day,
         repeat_period=repeat_period,
         repeat_interval=repeat_interval,

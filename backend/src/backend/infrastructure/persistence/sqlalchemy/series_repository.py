@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import and_, delete, func, or_, select, update
@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from backend.domain.entities import Label, Task, TaskSeries
-from backend.domain.task_management.policies import HORIZON_DAYS
 from backend.infrastructure.persistence.sqlalchemy.mappers import (
     apply_series,
     label_to_entity,
@@ -343,55 +342,6 @@ class SqlAlchemySeriesRepository:
             .order_by(LabelRow.id)
         )
         return [label_to_entity(row) for row in result.scalars().all()]
-
-    async def list_series_for_generation(self, now: datetime) -> Sequence[TaskSeries]:
-        """
-        List series that may need new instances.
-
-        Purpose:
-            Select non-deleted series that are not caught up, have not ended,
-            and belong to an active project.
-
-        Args:
-            now: Current instant used to evaluate the generation horizon.
-
-        Returns:
-            Sequence[TaskSeries]: Eligible domain series ordered by identifier.
-
-        Notes:
-            - The generation marker must be missing or older than one day
-              before the 90-day horizon.
-            - Series ending before the previous UTC day are ignored.
-            - Future series without a marker are eligible so their first
-              occurrence can be materialized.
-            - Performs no writes and does not commit.
-        """
-        threshold = now + timedelta(days=HORIZON_DAYS) - timedelta(days=1)
-        utc_today = now.astimezone(UTC).date()
-        active_project_ids = select(ProjectRow.id).where(
-            ProjectRow.deleted_at.is_(None),
-            ProjectRow.archived_at.is_(None),
-        )
-        result = await self._session.execute(
-            select(TaskSeriesRow)
-            .where(
-                TaskSeriesRow.deleted_at.is_(None),
-                or_(
-                    TaskSeriesRow.generated_through.is_(None),
-                    TaskSeriesRow.generated_through < threshold,
-                ),
-                or_(
-                    TaskSeriesRow.ends_on.is_(None),
-                    TaskSeriesRow.ends_on >= utc_today - timedelta(days=1),
-                ),
-                or_(
-                    TaskSeriesRow.project_id.is_(None),
-                    TaskSeriesRow.project_id.in_(active_project_ids),
-                ),
-            )
-            .order_by(TaskSeriesRow.id)
-        )
-        return [series_to_entity(row) for row in result.scalars().all()]
 
     async def claim_series_for_generation(
         self,

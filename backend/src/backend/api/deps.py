@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from typing import Annotated, Protocol, cast
+from typing import Annotated
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -79,12 +79,6 @@ SessionDep = Annotated[AsyncSession, Depends(get_session, scope="function")]
 DatabaseProbeDep = Annotated[DatabaseProbe, Depends(get_database_probe)]
 
 
-class _TaskManagementOccurrenceServices(Protocol):
-    """Task-management graph view that exposes the occurrence service."""
-
-    task_occurrence_service: TaskOccurrenceService
-
-
 async def get_task_management_services(session: SessionDep) -> TaskManagementServices:
     """
     Build the task-management service graph for the current request.
@@ -97,8 +91,9 @@ async def get_task_management_services(session: SessionDep) -> TaskManagementSer
         session: Request-scoped database session.
 
     Returns:
-        TaskManagementServices: Palette, project, label, series, task, and
-            task-mutation services backed by the request session.
+        TaskManagementServices: Palette, project, label, series, task,
+            task-mutation, occurrence catalog, occurrence materializer, and
+            task-occurrence services backed by the request session.
 
     Notes:
         - FastAPI caches this dependency per request, so derived service
@@ -273,18 +268,13 @@ async def get_task_occurrence_service(
         TaskOccurrenceService: Occurrence service backed by the request
             session.
 
-    Raises:
-        AttributeError: If the composition graph has not yet exposed the
-            occurrence service.
-
     Notes:
         - The service does not commit; ``SessionDep`` owns the transaction
           boundary.
-        - The composition root exposes ``task_occurrence_service`` in Task 15;
-          route tests override this dependency until then.
+        - The occurrence service shares the graph's catalog, materializer, and
+          mutation service with the other task routes.
     """
-    occurrence_services = cast(_TaskManagementOccurrenceServices, services)
-    return occurrence_services.task_occurrence_service
+    return services.task_occurrence_service
 
 
 TaskOccurrenceServiceDep = Annotated[

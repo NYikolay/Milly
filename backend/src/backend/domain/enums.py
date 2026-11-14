@@ -14,21 +14,6 @@ class Priority(StrEnum):
     NEITHER = "neither"
 
 
-class SeriesFrequency(StrEnum):
-    """Supported recurring-series frequencies."""
-
-    DAILY = "daily"
-    PERIODIC = "periodic"
-
-
-class TaskRecurrence(StrEnum):
-    """Task recurrence modes persisted as strings."""
-
-    ONE_OFF = "one_off"
-    REGULAR = "regular"
-    PERIODIC = "periodic"
-
-
 class RepeatPeriod(StrEnum):
     """Calendar units used by lazy repeat rules."""
 

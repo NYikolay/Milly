@@ -96,7 +96,7 @@ class Project:
 
 @dataclass
 class TaskSeries:
-    """Recurring task template; legacy frequency fields must not be used after Task 2."""
+    """Recurring task template driven by a lazy calendar repeat rule."""
 
     user_id: int
     title: str
@@ -115,10 +115,6 @@ class TaskSeries:
     repeat_count: int | None = None
     repeat_until: date | None = None
     repeat_cutoff_on: date | None = None
-    frequency: str = "daily"
-    interval_days: int = 1
-    ends_on: date | None = None
-    generated_through: datetime | None = None
     reminders_enabled: bool = False
     deleted_at: datetime | None = None
     deletion_batch_id: UUID | None = None

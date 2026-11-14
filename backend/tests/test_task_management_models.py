@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -211,7 +213,7 @@ def test_tasks_have_occurrence_identity_and_override_columns() -> None:
     overridden = table.c.overridden_fields
     assert isinstance(overridden.type, JSONB)
     assert overridden.nullable is False
-    assert "[]" in str(overridden.server_default.arg)
+    assert "[]" in str(cast(Any, overridden.server_default).arg)
 
     checks = {
         constraint.name: str(constraint.sqltext)
@@ -233,7 +235,7 @@ def test_tasks_have_occurrence_identity_and_override_columns() -> None:
 
 def test_no_unique_series_due_date_but_unique_series_occurrence() -> None:
     tasks = Base.metadata.tables["tasks"]
-    indexes = {index.name: index for index in tasks.indexes}
+    indexes = cast(dict[str, Any], {index.name: index for index in tasks.indexes})
     assert "uq_tasks_series_id_due_at" not in indexes
 
     occurrence = indexes["uq_tasks_series_id_original_occurrence_on"]
@@ -312,7 +314,7 @@ def test_exclusions_table_registered_with_composite_fk() -> None:
     }
     assert ("series_id", "occurrence_on") in unique_columns
 
-    indexes = {index.name: index for index in table.indexes}
+    indexes = cast(dict[str, Any], {index.name: index for index in table.indexes})
     lookup = indexes["ix_task_series_exclusions_user_id_series_id"]
     assert [column.name for column in lookup.columns] == ["user_id", "series_id"]
 
@@ -323,5 +325,5 @@ def test_task_reminders_have_single_shot_default_false() -> None:
     assert isinstance(column.type, Boolean)
     assert column.nullable is False
     assert column.server_default is not None
-    assert str(column.server_default.arg).lower() == "false"
+    assert str(cast(Any, column.server_default).arg).lower() == "false"
     assert getattr(column.default, "arg", None) is False

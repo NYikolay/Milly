@@ -20,17 +20,18 @@ from backend.application.ports.task_management import (
 )
 from backend.application.ports.unit_of_work import UnitOfWork
 from backend.application.task_management.labels import LabelService
+from backend.application.task_management.occurrence_catalog import OccurrenceCatalog
+from backend.application.task_management.occurrence_materializer import (
+    OccurrenceMaterializer,
+)
 from backend.application.task_management.palette import PaletteService
 from backend.application.task_management.project_reminders import ProjectReminderService
 from backend.application.task_management.projects import ProjectService
 from backend.application.task_management.reminders import ReminderDispatcher
 from backend.application.task_management.series import SeriesService
-from backend.application.task_management.series_generation import (
-    SeriesGenerationService,
-)
-from backend.application.task_management.series_materializer import SeriesMaterializer
 from backend.application.task_management.task_details import TaskDetails
 from backend.application.task_management.task_mutations import TaskMutationService
+from backend.application.task_management.task_occurrences import TaskOccurrenceService
 from backend.application.task_management.task_references import TaskReferences
 from backend.application.task_management.tasks import TaskService
 from backend.infrastructure.persistence.sqlalchemy.account_repository import (
@@ -59,11 +60,12 @@ from backend.infrastructure.persistence.sqlalchemy.unit_of_work import (
 )
 
 __all__ = [
+    "MaterializationRuntime",
     "TaskManagementAdapters",
     "TaskManagementServices",
+    "build_materialization_runtime",
     "build_palette_service",
     "build_reminder_dispatcher",
-    "build_series_generation_service",
     "build_series_service",
     "build_task_management_services",
 ]
@@ -127,6 +129,9 @@ class TaskManagementServices:
     series: SeriesService
     tasks: TaskService
     task_mutations: TaskMutationService
+    occurrence_catalog: OccurrenceCatalog
+    occurrence_materializer: OccurrenceMaterializer
+    task_occurrence_service: TaskOccurrenceService
 
 
 def build_task_management_services(
@@ -146,16 +151,18 @@ def build_task_management_services(
         clock: Current-time provider. Defaults to the service UTC clock.
 
     Returns:
-        TaskManagementServices: Palette, project, label, series, task, and
-            task-mutation services wired over the supplied session.
+        TaskManagementServices: Palette, project, label, series, task,
+            task-mutation, occurrence-catalog, occurrence-materializer, and
+            task-occurrence services wired over the supplied session.
 
     Notes:
         - Every aggregate adapter and the unit of work share the same session
           through ``TaskManagementAdapters``.
         - The task services receive the aggregate project repository as their
           project reader so the today-progress aggregate is available.
-        - Task details and reference validation are shared between the task
-          query/creation and task-mutation services.
+        - Task details, reference validation, one occurrence catalog, and one
+          occurrence materializer are shared between query, mutation, and
+          occurrence services.
         - Does not commit, flush, or open a transaction.
     """
     adapters = _build_task_management_adapters(session)
@@ -169,21 +176,29 @@ def build_task_management_services(
     )
     labels = LabelService(adapters.labels, palette, clock=clock)
     references = TaskReferences(adapters.projects, adapters.labels, adapters.account)
-    details = TaskDetails(adapters.tasks, adapters.series, adapters.projects)
-    materializer = SeriesMaterializer(
+    details = TaskDetails(
+        adapters.tasks,
+        adapters.series,
+        adapters.projects,
+        adapters.reminders,
+    )
+    materializer = OccurrenceMaterializer(
         adapters.series,
         adapters.tasks,
         adapters.reminders,
         adapters.projects,
-        references,
-        adapters.unit_of_work,
+    )
+    catalog = OccurrenceCatalog(
+        adapters.series,
+        adapters.tasks,
+        adapters.projects,
+        details,
     )
     series = SeriesService(
         adapters.series,
         adapters.tasks,
         adapters.reminders,
         references,
-        materializer,
         adapters.unit_of_work,
         clock=clock,
     )
@@ -195,6 +210,10 @@ def build_task_management_services(
         details,
         adapters.unit_of_work,
         clock=clock,
+        series_repository=adapters.series,
+        series_service=series,
+        occurrence_materializer=materializer,
+        occurrence_catalog=catalog,
     )
     task_mutations = TaskMutationService(
         adapters.tasks,
@@ -206,6 +225,16 @@ def build_task_management_services(
         adapters.unit_of_work,
         clock=clock,
     )
+    task_occurrences = TaskOccurrenceService(
+        adapters.tasks,
+        adapters.series,
+        materializer,
+        task_mutations,
+        series,
+        catalog,
+        details,
+        clock=clock,
+    )
     return TaskManagementServices(
         palette=palette,
         projects=projects,
@@ -213,6 +242,9 @@ def build_task_management_services(
         series=series,
         tasks=tasks,
         task_mutations=task_mutations,
+        occurrence_catalog=catalog,
+        occurrence_materializer=materializer,
+        task_occurrence_service=task_occurrences,
     )
 
 
@@ -238,74 +270,64 @@ def build_series_service(
 
     Notes:
         - Only tests call this factory; production request paths do not.
-        - Series, task, reminder, account, project, and label adapters, the
-          materializer, and the unit of work all share the same session through
+        - Series, task, reminder, account, project, and label adapters and the
+          unit of work all share the same session through
           ``TaskManagementAdapters``.
         - Does not commit, flush, or open a transaction.
     """
     adapters = _build_task_management_adapters(session)
     references = TaskReferences(adapters.projects, adapters.labels, adapters.account)
-    materializer = SeriesMaterializer(
-        adapters.series,
-        adapters.tasks,
-        adapters.reminders,
-        adapters.projects,
-        references,
-        adapters.unit_of_work,
-    )
     return SeriesService(
         adapters.series,
         adapters.tasks,
         adapters.reminders,
         references,
-        materializer,
         adapters.unit_of_work,
         clock=clock,
     )
 
 
-def build_series_generation_service(
-    session: AsyncSession,
-    *,
-    clock: Clock | None = None,
-) -> SeriesGenerationService:
+@dataclass(frozen=True)
+class MaterializationRuntime:
+    """Occurrence materializer, series candidates, and transaction boundary."""
+
+    materializer: OccurrenceMaterializer
+    series_repository: SeriesRepository
+    unit_of_work: UnitOfWork
+
+
+def build_materialization_runtime(session: AsyncSession) -> MaterializationRuntime:
     """
-    Build the scheduled series-generation service for a Taskiq job.
+    Build the Taskiq materialization graph for one job-scoped session.
 
     Purpose:
-        Give the generation entrypoint one factory that selects the aggregate
-        adapters and shared unit of work.
+        Let scheduled occurrence jobs select adapters and the transaction
+        boundary through the composition root instead of constructing concrete
+        repositories in the task module.
 
     Args:
         session: Job-scoped async session owning the transaction.
-        clock: Current-time provider. Defaults to the service UTC clock.
 
     Returns:
-        SeriesGenerationService: Generator wired over the supplied session.
+        MaterializationRuntime: Materializer, series candidate reader, and
+            transaction boundary sharing ``session``.
 
     Notes:
-        - Series, task, reminder, account, project, and label adapters, the
-          materializer, and the unit of work all share the same session through
-          ``TaskManagementAdapters``.
-        - The materializer owns the active-project gate; the generator needs no
-          separate project reader.
-        - Does not commit, flush, or open a transaction.
+        - Every dependency comes from ``TaskManagementAdapters`` so the graph
+          matches request-scoped services.
+        - Constructing adapters performs no I/O and opens no transaction.
+        - Does not flush or commit.
     """
     adapters = _build_task_management_adapters(session)
-    references = TaskReferences(adapters.projects, adapters.labels, adapters.account)
-    materializer = SeriesMaterializer(
-        adapters.series,
-        adapters.tasks,
-        adapters.reminders,
-        adapters.projects,
-        references,
-        adapters.unit_of_work,
-    )
-    return SeriesGenerationService(
-        adapters.series,
-        materializer,
-        adapters.unit_of_work,
-        clock=clock,
+    return MaterializationRuntime(
+        materializer=OccurrenceMaterializer(
+            adapters.series,
+            adapters.tasks,
+            adapters.reminders,
+            adapters.projects,
+        ),
+        series_repository=adapters.series,
+        unit_of_work=adapters.unit_of_work,
     )
 
 

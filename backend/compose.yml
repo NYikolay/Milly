@@ -210,7 +210,6 @@ services:
       - "taskiq"
       - "worker"
       - "backend.tasks.worker:broker"
-      - "backend.tasks.generation"
       - "backend.tasks.delivery"
       - "backend.tasks.materialization"
       - "--workers"
@@ -243,8 +242,8 @@ services:
       - "taskiq"
       - "scheduler"
       - "backend.tasks.scheduler:scheduler"
-      - "backend.tasks.generation"
       - "backend.tasks.delivery"
+      - "backend.tasks.materialization"
       - "--skip-first-run"
       - "--no-configure-logging"
     environment: *app-environment

@@ -1650,30 +1650,6 @@ class SeriesRepository(Protocol):
         """
         ...
 
-    async def list_series_for_generation(self, now: datetime) -> Sequence[TaskSeries]:
-        """
-        List series that may need new instances.
-
-        Purpose:
-            Select non-deleted series that are not caught up, have not ended,
-            and belong to an active project.
-
-        Args:
-            now: Current instant used to evaluate the generation horizon.
-
-        Returns:
-            Sequence[TaskSeries]: Eligible series ordered by identifier.
-
-        Notes:
-            - The generation marker must be missing or older than one day
-              before the 90-day horizon.
-            - Series ending before the previous UTC day are ignored.
-            - Future series without a marker are eligible so their first
-              occurrence can be materialized.
-            - Performs no writes and does not commit.
-        """
-        ...
-
     async def claim_series_for_generation(
         self,
         series_id: int,

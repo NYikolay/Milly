@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -122,7 +123,7 @@ def make_occurrence(
     occurrence_on: date,
     *,
     due_date: date | None = None,
-    **overrides: object,
+    **overrides: Any,
 ) -> Task:
     """Insert one materialized occurrence for a daily-ish fake series."""
     series_time = series.time_of_day or time(9, 0)
@@ -138,22 +139,25 @@ def make_occurrence(
     else:
         due_at = localize_wall_time(resolved_due_date, series_time, zone)
         due_time = series_time
-    return repository.insert_task(
-        make_task(
-            user_id=USER_ID,
-            series_id=series.id,
-            original_occurrence_on=occurrence_on,
-            due_date=resolved_due_date,
-            due_time=due_time,
-            due_at=due_at,
-            all_day=series.all_day,
-            timezone=series.timezone,
-            title=series.title,
-            description=series.description,
-            priority=series.priority,
-            reminders_enabled=series.reminders_enabled,
-            **overrides,
-        )
+    return cast(
+        Task,
+        repository.insert_task(
+            make_task(
+                user_id=USER_ID,
+                series_id=series.id,
+                original_occurrence_on=occurrence_on,
+                due_date=resolved_due_date,
+                due_time=due_time,
+                due_at=due_at,
+                all_day=series.all_day,
+                timezone=series.timezone,
+                title=series.title,
+                description=series.description,
+                priority=series.priority,
+                reminders_enabled=series.reminders_enabled,
+                **overrides,
+            )
+        ),
     )
 
 
@@ -1167,8 +1171,11 @@ async def test_list_applies_filters_and_archived_project_visibility() -> None:
         limit=50,
     )
 
-    assert [detail.task.title for detail in visible.items] == ["Today"]
-    assert [detail.task.title for detail in all_projects.items] == ["Today", "Hidden"]
+    assert [cast(TaskDetail, detail).task.title for detail in visible.items] == ["Today"]
+    assert [cast(TaskDetail, detail).task.title for detail in all_projects.items] == [
+        "Today",
+        "Hidden",
+    ]
 
 
 async def test_list_returns_persisted_page_and_cursor() -> None:
@@ -1193,7 +1200,7 @@ async def test_list_returns_persisted_page_and_cursor() -> None:
         after=page.next_cursor,
     )
 
-    assert [detail.task.id for detail in page.items] == [1, 2]
+    assert [cast(TaskDetail, detail).task.id for detail in page.items] == [1, 2]
     assert page.next_cursor == TaskListCursor(
         due_date=TARGET,
         all_day=False,
@@ -1202,7 +1209,7 @@ async def test_list_returns_persisted_page_and_cursor() -> None:
         task_id=2,
         series_id=None,
     )
-    assert [detail.task.id for detail in last_page.items] == [3]
+    assert [cast(TaskDetail, detail).task.id for detail in last_page.items] == [3]
     assert last_page.next_cursor is None
 
 
@@ -1627,7 +1634,7 @@ async def test_all_tasks_skips_each_overridden_content_field(field: str) -> None
     )
     sibling = make_occurrence(repository, series, date(2026, 11, 21))
     service = make_mutation_service(repository)
-    changes: dict[str, object] = {}
+    changes: dict[str, Any] = {}
 
     if field == "title":
         selected.title = "Local title"
@@ -2109,7 +2116,11 @@ async def test_complete_open_persisted_row_sets_completed_at() -> None:
         OccurrenceMaterializer(repository, repository, repository, repository)
     )
     times = iter([fixed_now(), fixed_now() + timedelta(hours=2)])
-    service = make_service(repository, clock=lambda: next(times), materializer=recording)
+    service = make_service(
+        repository,
+        clock=lambda: next(times),
+        materializer=cast(OccurrenceMaterializer, recording),
+    )
 
     first = await service.complete(USER_ID, task.id)
     second = await service.complete(USER_ID, task.id)

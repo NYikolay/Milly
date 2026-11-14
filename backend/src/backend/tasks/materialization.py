@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import structlog
@@ -14,20 +13,9 @@ from backend.application.ports.unit_of_work import UnitOfWork
 from backend.application.task_management.occurrence_materializer import (
     OccurrenceMaterializer,
 )
-from backend.infrastructure.persistence.sqlalchemy.project_repository import (
-    SqlAlchemyProjectRepository,
-)
-from backend.infrastructure.persistence.sqlalchemy.reminder_repository import (
-    SqlAlchemyReminderRepository,
-)
-from backend.infrastructure.persistence.sqlalchemy.series_repository import (
-    SqlAlchemySeriesRepository,
-)
-from backend.infrastructure.persistence.sqlalchemy.task_repository import (
-    SqlAlchemyTaskRepository,
-)
-from backend.infrastructure.persistence.sqlalchemy.unit_of_work import (
-    SqlAlchemyUnitOfWork,
+from backend.composition.task_management import (
+    MaterializationRuntime,
+    build_materialization_runtime,
 )
 from backend.tasks.broker import broker
 from backend.tasks.deps import get_task_session
@@ -44,46 +32,6 @@ __all__ = [
     "run_due_reminder_materialization",
     "run_outdated_materialization",
 ]
-
-
-@dataclass(frozen=True)
-class MaterializationRuntime:
-    """Adapters shared by one materialization job session."""
-
-    materializer: OccurrenceMaterializer
-    series_repository: SeriesRepository
-    unit_of_work: UnitOfWork
-
-
-def build_materialization_runtime(session: AsyncSession) -> MaterializationRuntime:
-    """
-    Build the materializer graph for one job-scoped session.
-
-    Purpose:
-        Give the scheduled materialization jobs every adapter they need while
-        the shared composition root remains staged for a later task.
-
-    Args:
-        session: Job-scoped async session owning the transaction.
-
-    Returns:
-        MaterializationRuntime: Materializer, series candidate reader, and
-            transaction boundary sharing ``session``.
-
-    Notes:
-        - Constructing adapters performs no I/O and opens no transaction.
-        - Does not flush or commit.
-    """
-    return MaterializationRuntime(
-        materializer=OccurrenceMaterializer(
-            SqlAlchemySeriesRepository(session),
-            SqlAlchemyTaskRepository(session),
-            SqlAlchemyReminderRepository(session),
-            SqlAlchemyProjectRepository(session),
-        ),
-        series_repository=SqlAlchemySeriesRepository(session),
-        unit_of_work=SqlAlchemyUnitOfWork(session),
-    )
 
 
 async def run_outdated_materialization(

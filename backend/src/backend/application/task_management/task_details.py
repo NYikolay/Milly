@@ -11,12 +11,7 @@ from backend.application.ports.task_management import (
     TaskRepository,
 )
 from backend.domain.entities import Task, TaskSeries
-from backend.domain.enums import (
-    RepeatEndType,
-    RepeatPeriod,
-    SeriesFrequency,
-    TaskRecurrence,
-)
+from backend.domain.enums import RepeatEndType, RepeatPeriod
 from backend.domain.task_management.models import (
     RepeatEnd,
     RepeatRule,
@@ -313,32 +308,3 @@ class TaskDetails:
             )
             for occurrence_on in occurrences
         ]
-
-    def classify_recurrence(self, series: TaskSeries | None) -> TaskRecurrence:
-        """
-        Classify a task recurrence mode from its optional series.
-
-        Purpose:
-            Map the stored series frequency to the legacy client-facing value
-            while treating missing series as one-off.
-
-        Args:
-            series: Owning series including soft-deleted rows, or ``None``.
-
-        Returns:
-            TaskRecurrence: ``PERIODIC`` for periodic series, ``REGULAR`` for
-                daily series, and ``ONE_OFF`` without a series or with an
-                unexpected stored frequency.
-
-        Notes:
-            - Legacy compatibility helper; new lazy-recurrence paths use
-              ``repeat_rule_from_series`` instead.
-            - Performs no writes and does not commit.
-        """
-        if series is None:
-            return TaskRecurrence.ONE_OFF
-        if series.frequency == SeriesFrequency.PERIODIC.value:
-            return TaskRecurrence.PERIODIC
-        if series.frequency == SeriesFrequency.DAILY.value:
-            return TaskRecurrence.REGULAR
-        return TaskRecurrence.ONE_OFF

@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import date, time, timedelta
 
 from backend.application.task_management.task_details import TaskDetails
-from backend.domain.enums import TaskRecurrence
+from backend.domain.enums import RepeatEndType, RepeatPeriod
+from backend.domain.task_management.models import RepeatEnd, RepeatRule
 from tests.task_management_fakes import (
     FakeTaskManagementRepository,
     fixed_now,
@@ -22,15 +23,16 @@ def make_details(repository: FakeTaskManagementRepository) -> TaskDetails:
     return TaskDetails(repository, repository, repository)
 
 
-async def test_detail_includes_labels_reminders_project_and_recurrence() -> None:
-    """A single task detail carries every related collection."""
+async def test_detail_includes_labels_reminders_project_and_repeat() -> None:
+    """A single task detail carries every related collection and repeat rule."""
     repository = FakeTaskManagementRepository()
     project = repository.insert_project(make_project(project_id=1))
     label = repository.insert_label(make_label(label_id=1))
     series = repository.insert_series(
         make_series(
             series_id=1,
-            frequency="daily",
+            repeat_period="week",
+            repeat_interval=2,
             time_of_day=time(9, 0),
             starts_on=date(2026, 11, 1),
         )
@@ -53,7 +55,12 @@ async def test_detail_includes_labels_reminders_project_and_recurrence() -> None
     assert list(detail.labels) == [label]
     assert list(detail.reminders) == [reminder]
     assert detail.project is project
-    assert detail.recurrence is TaskRecurrence.REGULAR
+    assert detail.repeat == RepeatRule(
+        period=RepeatPeriod.WEEK,
+        interval=2,
+        end=RepeatEnd(type=RepeatEndType.NEVER),
+    )
+    assert detail.is_exception is False
 
 
 async def test_details_batches_labels_and_reminders_once_for_multiple_tasks() -> None:
@@ -64,7 +71,8 @@ async def test_details_batches_labels_and_reminders_once_for_multiple_tasks() ->
     daily = repository.insert_series(
         make_series(
             series_id=1,
-            frequency="daily",
+            repeat_period="day",
+            repeat_interval=1,
             time_of_day=time(9, 0),
             starts_on=date(2026, 11, 1),
         )
@@ -72,8 +80,8 @@ async def test_details_batches_labels_and_reminders_once_for_multiple_tasks() ->
     periodic = repository.insert_series(
         make_series(
             series_id=2,
-            frequency="periodic",
-            interval_days=3,
+            repeat_period="day",
+            repeat_interval=3,
             time_of_day=time(9, 0),
             starts_on=date(2026, 11, 1),
         )
@@ -100,10 +108,10 @@ async def test_details_batches_labels_and_reminders_once_for_multiple_tasks() ->
     items = await details.details(USER_ID, tasks)
 
     assert [item.task.id for item in items] == [1, 2, 3]
-    assert [item.recurrence for item in items] == [
-        TaskRecurrence.REGULAR,
-        TaskRecurrence.PERIODIC,
-        TaskRecurrence.ONE_OFF,
+    assert [item.repeat for item in items] == [
+        RepeatRule(period=RepeatPeriod.DAY, interval=1, end=RepeatEnd(type=RepeatEndType.NEVER)),
+        RepeatRule(period=RepeatPeriod.DAY, interval=3, end=RepeatEnd(type=RepeatEndType.NEVER)),
+        None,
     ]
     assert [item.project for item in items] == [project, project, project]
     assert [len(item.labels) for item in items] == [1, 1, 0]
