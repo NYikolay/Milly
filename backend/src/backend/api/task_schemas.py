@@ -2,14 +2,25 @@ from __future__ import annotations
 
 from datetime import date as Date
 from datetime import datetime, time
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from backend.api.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
-from backend.domain.enums import Priority, ReminderKind, SeriesFrequency, TaskRecurrence
-from backend.domain.task_management.models import ReminderInput, TaskFilters
+from backend.domain.enums import (
+    Priority,
+    ReminderKind,
+    RepeatEndType,
+    RepeatPeriod,
+    SeriesFrequency,
+)
+from backend.domain.task_management.models import (
+    ReminderInput,
+    RepeatEnd,
+    RepeatRule,
+    TaskFilters,
+)
 from backend.domain.task_management.policies import (
     require_supported_date,
     require_supported_datetime,
@@ -277,6 +288,30 @@ def _require_iana_timezone(value: str | None) -> str | None:
     return value
 
 
+def _validate_repeat_until(repeat: RepeatSchema | None, due_date: Date | None) -> None:
+    """
+    Reject a repeat end date before the anchored due date.
+
+    Purpose:
+        Keep the inclusive ``until`` boundary at or after the schedule anchor
+        while leaving all other repeat checks to the service.
+
+    Args:
+        repeat: Candidate repeat rule, or ``None`` when omitted.
+        due_date: Anchor due date supplied in the same request, or ``None``
+            when the request does not change it.
+
+    Raises:
+        ValueError: If the repeat end is ``until`` and its date is before the
+            supplied due date.
+    """
+    if repeat is None or due_date is None:
+        return
+    end = repeat.end
+    if isinstance(end, UntilRepeatEnd) and end.date < due_date:
+        raise ValueError("Repeat end date must not be before the due date")
+
+
 def _require_unique_reminder_kinds(
     reminders: list[ReminderInputSchema] | None,
 ) -> list[ReminderInputSchema] | None:
@@ -396,6 +431,72 @@ class ReminderResponse(BaseModel):
     next_run_at: datetime | None
 
 
+class NeverRepeatEnd(BaseModel):
+    """Repeat end that leaves the series open-ended."""
+
+    type: Literal["never"] = "never"
+
+
+class AfterCountRepeatEnd(BaseModel):
+    """Repeat end after a fixed total number of occurrences."""
+
+    type: Literal["after_count"] = "after_count"
+    count: int = Field(ge=1, le=99)
+
+
+class UntilRepeatEnd(BaseModel):
+    """Repeat end on the last included local calendar date."""
+
+    type: Literal["until"] = "until"
+    date: Date
+
+
+type RepeatEndSchema = Annotated[
+    NeverRepeatEnd | AfterCountRepeatEnd | UntilRepeatEnd,
+    Field(discriminator="type"),
+]
+
+
+class RepeatSchema(BaseModel):
+    """Repeat rule accepted when creating or updating tasks and series."""
+
+    period: RepeatPeriod
+    interval: int = Field(default=1, ge=1, le=99)
+    end: RepeatEndSchema = Field(default_factory=NeverRepeatEnd)
+
+    def to_input(self) -> RepeatRule:
+        """
+        Convert the request rule into a service repeat rule.
+
+        Purpose:
+            Keep the transport shape separate from the application DTO while
+            sharing one validated rule representation.
+
+        Returns:
+            RepeatRule: The equivalent domain repeat rule.
+
+        Notes:
+            - A missing end was already normalized to ``never`` during
+              validation.
+        """
+        end = self.end
+        if isinstance(end, AfterCountRepeatEnd):
+            domain_end = RepeatEnd(type=RepeatEndType.AFTER_COUNT, count=end.count)
+        elif isinstance(end, UntilRepeatEnd):
+            domain_end = RepeatEnd(type=RepeatEndType.UNTIL, until=end.date)
+        else:
+            domain_end = RepeatEnd(type=RepeatEndType.NEVER)
+        return RepeatRule(period=self.period, interval=self.interval, end=domain_end)
+
+
+class RepeatResponse(BaseModel):
+    """Repeat rule serialized in task and series responses."""
+
+    period: RepeatPeriod
+    interval: int
+    end: RepeatEndSchema
+
+
 class TaskLabelResponse(BaseModel):
     """Label reference embedded in a task or series response."""
 
@@ -404,40 +505,109 @@ class TaskLabelResponse(BaseModel):
 
 
 class TaskCreate(BaseModel):
-    """Fields accepted when creating a one-off task."""
+    """Fields accepted when creating a one-off or recurring task."""
 
     title: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=5000)
     priority: Priority = Priority.NEITHER
-    due_at: datetime
+    due_date: Date
+    due_time: time | None = None
+    all_day: bool = False
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+    deadline_at: datetime | None = None
     project_id: int | None = Field(default=None, gt=0)
     label_ids: list[int] = Field(default_factory=list, max_length=100)
     reminders_enabled: bool = False
     reminders: list[ReminderInputSchema] = Field(default_factory=list)
+    repeat: RepeatSchema | None = None
 
-    @field_validator("due_at")
+    @field_validator("due_date")
     @classmethod
-    def _validate_due_at(cls, value: datetime) -> datetime:
+    def _validate_due_date(cls, value: Date) -> Date:
         """
-        Require an aware due instant inside the supported range.
+        Require the task due date inside the supported calendar range.
 
         Purpose:
-            Reject naive or out-of-range due times before the service
-            normalizes and stores them.
+            Reject dates whose local bounds could overflow schedule arithmetic
+            before the service normalizes the task.
 
         Args:
-            value: Candidate due instant.
+            value: Candidate due date.
 
         Returns:
-            datetime: The unchanged supported instant.
+            Date: The unchanged supported date.
+
+        Raises:
+            ValueError: If the date is outside the inclusive supported range.
+        """
+        return require_supported_date(value)
+
+    @field_validator("due_time")
+    @classmethod
+    def _validate_due_time(cls, value: time | None) -> time | None:
+        """
+        Reject a timezone-aware task wall-clock time.
+
+        Purpose:
+            Keep the due time local to the task timezone before the service
+            resolves it to an absolute instant.
+
+        Args:
+            value: Candidate wall-clock time, or ``None`` for all-day tasks.
+
+        Returns:
+            time | None: The unchanged naive time or ``None``.
+
+        Raises:
+            ValueError: If the value carries timezone information.
+        """
+        return _require_naive_time(value)
+
+    @field_validator("timezone")
+    @classmethod
+    def _validate_timezone(cls, value: str | None) -> str | None:
+        """
+        Require an optional valid IANA timezone name.
+
+        Purpose:
+            Reject unknown task zones before the service resolves the schedule.
+
+        Args:
+            value: Candidate IANA timezone name, or ``None`` to use the user
+                timezone.
+
+        Returns:
+            str | None: The unchanged valid name or ``None``.
+
+        Raises:
+            ValueError: If the name cannot be resolved by ``ZoneInfo``.
+        """
+        return _require_iana_timezone(value)
+
+    @field_validator("deadline_at")
+    @classmethod
+    def _validate_deadline_at(cls, value: datetime | None) -> datetime | None:
+        """
+        Require an optional aware deadline inside the supported range.
+
+        Purpose:
+            Keep deadlines as unambiguous absolute instants before the service
+            compares them with the task due time.
+
+        Args:
+            value: Candidate deadline instant, or ``None``.
+
+        Returns:
+            datetime | None: The unchanged supported instant or ``None``.
 
         Raises:
             ValueError: If the instant is naive or outside the inclusive UTC
                 bounds.
         """
-        _require_aware(value)
-        require_supported_datetime(value)
-        return value
+        aware = _require_aware(value)
+        if aware is not None:
+            require_supported_datetime(aware)
+        return aware
 
     @field_validator("reminders")
     @classmethod
@@ -463,33 +633,118 @@ class TaskCreate(BaseModel):
         """
         return _require_unique_reminder_kinds(value) or []
 
+    @model_validator(mode="after")
+    def _validate_repeat_end(self) -> Self:
+        """
+        Enforce the inclusive repeat end boundary against the due date.
+
+        Purpose:
+            Reject an ``until`` repeat end before the anchor at the request
+            boundary while leaving schedule and deadline anomalies to the
+            service for the exact ``400`` messages.
+
+        Returns:
+            Self: The validated creation payload.
+
+        Raises:
+            ValueError: If the repeat end date is before the due date.
+        """
+        _validate_repeat_until(self.repeat, self.due_date)
+        return self
+
 
 class TaskUpdate(BaseModel):
-    """Optional fields accepted when updating a task."""
+    """Optional fields accepted when updating a one-off task or occurrence."""
 
     title: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=5000)
     priority: Priority | None = None
-    recurrence: TaskRecurrence | None = None
-    interval_days: int | None = Field(default=None, ge=1, le=32_767)
-    due_at: datetime | None = None
+    due_date: Date | None = None
+    due_time: time | None = None
+    all_day: bool | None = None
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+    deadline_at: datetime | None = None
     project_id: int | None = Field(default=None, gt=0)
     label_ids: list[int] | None = Field(default=None, max_length=100)
     reminders_enabled: bool | None = None
     reminders: list[ReminderInputSchema] | None = None
+    repeat: RepeatSchema | None = None
 
-    @field_validator("due_at")
+    @field_validator("due_date")
     @classmethod
-    def _validate_due_at(cls, value: datetime | None) -> datetime | None:
+    def _validate_due_date(cls, value: Date | None) -> Date | None:
         """
-        Require an optional aware due instant inside the supported range.
+        Require an optional updated due date inside the supported range.
 
         Purpose:
-            Reject naive or out-of-range due times while preserving omitted
-            fields.
+            Reject out-of-range schedule edits while preserving omission.
 
         Args:
-            value: Candidate due instant, or ``None``.
+            value: Candidate due date, or ``None``.
+
+        Returns:
+            Date | None: The unchanged supported date or ``None``.
+
+        Raises:
+            ValueError: If the date is outside the inclusive supported range.
+        """
+        if value is None:
+            return None
+        return require_supported_date(value)
+
+    @field_validator("due_time")
+    @classmethod
+    def _validate_due_time(cls, value: time | None) -> time | None:
+        """
+        Reject a timezone-aware updated task wall-clock time.
+
+        Purpose:
+            Keep the due time local to the task timezone while preserving an
+            explicit ``null`` for all-day tasks.
+
+        Args:
+            value: Candidate wall-clock time, or ``None``.
+
+        Returns:
+            time | None: The unchanged naive time or ``None``.
+
+        Raises:
+            ValueError: If the value carries timezone information.
+        """
+        return _require_naive_time(value)
+
+    @field_validator("timezone")
+    @classmethod
+    def _validate_timezone(cls, value: str | None) -> str | None:
+        """
+        Require an optional valid IANA timezone name.
+
+        Purpose:
+            Reject unknown zones while preserving omission.
+
+        Args:
+            value: Candidate IANA timezone name, or ``None``.
+
+        Returns:
+            str | None: The unchanged valid name or ``None``.
+
+        Raises:
+            ValueError: If the name cannot be resolved by ``ZoneInfo``.
+        """
+        return _require_iana_timezone(value)
+
+    @field_validator("deadline_at")
+    @classmethod
+    def _validate_deadline_at(cls, value: datetime | None) -> datetime | None:
+        """
+        Require an optional aware deadline inside the supported range.
+
+        Purpose:
+            Reject invalid deadline edits while preserving omission and an
+            explicit ``None``.
+
+        Args:
+            value: Candidate deadline instant, or ``None``.
 
         Returns:
             datetime | None: The unchanged supported instant or ``None``.
@@ -529,57 +784,51 @@ class TaskUpdate(BaseModel):
         return _require_unique_reminder_kinds(value)
 
     @model_validator(mode="after")
-    def _validate_recurrence_interval(self) -> Self:
+    def _validate_repeat_end(self) -> Self:
         """
-        Enforce the task recurrence-mode and interval compatibility matrix.
+        Enforce the inclusive repeat end boundary when a due date is supplied.
 
         Purpose:
-            Reject impossible PATCH combinations at the request boundary while
+            Reject an ``until`` repeat end before an updated anchor while
             leaving target-series checks to the task service.
 
         Returns:
             Self: The validated update payload.
 
         Raises:
-            ValueError: If ``one_off`` carries an interval, ``regular`` carries
-                an interval other than ``None`` or ``1``, ``periodic`` lacks an
-                interval of at least ``2``, or an interval supplied without a
-                recurrence mode is below ``2``.
+            ValueError: If both fields are supplied and the repeat end date is
+                before the due date.
 
         Notes:
             - ``model_fields_set`` distinguishes an omitted field from an
-              explicit ``null``.
-            - An interval supplied without a recurrence mode is forwarded so
-              the service can verify that the target series is periodic.
+              explicit ``null``; an explicit ``null`` repeat stops repeating.
         """
-        interval_supplied = "interval_days" in self.model_fields_set
-        if self.recurrence is TaskRecurrence.ONE_OFF:
-            if interval_supplied:
-                raise ValueError("one_off tasks do not accept interval_days")
-        elif self.recurrence is TaskRecurrence.REGULAR:
-            if interval_supplied and self.interval_days not in (None, 1):
-                raise ValueError("regular tasks accept only interval_days 1")
-        elif self.recurrence is TaskRecurrence.PERIODIC:
-            if self.interval_days is None or self.interval_days < 2:
-                raise ValueError("periodic tasks require interval_days >= 2")
-        elif interval_supplied and (self.interval_days is None or self.interval_days < 2):
-            raise ValueError("interval_days requires a periodic target")
+        _validate_repeat_until(self.repeat, self.due_date)
         return self
 
 
 class TaskResponse(BaseModel):
-    """Task detail returned by task endpoints."""
+    """Task or virtual occurrence detail returned by task endpoints."""
 
-    id: int
+    id: int | None
     series_id: int | None
+    occurrence_on: Date | None
+    is_virtual: bool
+    is_exception: bool
     project_id: int | None
     title: str
     description: str | None
     priority: Priority
-    recurrence: TaskRecurrence
+    due_date: Date
+    due_time: time | None
+    all_day: bool
+    timezone: str
     due_at: datetime
+    deadline_at: datetime | None
     completed_at: datetime | None
     reminders_enabled: bool
+    recurrence_locked: bool
+    repeat: RepeatResponse | None
     labels: list[TaskLabelResponse]
     reminders: list[ReminderResponse]
     created_at: datetime
@@ -608,7 +857,8 @@ class TaskFiltersQuery(BaseModel):
     project_ids: list[int] = Field(default_factory=list)
     priorities: list[Priority] = Field(default_factory=list)
     status: Literal["all", "open", "completed", "overdue"] = "all"
-    recurrence: Literal["all", "regular", "periodic", "one_off"] = "all"
+    recurrence: Literal["all", "one_off", "recurring"] = "all"
+    repeat_period: RepeatPeriod | None = None
     q: str | None = None
     include_archived_projects: bool = False
 
@@ -652,6 +902,7 @@ class TaskFiltersQuery(BaseModel):
             priorities=tuple(self.priorities),
             status=self.status,
             recurrence=self.recurrence,
+            repeat_period=self.repeat_period,
             query=self.q,
             include_archived_projects=self.include_archived_projects,
         )
@@ -810,20 +1061,41 @@ class SeriesUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=5000)
     priority: Priority | None = None
-    frequency: SeriesFrequency | None = None
-    interval_days: int | None = Field(default=None, ge=1, le=32_767)
-    time_of_day: time | None = None
+    due_date: Date | None = None
+    due_time: time | None = None
+    all_day: bool | None = None
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
-    starts_on: Date | None = None
-    ends_on: Date | None = None
+    repeat: RepeatSchema | None = None
     project_id: int | None = Field(default=None, gt=0)
     label_ids: list[int] | None = Field(default=None, max_length=100)
     reminders_enabled: bool | None = None
     reminders: list[ReminderInputSchema] | None = None
 
-    @field_validator("time_of_day")
+    @field_validator("due_date")
     @classmethod
-    def _validate_time_of_day(cls, value: time | None) -> time | None:
+    def _validate_due_date(cls, value: Date | None) -> Date | None:
+        """
+        Require an optional updated series anchor inside the supported range.
+
+        Purpose:
+            Reject out-of-range schedule edits while preserving omission.
+
+        Args:
+            value: Candidate due date, or ``None``.
+
+        Returns:
+            Date | None: The unchanged supported date or ``None``.
+
+        Raises:
+            ValueError: If the date is outside the inclusive supported range.
+        """
+        if value is None:
+            return None
+        return require_supported_date(value)
+
+    @field_validator("due_time")
+    @classmethod
+    def _validate_due_time(cls, value: time | None) -> time | None:
         """
         Reject a timezone-aware series wall-clock time while preserving omission.
 
@@ -861,30 +1133,6 @@ class SeriesUpdate(BaseModel):
         """
         return _require_iana_timezone(value)
 
-    @field_validator("starts_on", "ends_on")
-    @classmethod
-    def _validate_supported_date(cls, value: Date | None) -> Date | None:
-        """
-        Require updated series dates to fall inside the supported range.
-
-        Purpose:
-            Reject schedule edits whose dates would be outside the shared
-            generation bounds.
-
-        Args:
-            value: Candidate start or end date, or ``None`` when omitted or
-                clearing the end date.
-
-        Returns:
-            Date | None: The unchanged supported date or ``None``.
-
-        Raises:
-            ValueError: If the date is outside the inclusive supported range.
-        """
-        if value is None:
-            return None
-        return require_supported_date(value)
-
     @field_validator("reminders")
     @classmethod
     def _validate_reminders(
@@ -910,39 +1158,53 @@ class SeriesUpdate(BaseModel):
         """
         return _require_unique_reminder_kinds(value)
 
-    @model_validator(mode="after")
-    def _validate_frequency_interval(self) -> Self:
+    @field_validator("repeat")
+    @classmethod
+    def _validate_repeat_not_null(cls, value: RepeatSchema | None) -> RepeatSchema:
         """
-        Enforce supplied series frequency and interval compatibility.
+        Reject an explicit repeat null on a series update.
 
         Purpose:
-            Reject impossible schedule pairs at the request boundary while
-            leaving interval-only and target-series checks to the service.
+            Keep stopping repetition exclusive to task and occurrence edits
+            with ``scope=all``.
+
+        Args:
+            value: Supplied repeat rule.
+
+        Returns:
+            RepeatSchema: The unchanged replacement rule.
+
+        Raises:
+            ValueError: If the supplied value is ``None``.
+
+        Notes:
+            - Pydantic does not run this validator when the field is omitted,
+              so omission still keeps the current rule.
+        """
+        if value is None:
+            raise ValueError("Repeat cannot be null on a series update")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_repeat_update(self) -> Self:
+        """
+        Enforce the inclusive repeat end boundary against a supplied due date.
+
+        Purpose:
+            Reject an ``until`` repeat end before the schedule anchor while
+            leaving stored-series checks to the service.
 
         Returns:
             Self: The validated update payload.
 
         Raises:
-            ValueError: If both fields are supplied and a daily series requests
-                an interval other than ``None`` or ``1``, or a periodic series
-                requests an interval below ``2``.
+            ValueError: If both fields are supplied and the repeat end date is
+                before the due date.
 
         Notes:
-            - An interval without a frequency is forwarded so the service can
-              verify the target series schedule.
-            - A frequency without an interval is forwarded so the service can
-              reuse or require an interval based on the stored series.
+            - An omitted ``repeat`` keeps the current series rule.
         """
-        frequency_supplied = "frequency" in self.model_fields_set
-        interval_supplied = "interval_days" in self.model_fields_set
-        if frequency_supplied and interval_supplied:
-            if self.frequency is SeriesFrequency.DAILY:
-                if self.interval_days not in (None, 1):
-                    raise ValueError("daily series accept only interval_days 1")
-            elif self.frequency is SeriesFrequency.PERIODIC and (
-                self.interval_days is None or self.interval_days < 2
-            ):
-                raise ValueError("periodic series require interval_days >= 2")
+        _validate_repeat_until(self.repeat, self.due_date)
         return self
 
 
@@ -950,16 +1212,16 @@ class SeriesResponse(BaseModel):
     """Recurring series detail returned by series endpoints."""
 
     id: int
+    project_id: int | None
     title: str
     description: str | None
     priority: Priority
-    frequency: SeriesFrequency
-    interval_days: int
-    time_of_day: time
+    due_date: Date
+    due_time: time | None
+    all_day: bool
     timezone: str
-    starts_on: Date
-    ends_on: Date | None
-    generated_through: datetime | None
+    repeat: RepeatResponse
+    truncated_before: Date | None
     reminders_enabled: bool
     labels: list[TaskLabelResponse]
     reminders: list[ReminderResponse]
