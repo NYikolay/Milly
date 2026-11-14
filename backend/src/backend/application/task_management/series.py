@@ -15,6 +15,10 @@ from backend.application.task_management.occurrence_overrides import (
     apply_all_tasks_content,
     is_overridden,
 )
+from backend.application.task_management.reminders import (
+    build_rebuilt_task_reminder,
+    rebuild_task_reminder_slot,
+)
 from backend.application.task_management.task_references import TaskReferences
 from backend.core.errors import BadRequestError, NotFoundError
 from backend.domain.entities import Task, TaskReminder, TaskSeries
@@ -30,7 +34,6 @@ from backend.domain.task_management.models import (
 )
 from backend.domain.task_management.policies import (
     build_series_reminder,
-    build_task_reminder,
     reminder_input_from_row,
     require_supported_date,
     validate_reminder_inputs,
@@ -891,6 +894,10 @@ class SeriesService:
               their rule rows with unarmed single-shot rows.
             - A disabled master toggle keeps rows but clears active slots.
             - Disabled rules stay stored with ``next_run_at=None``.
+            - Toggle-only changes rebuild persisted rows in place, so an
+              already delivered single-shot reminder stays stored but unarmed.
+            - All-day rules rebuild from local start-of-day through the shared
+              rebuild helpers.
             - Rebuilt instance reminders are single-shot.
             - Does not commit.
         """
@@ -905,21 +912,44 @@ class SeriesService:
         if not rules_changed and not toggle_applies:
             return
         await self._reminder_repository.cancel_task_reminders(user_id, task.id)
-        if rules_changed:
-            configs: Sequence[ReminderInput] = validated_reminders or ()
-        else:
-            existing = await self._reminder_repository.list_task_reminders(
-                user_id,
-                task.id,
-            )
-            configs = tuple(reminder_input_from_row(reminder) for reminder in existing)
         inactive = (
             task.completed_at is not None
             or not series.reminders_enabled
             or not task.reminders_enabled
         )
-        if not rules_changed and inactive:
+        if not rules_changed:
+            for reminder in await self._reminder_repository.list_task_reminders(
+                user_id,
+                task.id,
+            ):
+                next_run_at: datetime | None = None
+                if (
+                    not inactive
+                    and reminder.enabled
+                    and not (
+                        reminder.single_shot
+                        and await self._reminder_repository.has_sent_delivery(
+                            user_id,
+                            reminder.id,
+                        )
+                    )
+                ):
+                    try:
+                        next_run_at = rebuild_task_reminder_slot(
+                            reminder,
+                            due_at=task.due_at,
+                            timezone=task.timezone,
+                            all_day=task.all_day,
+                            now=now,
+                        )
+                    except ReminderConfigurationError as error:
+                        raise BadRequestError(str(error)) from error
+                await self._reminder_repository.update_reminder_next_run_at(
+                    reminder,
+                    next_run_at,
+                )
             return
+        configs: Sequence[ReminderInput] = validated_reminders or ()
         await self._reminder_repository.delete_task_reminders(user_id, task.id)
         for config in configs:
             if inactive or not config.enabled:
@@ -927,18 +957,22 @@ class SeriesService:
                     self._inactive_instance_reminder(config, task, series)
                 )
                 continue
-            reminder = build_task_reminder(
-                config,
-                user_id=user_id,
-                task_id=task.id,
-                due_at=task.due_at,
-                timezone_name=task.timezone,
-                now=now,
-            )
-            if reminder is None:
+            try:
+                row = build_rebuilt_task_reminder(
+                    config,
+                    user_id=user_id,
+                    task_id=task.id,
+                    due_at=task.due_at,
+                    timezone=task.timezone or series.timezone,
+                    all_day=task.all_day,
+                    now=now,
+                )
+            except ReminderConfigurationError as error:
+                raise BadRequestError(str(error)) from error
+            if row is None:
                 continue
-            reminder.single_shot = True
-            await self._reminder_repository.add_reminder(reminder)
+            row.single_shot = True
+            await self._reminder_repository.add_reminder(row)
 
     def _inactive_instance_reminder(
         self,

@@ -2854,3 +2854,296 @@ async def test_resume_keeps_disabled_task_rules_unarmed(
     await service.resume_project(USER_ID, project.id, fixed_now())
 
     assert reminder.next_run_at is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "offset_minutes", "interval_days", "time_of_day", "expected"),
+    [
+        (
+            ReminderKind.BEFORE_DUE,
+            120,
+            None,
+            None,
+            datetime(2026, 11, 9, 22, 0, tzinfo=UTC),
+        ),
+        (
+            ReminderKind.SCHEDULED,
+            None,
+            1,
+            time(9, 0),
+            datetime(2026, 11, 10, 9, 0, tzinfo=UTC),
+        ),
+    ],
+)
+async def test_resume_all_day_rules_anchor_at_local_start_of_day(
+    kind: ReminderKind,
+    offset_minutes: int | None,
+    interval_days: int | None,
+    time_of_day: time | None,
+    expected: datetime,
+) -> None:
+    """Resume rebuilds all-day rules from local start-of-day, not end-of-day due_at."""
+    repository = FakeTaskManagementRepository()
+    project = repository.insert_project(make_project())
+    task = repository.insert_task(
+        make_task(
+            project_id=project.id,
+            due_at=datetime(2026, 11, 10, 23, 59, 59, 999999, tzinfo=UTC),
+            due_date=date(2026, 11, 10),
+            all_day=True,
+            timezone="UTC",
+            reminders_enabled=True,
+        )
+    )
+    reminder = repository.insert_reminder(
+        make_reminder(
+            task_id=task.id,
+            kind=kind,
+            single_shot=True,
+            offset_minutes=offset_minutes,
+            interval_days=interval_days,
+            time_of_day=time_of_day,
+            timezone="UTC" if kind is ReminderKind.SCHEDULED else None,
+            next_run_at=None,
+        )
+    )
+    service = ProjectReminderService(repository)
+
+    await service.resume_project(USER_ID, project.id, fixed_now())
+
+    assert reminder.next_run_at == expected
+
+
+async def test_uncomplete_all_day_before_due_anchors_at_start_of_day() -> None:
+    """Uncomplete rebuilds an all-day before-due slot from local start-of-day."""
+    repository = FakeTaskManagementRepository()
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            due_at=datetime(2026, 11, 10, 23, 59, 59, 999999, tzinfo=UTC),
+            due_date=date(2026, 11, 10),
+            all_day=True,
+            timezone="UTC",
+            completed_at=fixed_now() - timedelta(days=1),
+            reminders_enabled=True,
+        )
+    )
+    reminder = repository.insert_reminder(
+        make_reminder(
+            task_id=task.id,
+            kind=ReminderKind.BEFORE_DUE,
+            single_shot=True,
+            offset_minutes=120,
+            next_run_at=None,
+        )
+    )
+    service = make_task_mutation_service(repository)
+
+    await service.uncomplete(USER_ID, task.id, now=fixed_now())
+
+    assert task.completed_at is None
+    assert reminder.next_run_at == datetime(2026, 11, 9, 22, 0, tzinfo=UTC)
+
+
+async def test_uncomplete_does_not_rearm_delivered_single_shot_or_disabled_rule() -> None:
+    """Uncomplete keeps delivered single-shot and disabled rules stored but unarmed."""
+    repository = FakeTaskManagementRepository()
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            due_at=datetime(2026, 11, 5, 9, 0, tzinfo=UTC),
+            completed_at=fixed_now() - timedelta(hours=1),
+            reminders_enabled=True,
+        )
+    )
+    delivered = repository.insert_reminder(
+        make_reminder(
+            reminder_id=1,
+            task_id=task.id,
+            kind=ReminderKind.SCHEDULED,
+            single_shot=True,
+            offset_minutes=None,
+            interval_days=1,
+            time_of_day=time(9, 0),
+            timezone="UTC",
+            next_run_at=None,
+        )
+    )
+    repository.insert_delivery(
+        make_delivery(
+            reminder_id=delivered.id,
+            scheduled_for=datetime(2026, 11, 4, 9, 0, tzinfo=UTC),
+            status="sent",
+        )
+    )
+    disabled = repository.insert_reminder(
+        make_reminder(
+            reminder_id=2,
+            task_id=task.id,
+            kind=ReminderKind.BEFORE_DUE,
+            enabled=False,
+            single_shot=True,
+            offset_minutes=30,
+            next_run_at=None,
+        )
+    )
+    service = make_task_mutation_service(repository)
+
+    await service.uncomplete(USER_ID, task.id, now=fixed_now())
+
+    assert delivered.next_run_at is None
+    assert disabled.next_run_at is None
+
+
+async def test_this_task_all_day_date_change_anchors_at_start_of_day() -> None:
+    """A This task all-day date edit rebuilds before-due from the new local start of day."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            starts_on=date(2026, 11, 10),
+            all_day=True,
+            time_of_day=None,
+            reminders_enabled=True,
+        )
+    )
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            series_id=series.id,
+            original_occurrence_on=date(2026, 11, 10),
+            due_at=datetime(2026, 11, 10, 23, 59, 59, 999999, tzinfo=UTC),
+            due_date=date(2026, 11, 10),
+            all_day=True,
+            timezone="UTC",
+            reminders_enabled=True,
+        )
+    )
+    repository.insert_reminder(
+        make_reminder(
+            task_id=task.id,
+            kind=ReminderKind.BEFORE_DUE,
+            single_shot=True,
+            offset_minutes=120,
+            next_run_at=datetime(2026, 11, 9, 22, 0, tzinfo=UTC),
+        )
+    )
+    service = make_task_mutation_service(repository)
+
+    await service.update(
+        USER_ID,
+        task.id,
+        scope=EditScope.THIS,
+        due_date=date(2026, 11, 11),
+        now=fixed_now(),
+    )
+
+    reminders = await repository.list_task_reminders(USER_ID, task.id)
+    assert len(reminders) == 1
+    assert reminders[0].next_run_at == datetime(2026, 11, 10, 22, 0, tzinfo=UTC)
+
+
+async def test_all_tasks_all_day_reminder_change_anchors_at_start_of_day() -> None:
+    """An All tasks reminder edit rebuilds all-day instance slots from local start-of-day."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            starts_on=date(2026, 11, 10),
+            all_day=True,
+            time_of_day=None,
+            reminders_enabled=True,
+        )
+    )
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            series_id=series.id,
+            original_occurrence_on=date(2026, 11, 10),
+            due_at=datetime(2026, 11, 10, 23, 59, 59, 999999, tzinfo=UTC),
+            due_date=date(2026, 11, 10),
+            all_day=True,
+            timezone="UTC",
+            reminders_enabled=True,
+        )
+    )
+    service = make_task_mutation_service(repository)
+
+    await service.update(
+        USER_ID,
+        task.id,
+        scope=EditScope.ALL,
+        reminders=(ReminderInput(ReminderKind.BEFORE_DUE, offset_minutes=120),),
+        now=fixed_now(),
+    )
+
+    reminders = await repository.list_task_reminders(USER_ID, task.id)
+    assert len(reminders) == 1
+    assert reminders[0].next_run_at == datetime(2026, 11, 9, 22, 0, tzinfo=UTC)
+
+
+async def test_series_toggle_reenable_does_not_rearm_delivered_single_shot() -> None:
+    """A series reminder toggle off->on keeps delivered single-shot rows unarmed."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            starts_on=date(2026, 11, 5),
+            time_of_day=time(9, 0),
+            reminders_enabled=False,
+        )
+    )
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            series_id=series.id,
+            original_occurrence_on=date(2026, 11, 5),
+            due_at=datetime(2026, 11, 5, 9, 0, tzinfo=UTC),
+            reminders_enabled=True,
+        )
+    )
+    delivered = repository.insert_reminder(
+        make_reminder(
+            reminder_id=1,
+            task_id=task.id,
+            kind=ReminderKind.SCHEDULED,
+            single_shot=True,
+            offset_minutes=None,
+            interval_days=1,
+            time_of_day=time(9, 0),
+            timezone="UTC",
+            next_run_at=None,
+        )
+    )
+    repository.insert_delivery(
+        make_delivery(
+            reminder_id=delivered.id,
+            scheduled_for=datetime(2026, 11, 4, 9, 0, tzinfo=UTC),
+            status="sent",
+        )
+    )
+    repository.insert_reminder(
+        make_reminder(
+            reminder_id=2,
+            task_id=task.id,
+            kind=ReminderKind.BEFORE_DUE,
+            enabled=False,
+            single_shot=True,
+            offset_minutes=30,
+            next_run_at=None,
+        )
+    )
+    service = make_task_mutation_service(repository)
+
+    await service.update(
+        USER_ID,
+        task.id,
+        scope=EditScope.ALL,
+        reminders_enabled=True,
+        now=fixed_now(),
+    )
+
+    reminders = await repository.list_task_reminders(USER_ID, task.id)
+    assert len(reminders) == 2
+    assert all(reminder.next_run_at is None for reminder in reminders)
+    assert any(reminder.enabled is False for reminder in reminders)

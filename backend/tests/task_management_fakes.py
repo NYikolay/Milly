@@ -1091,6 +1091,8 @@ class FakeTaskManagementRepository:
                             task_due_at=task.due_at,
                             series_timezone=None,
                             is_series=False,
+                            task_all_day=task.all_day,
+                            task_timezone=task.timezone,
                         )
                     )
         return contexts

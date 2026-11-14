@@ -6,8 +6,10 @@ from datetime import datetime
 from zoneinfo import ZoneInfoNotFoundError
 
 from backend.application.ports.task_management import ReminderRepository
+from backend.application.task_management.reminders import (
+    rebuild_task_reminder_slot,
+)
 from backend.domain.enums import ReminderKind
-from backend.domain.task_management.policies import rebuild_reminder_slot
 
 __all__ = ["ProjectReminderService"]
 
@@ -79,6 +81,8 @@ class ProjectReminderService:
               recomputed: before-due slots come from ``due_at`` and become
               ``None`` when past; scheduled slots advance to the first suitable
               slot after ``now``.
+            - All-day task reminders anchor at the start of the local due day
+              using the task timezone carried by the resume context.
             - Disabled rule rows stay stored but unarmed.
             - A delivered single-shot instance reminder stays unarmed: resume
               checks delivery history through ``has_sent_delivery`` and never
@@ -108,9 +112,11 @@ class ProjectReminderService:
                 reminder.next_run_at = None
                 continue
             try:
-                reminder.next_run_at = rebuild_reminder_slot(
+                reminder.next_run_at = rebuild_task_reminder_slot(
                     reminder,
                     due_at=context.task_due_at,
+                    timezone=context.task_timezone,
+                    all_day=context.task_all_day,
                     now=now,
                 )
             except (ZoneInfoNotFoundError, ValueError):  # fmt: skip

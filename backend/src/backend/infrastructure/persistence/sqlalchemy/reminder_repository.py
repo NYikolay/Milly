@@ -534,6 +534,8 @@ class SqlAlchemyReminderRepository:
                 task_due_at=task_by_id[row.task_id].due_at,
                 series_timezone=None,
                 is_series=False,
+                task_all_day=task_by_id[row.task_id].all_day,
+                task_timezone=task_by_id[row.task_id].timezone,
             )
             for row in task_reminders_result.scalars().all()
             if row.task_id is not None

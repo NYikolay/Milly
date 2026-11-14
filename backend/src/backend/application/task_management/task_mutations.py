@@ -17,6 +17,10 @@ from backend.application.task_management.occurrence_overrides import (
     merge_overridden_fields,
     reminder_slots_must_rebuild,
 )
+from backend.application.task_management.reminders import (
+    build_rebuilt_task_reminder,
+    rebuild_task_reminder_slot,
+)
 from backend.application.task_management.task_details import TaskDetails
 from backend.application.task_management.task_references import TaskReferences
 from backend.core.errors import BadRequestError, NotFoundError
@@ -31,10 +35,7 @@ from backend.domain.task_management.models import (
     UnsetType,
 )
 from backend.domain.task_management.policies import (
-    build_task_reminder,
     localize_wall_time,
-    rebuild_reminder_slot,
-    reminder_input_from_row,
     require_supported_datetime,
     validate_reminder_inputs,
 )
@@ -593,6 +594,10 @@ class TaskMutationService:
             - A completed task of a soft-deleted series stays historical; no
               replacement template is created.
             - Missed slots are not backfilled.
+            - All-day before-due and scheduled rules rebuild from local
+              start-of-day, not the end-of-day ``due_at``.
+            - Disabled rules stay stored unarmed, and a delivered single-shot
+              reminder stays unarmed.
             - Locks the task row and does not commit.
         """
         resolved_now = now if now is not None else self._clock()
@@ -605,14 +610,21 @@ class TaskMutationService:
             )
         task.completed_at = None
         for reminder in await self._reminder_repository.list_task_reminders(user_id, task.id):
-            try:
-                next_run_at = rebuild_reminder_slot(
-                    reminder,
-                    due_at=task.due_at,
-                    now=resolved_now,
-                )
-            except ReminderConfigurationError as error:
-                raise BadRequestError(str(error)) from error
+            next_run_at: datetime | None = None
+            if reminder.enabled and not (
+                reminder.single_shot
+                and await self._reminder_repository.has_sent_delivery(user_id, reminder.id)
+            ):
+                try:
+                    next_run_at = rebuild_task_reminder_slot(
+                        reminder,
+                        due_at=task.due_at,
+                        timezone=task.timezone,
+                        all_day=task.all_day,
+                        now=resolved_now,
+                    )
+                except ReminderConfigurationError as error:
+                    raise BadRequestError(str(error)) from error
             await self._reminder_repository.update_reminder_next_run_at(
                 reminder,
                 next_run_at,
@@ -888,9 +900,16 @@ class TaskMutationService:
             BadRequestError: If a reminder rule is invalid.
 
         Notes:
-            - Completed tasks and disabled reminder toggles keep every new rule
+            - Completed tasks and disabled reminder toggles keep every rule
               with ``next_run_at=None`` instead of dropping the rows.
-            - Active deliveries are cancelled before rows are replaced.
+            - ``reminders=None`` rebuilds existing rows in place so delivered
+              single-shot reminders keep their identity and stay unarmed.
+            - Explicit new rules replace the row set; delivered protection is
+              not inherited by a deliberately replaced rule.
+            - All-day rules anchor at local start-of-day through the shared
+              rebuild helpers.
+            - Active deliveries are cancelled before rows are updated or
+              replaced.
             - Series-instance reminders are single-shot; conversion passes an
               explicit marker because ``series_id`` is still unset.
             - Does not commit.
@@ -904,11 +923,43 @@ class TaskMutationService:
                 configs = validate_reminder_inputs(reminders)
             except ReminderConfigurationError as error:
                 raise BadRequestError(str(error)) from error
-        else:
-            configs = tuple(reminder_input_from_row(reminder) for reminder in existing)
         await self._reminder_repository.cancel_task_reminders(user_id, task.id)
-        await self._reminder_repository.delete_task_reminders(user_id, task.id)
         inactive = task.completed_at is not None or not task.reminders_enabled
+        if reminders is None:
+            for reminder in existing:
+                next_run_at: datetime | None = None
+                if (
+                    not inactive
+                    and reminder.enabled
+                    and not (
+                        reminder.single_shot
+                        and await self._reminder_repository.has_sent_delivery(
+                            user_id,
+                            reminder.id,
+                        )
+                    )
+                ):
+                    try:
+                        next_run_at = rebuild_task_reminder_slot(
+                            reminder,
+                            due_at=task.due_at,
+                            timezone=task.timezone,
+                            all_day=task.all_day,
+                            now=now,
+                        )
+                    except ReminderConfigurationError as error:
+                        raise BadRequestError(str(error)) from error
+                if reminder.single_shot == resolved_single_shot:
+                    await self._reminder_repository.update_reminder_next_run_at(
+                        reminder,
+                        next_run_at,
+                    )
+                    continue
+                reminder.single_shot = resolved_single_shot
+                reminder.next_run_at = next_run_at
+                await self._reminder_repository.save_reminder(reminder)
+            return
+        await self._reminder_repository.delete_task_reminders(user_id, task.id)
         for config in configs:
             if inactive or not config.enabled:
                 await self._reminder_repository.add_reminder(
@@ -920,12 +971,13 @@ class TaskMutationService:
                 )
                 continue
             try:
-                row = build_task_reminder(
+                row = build_rebuilt_task_reminder(
                     config,
                     user_id=user_id,
                     task_id=task.id,
                     due_at=task.due_at,
-                    timezone_name=task.timezone,
+                    timezone=task.timezone,
+                    all_day=task.all_day,
                     now=now,
                 )
             except ReminderConfigurationError as error:

@@ -31,14 +31,17 @@ from backend.domain.entities import Label, ReminderDelivery, TaskReminder
 from backend.domain.enums import DeliveryStatus, ReminderKind
 from backend.domain.task_management.models import (
     ReminderContent,
+    ReminderInput,
     ReminderLabel,
     RepeatRule,
 )
 from backend.domain.task_management.policies import (
     before_due_time,
+    build_task_reminder,
     first_scheduled_time,
     localize_wall_time,
     next_reminder_slot,
+    rebuild_reminder_slot,
 )
 from backend.domain.task_management.recurrence import (
     is_occurrence,
@@ -145,6 +148,122 @@ def build_instance_reminder(
         task_id=task_id,
         timezone=timezone,
         next_run_at=slot,
+    )
+
+
+def reminder_anchor(due_at: datetime, *, all_day: bool, timezone: str) -> datetime:
+    """
+    Resolve the reminder anchor for a task due instant.
+
+    Purpose:
+        Use ``due_at`` for timed tasks and the start of the local due day for
+        all-day tasks, so before-due and scheduled rebuilds do not collapse to
+        the end-of-day due instant.
+
+    Args:
+        due_at: Absolute task due instant; end-of-day for all-day tasks.
+        all_day: Whether the task occupies the whole local day.
+        timezone: Task IANA timezone used for the all-day local date.
+
+    Returns:
+        datetime: The aware anchor instant.
+
+    Notes:
+        - Performs no writes.
+    """
+    if not all_day:
+        return due_at
+    zone = ZoneInfo(timezone)
+    return localize_wall_time(due_at.astimezone(zone).date(), time.min, zone)
+
+
+def build_rebuilt_task_reminder(
+    reminder: ReminderInput,
+    *,
+    user_id: int,
+    task_id: int,
+    due_at: datetime,
+    timezone: str,
+    all_day: bool,
+    now: datetime,
+) -> TaskReminder | None:
+    """
+    Build a task reminder from a rule using the all-day-aware anchor.
+
+    Purpose:
+        Share rebuild semantics between ``This task``, ``All tasks``, and
+        conversion paths so all-day before-due and scheduled slots anchor at
+        local start of day.
+
+    Args:
+        reminder: Validated reminder rule.
+        user_id: Owner identifier.
+        task_id: Task identifier.
+        due_at: Absolute task due instant; end-of-day for all-day tasks.
+        timezone: Task IANA timezone.
+        all_day: Whether the task occupies the whole local day.
+        now: Current instant used as the slot lower bound.
+
+    Returns:
+        TaskReminder | None: The reminder row, or ``None`` when a before-due
+            moment has passed.
+
+    Raises:
+        ReminderConfigurationError: If the reminder schedule overflows the
+            datetime range.
+
+    Notes:
+        - Delegates to the domain builder with the all-day anchor.
+        - Does not persist or arm delivered single-shot rules; callers own that
+          policy.
+    """
+    return build_task_reminder(
+        reminder,
+        user_id=user_id,
+        task_id=task_id,
+        due_at=reminder_anchor(due_at, all_day=all_day, timezone=timezone),
+        timezone_name=timezone,
+        now=now,
+    )
+
+
+def rebuild_task_reminder_slot(
+    reminder: TaskReminder,
+    *,
+    due_at: datetime,
+    timezone: str,
+    all_day: bool,
+    now: datetime,
+) -> datetime | None:
+    """
+    Recompute one persisted task reminder slot with the all-day-aware anchor.
+
+    Purpose:
+        Keep resume, uncomplete, and existing-rule rebuilds aligned with
+        materialization for all-day before-due and scheduled reminders.
+
+    Args:
+        reminder: Persisted task reminder to rebuild.
+        due_at: Absolute task due instant; end-of-day for all-day tasks.
+        timezone: Task IANA timezone.
+        all_day: Whether the task occupies the whole local day.
+        now: Current instant used as the lower bound.
+
+    Returns:
+        datetime | None: The next deliverable slot, or ``None`` when a
+            before-due moment has passed.
+
+    Raises:
+        ReminderConfigurationError: If the reminder schedule overflows the
+            datetime range.
+
+    Notes:
+        - Does not persist; the caller owns the slot write.
+    """
+    return rebuild_reminder_slot(
+        reminder,
+        due_at=reminder_anchor(due_at, all_day=all_day, timezone=timezone),
+        now=now,
     )
 
 
@@ -271,8 +390,9 @@ class ReminderDispatcher:
             - A missing Telegram profile fails the delivery without sending.
             - Retryable failures stay pending with exponential backoff; the
               fifth failed attempt marks the delivery failed.
-            - Before-due reminders clear ``next_run_at`` after a successful or
-              final failed delivery.
+            - Before-due and single-shot reminders clear ``next_run_at`` after
+              a successful or final failed delivery; recurring scheduled
+              reminders advance to their next interval.
             - The next slot is computed before sending; a successful send is
               committed before the slot update so a later slot failure cannot
               cause a second message.
@@ -672,7 +792,8 @@ class ReminderDispatcher:
         Notes:
             - Retryable failures keep the current reminder slot so the next
               run can retry after ``next_attempt_at``.
-            - Final failures advance scheduled slots and clear before-due slots.
+            - Final failures advance recurring scheduled slots and clear
+              before-due and single-shot slots.
             - The changes stay in the current unit of work; the caller commits.
         """
         attempts = delivery.attempts

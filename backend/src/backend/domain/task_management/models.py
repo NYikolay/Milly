@@ -226,9 +226,11 @@ class ReminderContent:
 
 @dataclass(frozen=True)
 class ProjectReminderContext:
-    """Reminder rule with the project data needed to recompute its slot."""
+    """Reminder rule with task or series data needed to recompute its slot."""
 
     reminder: TaskReminder
     task_due_at: datetime | None
     series_timezone: str | None
     is_series: bool
+    task_all_day: bool = False
+    task_timezone: str = "UTC"
