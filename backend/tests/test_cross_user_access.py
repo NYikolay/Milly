@@ -20,7 +20,6 @@ from backend.application.task_management.palette import PaletteService
 from backend.application.task_management.project_reminders import ProjectReminderService
 from backend.application.task_management.projects import ProjectService
 from backend.application.task_management.series import SeriesService
-from backend.application.task_management.series_materializer import SeriesMaterializer
 from backend.application.task_management.task_details import TaskDetails
 from backend.application.task_management.task_mutations import TaskMutationService
 from backend.application.task_management.task_references import TaskReferences
@@ -35,7 +34,6 @@ from tests.task_management_fakes import (
 )
 
 NOW = datetime(2026, 11, 4, 12, 0, tzinfo=UTC)
-DUE_AT = datetime(2026, 11, 4, 15, 0, tzinfo=UTC)
 OWNER_ID = 1
 OTHER_USER_ID = 2
 
@@ -128,7 +126,9 @@ def repository() -> FakeTaskManagementRepository:
             user_id=OTHER_USER_ID,
             project_id=1,
             title="Foreign",
-            due_at=DUE_AT,
+            due_date=date(2026, 11, 4),
+            due_time=time(15, 0),
+            timezone="UTC",
         )
     )
     repository.insert_task(
@@ -137,7 +137,9 @@ def repository() -> FakeTaskManagementRepository:
             user_id=OWNER_ID,
             project_id=2,
             title="Mine",
-            due_at=DUE_AT,
+            due_date=date(2026, 11, 4),
+            due_time=time(15, 0),
+            timezone="UTC",
         )
     )
     repository.insert_series(
@@ -149,7 +151,10 @@ def repository() -> FakeTaskManagementRepository:
             time_of_day=time(9, 0),
             timezone="UTC",
             starts_on=date(2026, 11, 4),
-            generated_through=NOW,
+            repeat_period="day",
+            repeat_interval=1,
+            repeat_end_type="never",
+            materialized_through=NOW,
         )
     )
     repository.insert_series(
@@ -161,7 +166,10 @@ def repository() -> FakeTaskManagementRepository:
             time_of_day=time(9, 0),
             timezone="UTC",
             starts_on=date(2026, 11, 4),
-            generated_through=NOW,
+            repeat_period="day",
+            repeat_interval=1,
+            repeat_end_type="never",
+            materialized_through=NOW,
         )
     )
     return repository
@@ -205,29 +213,25 @@ def series_service(repository: FakeTaskManagementRepository) -> SeriesService:
         repository,
         repository,
         references,
-        SeriesMaterializer(
-            repository,
-            repository,
-            repository,
-            repository,
-            references,
-            repository,
-        ),
         repository,
         clock=lambda: NOW,
     )
 
 
 @pytest.fixture
-def task_service(repository: FakeTaskManagementRepository) -> TaskService:
+def task_service(
+    repository: FakeTaskManagementRepository,
+    series_service: SeriesService,
+) -> TaskService:
     """Build a task service backed by the in-memory repository."""
     return TaskService(
         repository,
         repository,
         repository,
         TaskReferences(repository, repository, repository),
-        TaskDetails(repository, repository, repository),
+        TaskDetails(repository, repository, repository, repository),
         repository,
+        series_service=series_service,
         clock=lambda: NOW,
     )
 
@@ -243,7 +247,7 @@ def task_mutation_service(
         repository,
         repository,
         TaskReferences(repository, repository, repository),
-        TaskDetails(repository, repository, repository),
+        TaskDetails(repository, repository, repository, repository),
         series_service,
         repository,
         clock=lambda: NOW,
@@ -282,7 +286,9 @@ async def test_create_task_with_foreign_project_returns_not_found(
         "/api/v1/tasks",
         json={
             "title": "New",
-            "due_at": "2026-11-04T15:00:00Z",
+            "due_date": "2026-11-04",
+            "due_time": "15:00:00",
+            "timezone": "UTC",
             "project_id": 1,
         },
     )
@@ -302,7 +308,9 @@ async def test_create_task_with_foreign_labels_returns_not_found(
         "/api/v1/tasks",
         json={
             "title": "New",
-            "due_at": "2026-11-04T15:00:00Z",
+            "due_date": "2026-11-04",
+            "due_time": "15:00:00",
+            "timezone": "UTC",
             "label_ids": [1],
         },
     )
@@ -311,21 +319,22 @@ async def test_create_task_with_foreign_labels_returns_not_found(
     assert _snapshot(repository) == before
 
 
-async def test_create_series_with_foreign_project_returns_not_found(
+async def test_create_recurring_task_with_foreign_project_returns_not_found(
     user_one_client: AsyncClient,
     repository: FakeTaskManagementRepository,
 ) -> None:
-    """Reject a series creation that references another user's project."""
+    """Reject a recurring task creation that references another user's project."""
     before = _snapshot(repository)
 
     response = await user_one_client.post(
-        "/api/v1/task-series",
+        "/api/v1/tasks",
         json={
             "title": "New",
-            "time_of_day": "09:00:00",
+            "due_date": "2026-11-04",
+            "due_time": "09:00:00",
             "timezone": "UTC",
-            "starts_on": "2026-11-04",
             "project_id": 1,
+            "repeat": {"period": "day", "interval": 1, "end": {"type": "never"}},
         },
     )
 
@@ -333,21 +342,22 @@ async def test_create_series_with_foreign_project_returns_not_found(
     assert _snapshot(repository) == before
 
 
-async def test_create_series_with_foreign_labels_returns_not_found(
+async def test_create_recurring_task_with_foreign_labels_returns_not_found(
     user_one_client: AsyncClient,
     repository: FakeTaskManagementRepository,
 ) -> None:
-    """Reject a series creation that references another user's labels."""
+    """Reject a recurring task creation that references another user's labels."""
     before = _snapshot(repository)
 
     response = await user_one_client.post(
-        "/api/v1/task-series",
+        "/api/v1/tasks",
         json={
             "title": "New",
-            "time_of_day": "09:00:00",
+            "due_date": "2026-11-04",
+            "due_time": "09:00:00",
             "timezone": "UTC",
-            "starts_on": "2026-11-04",
             "label_ids": [1],
+            "repeat": {"period": "day", "interval": 1, "end": {"type": "never"}},
         },
     )
 
@@ -419,6 +429,32 @@ async def test_update_series_with_foreign_labels_returns_not_found(
     assert _snapshot(repository) == before
 
 
+async def test_read_foreign_task_returns_not_found(
+    user_one_client: AsyncClient,
+    repository: FakeTaskManagementRepository,
+) -> None:
+    """Hide another user's task detail behind the not-found envelope."""
+    response = await user_one_client.get("/api/v1/tasks/1")
+
+    _assert_not_found(response)
+
+
+async def test_update_foreign_task_returns_not_found(
+    user_one_client: AsyncClient,
+    repository: FakeTaskManagementRepository,
+) -> None:
+    """Reject updating another user's task without mutation."""
+    before = _snapshot(repository)
+
+    response = await user_one_client.patch(
+        "/api/v1/tasks/1",
+        json={"title": "Changed"},
+    )
+
+    _assert_not_found(response)
+    assert _snapshot(repository) == before
+
+
 async def test_complete_foreign_task_returns_not_found(
     user_one_client: AsyncClient,
     repository: FakeTaskManagementRepository,
@@ -483,20 +519,6 @@ async def test_delete_foreign_task_returns_not_found(
     _assert_not_found(response)
     assert _snapshot(repository) == before
     assert repository.tasks[1].deleted_at is None
-
-
-async def test_delete_foreign_series_returns_not_found(
-    user_one_client: AsyncClient,
-    repository: FakeTaskManagementRepository,
-) -> None:
-    """Reject deleting another user's series and leave it intact."""
-    before = _snapshot(repository)
-
-    response = await user_one_client.delete("/api/v1/task-series/1")
-
-    _assert_not_found(response)
-    assert _snapshot(repository) == before
-    assert repository.series[1].deleted_at is None
 
 
 async def test_delete_foreign_label_is_a_noop(

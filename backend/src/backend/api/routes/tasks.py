@@ -21,13 +21,15 @@ from backend.api.task_schemas import (
     TodayProgressResponse,
 )
 from backend.core.errors import ErrorCode
+from backend.domain.enums import DeletionScope, EditScope
 
 router = StandardizedAPIRouter(prefix="/tasks", tags=["tasks"])
 
 _ERRORS = {
     ErrorCode.NOT_FOUND: "The task, project, label, or series does not exist for the user.",
     ErrorCode.BAD_REQUEST: (
-        "A task field, reminder rule, pagination cursor, or requested state transition is invalid."
+        "A task field, reminder rule, pagination cursor, edit or deletion scope, "
+        "or requested state transition is invalid."
     ),
     ErrorCode.UNAUTHORIZED: "The bearer token is missing or invalid.",
 }
@@ -38,8 +40,8 @@ def _task_changes(payload: TaskUpdate) -> dict[str, Any]:
     Build service update arguments from a partial request.
 
     Purpose:
-        Preserve omitted fields while converting reminder schemas into service
-        inputs; recurrence and interval fields pass through unchanged.
+        Preserve omitted fields while converting reminder and repeat schemas
+        into service inputs.
 
     Args:
         payload: Partial task update fields.
@@ -47,6 +49,10 @@ def _task_changes(payload: TaskUpdate) -> dict[str, Any]:
     Returns:
         dict[str, Any]: Keyword arguments accepted by
             ``TaskMutationService.update``.
+
+    Notes:
+        - An explicit ``repeat = null`` is preserved so the service can stop
+          repeating; an omitted repeat stays absent from the mapping.
     """
     changes = payload.model_dump(exclude_unset=True)
     if "reminders" in changes:
@@ -54,6 +60,9 @@ def _task_changes(payload: TaskUpdate) -> dict[str, Any]:
         changes["reminders"] = (
             None if reminders is None else tuple(reminder.to_input() for reminder in reminders)
         )
+    if "repeat" in changes:
+        repeat = payload.repeat
+        changes["repeat"] = None if repeat is None else repeat.to_input()
     return changes
 
 
@@ -71,9 +80,9 @@ async def list_tasks(
     List one page of the authenticated user's tasks.
 
     Purpose:
-        Return tasks filtered by date, project, priority, status, recurrence,
-        and text, including labels and reminders, with a cursor for the next
-        page.
+        Return one merged page of persisted tasks and virtual series
+        occurrences filtered by local date, project, priority, status,
+        recurrence, repeat period, and text.
 
     Args:
         claims: Verified access-token claims.
@@ -82,7 +91,8 @@ async def list_tasks(
             parameters.
 
     Returns:
-        TaskListResponse: Matching tasks in ``(due_at, id)`` order and the
+        TaskListResponse: Matching persisted and virtual items in
+            ``(due_date, all-day first, due_time, source)`` order and the
             cursor for the next page, or ``None`` on the last page.
 
     Raises:
@@ -93,7 +103,8 @@ async def list_tasks(
             issued for different filters.
 
     Notes:
-        - The date filter uses UTC bounds of the user's local day.
+        - The date filter is a local calendar date; without it, virtual
+          occurrences are projected for the next 90 local days.
         - The client must resend the same filters together with ``cursor``.
         - ``limit`` is validated from 1 to 100 with a default of 50.
         - ``cursor`` length is enforced by the cursor decoder so an overlong
@@ -181,29 +192,32 @@ async def create_task(
     service: TaskServiceDep,
 ) -> TaskResponse:
     """
-    Create a one-off task for the authenticated user.
+    Create a one-off task or a recurring-series template.
 
     Purpose:
-        Validate the request, persist the task with its labels and reminder
-        rules, and return the computed reminder slots.
+        Persist a one-off task with its labels and reminder rules, or create
+        only a recurring template and return its first virtual occurrence.
 
     Args:
-        payload: Task creation fields.
+        payload: Task creation fields, including optional repeat.
         claims: Verified access-token claims.
         service: Task service performing creation.
 
     Returns:
-        TaskResponse: The created task with labels and reminders.
+        TaskResponse: The persisted one-off task or the virtual first
+            occurrence with ``id = None``, ``series_id`` set,
+            ``occurrence_on = due_date``, and ``is_virtual = true``.
 
     Raises:
         UnauthorizedError (HTTP 401): If the bearer token is missing or
             invalid.
-        BadRequestError (HTTP 400): If a task field or reminder rule is
-            invalid.
+        BadRequestError (HTTP 400): If a task field, deadline, schedule, or
+            reminder rule is invalid.
         NotFoundError (HTTP 404): If the project or a label does not exist for
             this user.
 
     Notes:
+        - Recurring creation writes only a series template and no task rows.
         - The request-scoped session commits after the response is built.
     """
     detail = await service.create(
@@ -211,11 +225,16 @@ async def create_task(
         title=payload.title,
         description=payload.description,
         priority=payload.priority,
-        due_at=payload.due_at,
+        due_date=payload.due_date,
+        due_time=payload.due_time,
+        all_day=payload.all_day,
+        timezone=payload.timezone,
+        deadline_at=payload.deadline_at,
         project_id=payload.project_id,
         label_ids=tuple(payload.label_ids),
         reminders_enabled=payload.reminders_enabled,
         reminders=tuple(reminder.to_input() for reminder in payload.reminders),
+        repeat=payload.repeat.to_input() if payload.repeat is not None else None,
     )
     return task_response(detail)
 
@@ -265,41 +284,46 @@ async def update_task(
     payload: TaskUpdate,
     claims: CurrentAccessDep,
     service: TaskMutationServiceDep,
+    scope: Annotated[EditScope | None, Query()] = None,
 ) -> TaskResponse:
     """
-    Update an owned task or its recurring series.
+    Update an owned one-off task or one recurring-series occurrence.
 
     Purpose:
-        Apply only the provided fields; a series instance edit is delegated to
-        the series rule and returns the representative instance.
+        Apply only the provided fields using the query scope for series tasks:
+        ``this`` changes the selected occurrence and ``all`` updates the
+        template and its materialized history.
 
     Args:
         task_id: Task identifier.
         payload: Partial task update fields.
         claims: Verified access-token claims.
         service: Task mutation service performing the update.
+        scope: Edit scope query parameter; required for a series occurrence
+            and never read from the request body.
 
     Returns:
-        TaskResponse: The updated task detail.
+        TaskResponse: The updated task or occurrence detail.
 
     Raises:
         UnauthorizedError (HTTP 401): If the bearer token is missing or
             invalid.
         NotFoundError (HTTP 404): If the task, project, label, or series does
             not exist for this user.
-        BadRequestError (HTTP 400): If a task field or reminder rule is
-            invalid.
+        BadRequestError (HTTP 400): If a scope, task field, deadline, project,
+            timezone, recurrence, or reminder rule is invalid.
+        ValidationError (HTTP 422): If the scope value is unknown, a
+            ``this_and_following`` edit is requested, or an ``until`` repeat
+            end falls before the effective anchor.
 
     Notes:
         - Omitted fields keep their current values; an explicit ``null``
-          clears description or project.
-        - ``recurrence`` toggles a task between ``one_off``, ``regular``, and
-          ``periodic``; ``periodic`` requires ``interval_days >= 2``.
-        - An interval without ``recurrence`` is validated against the target
-          series by the service.
-        - Future incomplete instances of a series are updated in place.
+          clears nullable fields or stops repeating with ``scope=all``.
+        - ``timezone``, ``project_id``, and ``repeat`` require ``scope=all``.
+        - ``deadline_at`` is not accepted for series tasks.
+        - A one-off timezone is fixed at creation.
     """
-    detail = await service.update(claims.user_id, task_id, **_task_changes(payload))
+    detail = await service.update(claims.user_id, task_id, scope=scope, **_task_changes(payload))
     return task_response(detail)
 
 
@@ -317,7 +341,8 @@ async def complete_task(
     Mark an owned task as completed.
 
     Purpose:
-        Record completion and stop pending reminder deliveries for the task.
+        Record completion and stop pending reminder deliveries for the
+        selected persisted task.
 
     Args:
         task_id: Task identifier.
@@ -325,7 +350,7 @@ async def complete_task(
         service: Task service performing completion.
 
     Returns:
-        TaskResponse: The completed task detail.
+        TaskResponse: The completed persisted task detail.
 
     Raises:
         UnauthorizedError (HTTP 401): If the bearer token is missing or
@@ -333,7 +358,9 @@ async def complete_task(
         NotFoundError (HTTP 404): If the task does not exist for this user.
 
     Notes:
-        - Completing a series instance does not affect the series.
+        - Completing a series occurrence does not change its original
+          occurrence date, overrides, or the series rule.
+        - Repeated completion of an already completed row is a no-op.
     """
     return task_response(await service.complete(claims.user_id, task_id))
 
@@ -352,9 +379,8 @@ async def uncomplete_task(
     Reopen an owned task.
 
     Purpose:
-        Clear completion and rebuild reminder slots from the current time,
-        recreating a soft-deleted series when a completed series task is
-        reopened.
+        Clear completion and rebuild reminder slots from the current time
+        without reviving a soft-deleted series or a detached task.
 
     Args:
         task_id: Task identifier.
@@ -367,21 +393,15 @@ async def uncomplete_task(
     Raises:
         UnauthorizedError (HTTP 401): If the bearer token is missing or
             invalid.
-        NotFoundError (HTTP 404): If the task does not exist for this user,
-            its referenced series is missing, or the project or label of the
-            recreated series does not exist for this user.
+        NotFoundError (HTTP 404): If the task does not exist for this user.
         BadRequestError (HTTP 400): If the task was completed and its due
-            moment is at or before the current instant; or if recreating a
-            soft-deleted series finds an invalid stored schedule or timezone,
-            an unsupported date range, or an archived project.
+            moment is at or before the current instant.
 
     Notes:
         - Missed reminder slots are not backfilled.
-        - A completed task whose ``due_at`` is at or before now is rejected
-          regardless of its series; only a future due moment reopens.
-        - A completed task of a soft-deleted series recreates the series with
-          the saved ``frequency`` and ``interval_days``; the task becomes its
-          first instance and future instances are generated.
+        - A completed task of a soft-deleted series remains historical; no
+          future occurrences are recreated.
+        - A detached one-off keeps ``recurrence_locked`` and stays one-off.
     """
     return task_response(await service.uncomplete(claims.user_id, task_id))
 
@@ -395,18 +415,21 @@ async def delete_task(
     task_id: int,
     claims: CurrentAccessDep,
     service: TaskMutationServiceDep,
+    scope: Annotated[DeletionScope | None, Query()] = None,
 ) -> Response:
     """
-    Delete an owned task or its recurring series.
+    Delete an owned one-off task, occurrence, remainder, or whole series.
 
     Purpose:
-        Delete a one-off task individually or remove the whole active series
-        without returning the deleted entity.
+        Apply the query deletion scope without returning the deleted entity;
+        one-off tasks accept no scope or ``this``.
 
     Args:
         task_id: Task identifier.
         claims: Verified access-token claims.
         service: Task mutation service performing the deletion.
+        scope: Deletion scope query parameter; required for a series
+            occurrence.
 
     Returns:
         Response: Empty 204 response.
@@ -416,17 +439,16 @@ async def delete_task(
             invalid.
         NotFoundError (HTTP 404): If the task or its series does not exist for
             this user.
+        BadRequestError (HTTP 400): If a series occurrence is deleted without
+            a scope.
+        ValidationError (HTTP 422): If the scope value is unknown or a
+            one-off task is deleted with a series scope.
 
     Notes:
-        - Deleting any task of an active series deletes the series, including
-          when the selected task is completed or overdue.
-        - All future incomplete instances of that series are physically
-          deleted.
-        - The selected completed or overdue instance is soft-deleted with the
-          series; completed and past history is preserved.
-        - A one-off task or a task of a soft-deleted series is soft-deleted
-          individually with its deliveries cancelled.
+        - ``this`` hides the selected occurrence by its original date.
+        - ``this_and_following`` truncates the series at that original date.
+        - ``all`` removes the whole series.
         - The deletion is committed by the request-scoped session.
     """
-    await service.delete(claims.user_id, task_id)
+    await service.delete(claims.user_id, task_id, scope=scope)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
