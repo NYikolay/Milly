@@ -459,11 +459,15 @@ class SqlAlchemyReminderRepository:
 
         Returns:
             Sequence[ProjectReminderContext]: Reminder contexts for non-deleted
-                project series and incomplete non-deleted project tasks.
+                project series and incomplete, reminder-enabled project tasks
+                whose owning series is active.
 
         Notes:
             - Loads project series, project tasks, and both reminder
               collections in four batched queries.
+            - Tasks whose master reminder toggle is off, or whose series is
+              soft-deleted or has its reminder toggle off, are omitted so their
+              stored rules stay unarmed on resume.
             - Does not mutate entities, does not flush, and does not commit.
         """
         series_result = await self._session.execute(
@@ -501,6 +505,18 @@ class SqlAlchemyReminderRepository:
                 TaskRow.project_id == project_id,
                 TaskRow.deleted_at.is_(None),
                 TaskRow.completed_at.is_(None),
+                TaskRow.reminders_enabled.is_(True),
+                or_(
+                    TaskRow.series_id.is_(None),
+                    select(TaskSeriesRow.id)
+                    .where(
+                        TaskSeriesRow.id == TaskRow.series_id,
+                        TaskSeriesRow.user_id == user_id,
+                        TaskSeriesRow.deleted_at.is_(None),
+                        TaskSeriesRow.reminders_enabled.is_(True),
+                    )
+                    .exists(),
+                ),
             )
         )
         task_by_id = {task.id: task for task in map(task_to_entity, task_result.scalars().all())}

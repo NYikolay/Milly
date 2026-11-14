@@ -1072,8 +1072,17 @@ class FakeTaskManagementRepository:
                 or task.project_id != project_id
                 or task.deleted_at is not None
                 or task.completed_at is not None
+                or not task.reminders_enabled
             ):
                 continue
+            if task.series_id is not None:
+                owning_series = self.series.get(task.series_id)
+                if (
+                    owning_series is None
+                    or owning_series.deleted_at is not None
+                    or not owning_series.reminders_enabled
+                ):
+                    continue
             for reminder in sorted(self.reminders.values(), key=lambda item: item.id):
                 if reminder.user_id == user_id and reminder.task_id == task.id:
                     contexts.append(

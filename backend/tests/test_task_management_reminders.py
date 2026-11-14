@@ -2805,3 +2805,52 @@ async def test_all_tasks_disabled_rule_stays_stored_unarmed() -> None:
     assert task_reminders[0].enabled is False
     assert task_reminders[0].single_shot is True
     assert task_reminders[0].next_run_at is None
+
+
+@pytest.mark.parametrize(
+    ("task_reminders_enabled", "series_reminders_enabled"),
+    [(False, True), (True, False)],
+)
+async def test_resume_keeps_disabled_task_rules_unarmed(
+    task_reminders_enabled: bool,
+    series_reminders_enabled: bool,
+) -> None:
+    """Project resume does not arm rules disabled by the task or series toggle."""
+    repository = FakeTaskManagementRepository()
+    project = repository.insert_project(make_project())
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            project_id=project.id,
+            starts_on=date(2026, 11, 5),
+            time_of_day=time(9, 0),
+            reminders_enabled=series_reminders_enabled,
+        )
+    )
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            project_id=project.id,
+            series_id=series.id,
+            original_occurrence_on=date(2026, 11, 5),
+            due_at=datetime(2026, 11, 5, 9, 0, tzinfo=UTC),
+            reminders_enabled=task_reminders_enabled,
+        )
+    )
+    reminder = repository.insert_reminder(
+        make_reminder(
+            task_id=task.id,
+            kind=ReminderKind.SCHEDULED,
+            single_shot=True,
+            offset_minutes=None,
+            interval_days=1,
+            time_of_day=time(9, 0),
+            timezone="UTC",
+            next_run_at=None,
+        )
+    )
+    service = ProjectReminderService(repository)
+
+    await service.resume_project(USER_ID, project.id, fixed_now())
+
+    assert reminder.next_run_at is None
