@@ -708,16 +708,21 @@ def next_reminder_slot(
         now: Current instant used to skip stale slots.
 
     Returns:
-        datetime | None: The next future slot, or ``None`` for before-due rules.
+        datetime | None: The next future slot, ``None`` for before-due rules,
+            or ``None`` for single-shot reminders that must not reschedule.
 
     Raises:
         ReminderConfigurationError: If advancing the schedule overflows the datetime range.
 
     Notes:
+        - Single-shot instance reminders are one occurrence each; advancing
+          them would deliver outside their occurrence date.
         - Stale slots are skipped in whole intervals using date arithmetic,
           leaving at most a couple of iterations for DST correction.
         - The returned slot is strictly after both ``current`` and ``now``.
     """
+    if reminder.single_shot:
+        return None
     if reminder.kind == ReminderKind.BEFORE_DUE.value:
         return None
     timezone = ZoneInfo(reminder.timezone or "UTC")

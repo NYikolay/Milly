@@ -1003,12 +1003,18 @@ class FakeTaskManagementRepository:
         self._cancel_deliveries(reminder_ids)
 
     async def cancel_series_reminders(self, user_id: int, series_id: int) -> None:
-        """Clear series reminder slots and cancel active deliveries."""
+        """Clear template and instance reminder slots and cancel active deliveries."""
         self._begin_transaction()
+        task_ids = {
+            task.id
+            for task in self.tasks.values()
+            if task.user_id == user_id and task.series_id == series_id
+        }
         reminder_ids = {
             reminder.id
             for reminder in self.reminders.values()
-            if reminder.user_id == user_id and reminder.series_id == series_id
+            if reminder.user_id == user_id
+            and (reminder.series_id == series_id or reminder.task_id in task_ids)
         }
         for reminder_id in reminder_ids:
             self.reminders[reminder_id].next_run_at = None

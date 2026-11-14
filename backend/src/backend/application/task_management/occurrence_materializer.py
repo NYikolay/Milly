@@ -13,6 +13,7 @@ from backend.application.ports.task_management import (
     SeriesRepository,
     TaskRepository,
 )
+from backend.application.task_management.reminders import build_instance_reminder
 from backend.application.task_management.task_details import repeat_rule_from_series
 from backend.core.errors import NotFoundError
 from backend.domain.entities import Task, TaskReminder, TaskSeries
@@ -683,41 +684,89 @@ class OccurrenceMaterializer:
 
         Notes:
             - ``none`` creates rules without active slots, used by completion.
+            - A disabled rule or series reminder toggle keeps the rule stored
+              with ``next_run_at=None`` instead of deleting it.
             - ``future_scheduled`` drops past before-due slots and advances
               scheduled rules to their next future slot.
             - ``due_window`` keeps the deterministic slot that caused the
               occurrence to materialize, including a moved scheduled slot
               carried by ``trigger_slot``.
-            - A provided trigger slot is trusted because window selection
-              already bounded it to ``[now, window_end)``.
+            - A provided trigger slot takes precedence over recomputation and
+              is trusted because window selection already bounded it to
+              ``[now, window_end)``.
             - Performs no writes.
         """
-        next_run_at: datetime | None
         if reminder_mode == "none" or task.completed_at is not None:
-            next_run_at = None
-        elif trigger_slot is not None:
-            next_run_at = trigger_slot
-        elif template.kind == ReminderKind.BEFORE_DUE.value:
-            anchor = self._occurrence_anchor(series, occurrence_on)
-            next_run_at = anchor - timedelta(minutes=template.offset_minutes or 0)
-            if next_run_at <= now:
-                return None
-        else:
-            lower_bound = (
-                now
-                if reminder_mode == "future_scheduled"
-                else self._occurrence_anchor(series, occurrence_on) - _ONE_MICROSECOND
-            )
-            next_run_at = await self._scheduled_slot(
+            return self._instance_reminder_row(template, task, series, next_run_at=None)
+        if not template.enabled or not series.reminders_enabled:
+            return self._instance_reminder_row(template, task, series, next_run_at=None)
+        if trigger_slot is not None:
+            return self._instance_reminder_row(
                 template,
+                task,
                 series,
-                rule,
-                occurrence_on,
-                due_at,
-                lower_bound=lower_bound,
+                next_run_at=trigger_slot,
             )
-            if next_run_at is None or next_run_at <= now:
+        lower_bound = (
+            now
+            if reminder_mode == "future_scheduled" or template.kind != ReminderKind.SCHEDULED.value
+            else self._occurrence_anchor(series, occurrence_on) - _ONE_MICROSECOND
+        )
+        reminder = build_instance_reminder(
+            template,
+            task_id=task.id,
+            due_at=due_at,
+            occurrence_on=occurrence_on,
+            timezone=series.timezone,
+            repeat_rule=rule,
+            starts_on=series.starts_on,
+            all_day=series.all_day,
+            now=lower_bound,
+        )
+        if reminder is None or reminder.next_run_at is None:
+            return None
+        if reminder.next_run_at <= now:
+            return None
+        if template.kind == ReminderKind.SCHEDULED.value:
+            zone = ZoneInfo(series.timezone)
+            slot_date = reminder.next_run_at.astimezone(zone).date()
+            if series.repeat_cutoff_on is not None and slot_date >= series.repeat_cutoff_on:
                 return None
+            if await self._series_repository.has_exclusion(
+                series.user_id,
+                series.id,
+                slot_date,
+            ):
+                return None
+        return reminder
+
+    def _instance_reminder_row(
+        self,
+        template: TaskReminder,
+        task: Task,
+        series: TaskSeries,
+        *,
+        next_run_at: datetime | None,
+    ) -> TaskReminder:
+        """
+        Build one single-shot instance reminder row without an armed slot.
+
+        Purpose:
+            Preserve inactive, disabled, completed, and trigger-selected rules
+            with the task timezone while sharing the instance snapshot shape.
+
+        Args:
+            template: Series template reminder.
+            task: Materialized occurrence task.
+            series: Series template providing the task timezone.
+            next_run_at: Armed slot, or ``None`` for an unarmed rule.
+
+        Returns:
+            TaskReminder: The transient single-shot instance reminder.
+
+        Notes:
+            - Performs no writes.
+        """
         return TaskReminder(
             user_id=series.user_id,
             task_id=task.id,
@@ -727,7 +776,7 @@ class OccurrenceMaterializer:
             offset_minutes=template.offset_minutes,
             interval_days=template.interval_days,
             time_of_day=template.time_of_day,
-            timezone=template.timezone or series.timezone,
+            timezone=series.timezone,
             next_run_at=next_run_at,
         )
 
@@ -811,8 +860,7 @@ class OccurrenceMaterializer:
                 has no armable later occurrence.
 
         Notes:
-            - Uses the template timezone when present, otherwise the series
-              timezone.
+            - Uses the series/task timezone for scheduled wall time.
             - All-day occurrences anchor scheduled wall time at the local
               start of day.
             - The effective slot date must be before ``repeat_cutoff_on`` and
@@ -820,7 +868,7 @@ class OccurrenceMaterializer:
             - Queries exclusions through the series repository but performs no
               writes.
         """
-        zone = ZoneInfo(template.timezone or series.timezone)
+        zone = ZoneInfo(series.timezone)
         wall_time = template.time_of_day or time(0, 0)
         anchor = due_at if not series.all_day else self._occurrence_anchor(series, occurrence_on)
         try:

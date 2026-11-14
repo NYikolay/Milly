@@ -323,7 +323,8 @@ class SqlAlchemyReminderRepository:
         Clear series reminder slots and cancel their active deliveries.
 
         Purpose:
-            Stop delivery for template and instance reminders of a series.
+            Stop delivery for template and materialized instance reminders of a
+            series.
 
         Args:
             user_id: Owner identifier.
@@ -333,13 +334,23 @@ class SqlAlchemyReminderRepository:
             None: The changes stay in the current unit of work.
 
         Notes:
+            - Includes reminders attached directly to the template and reminders
+              attached to any materialized task of the series, including
+              soft-deleted rows whose series identity is retained.
             - Sets ``next_run_at`` to ``None`` and cancels ``pending``,
               ``failed``, and ``sending`` deliveries.
             - Flushes but does not commit.
         """
+        task_ids = select(TaskRow.id).where(
+            TaskRow.user_id == user_id,
+            TaskRow.series_id == series_id,
+        )
         reminder_ids = select(TaskReminderRow.id).where(
             TaskReminderRow.user_id == user_id,
-            TaskReminderRow.series_id == series_id,
+            or_(
+                TaskReminderRow.series_id == series_id,
+                TaskReminderRow.task_id.in_(task_ids),
+            ),
         )
         await self._cancel_reminder_slots(user_id, reminder_ids)
         await self._session.flush()

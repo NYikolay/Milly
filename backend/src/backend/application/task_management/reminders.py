@@ -1,10 +1,11 @@
-"""Reminder delivery orchestration for due task and series reminders."""
+"""Reminder delivery orchestration and instance reminder slot building."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from time import monotonic as _monotonic_clock
+from zoneinfo import ZoneInfo
 
 import structlog
 
@@ -28,8 +29,21 @@ from backend.application.task_management.reminder_presenter import (
 )
 from backend.domain.entities import Label, ReminderDelivery, TaskReminder
 from backend.domain.enums import DeliveryStatus, ReminderKind
-from backend.domain.task_management.models import ReminderContent, ReminderLabel
-from backend.domain.task_management.policies import next_reminder_slot
+from backend.domain.task_management.models import (
+    ReminderContent,
+    ReminderLabel,
+    RepeatRule,
+)
+from backend.domain.task_management.policies import (
+    before_due_time,
+    first_scheduled_time,
+    localize_wall_time,
+    next_reminder_slot,
+)
+from backend.domain.task_management.recurrence import (
+    is_occurrence,
+    occurrence_on_or_after,
+)
 
 _MAX_ATTEMPTS = 5
 _LOCK_LEASE = timedelta(minutes=5)
@@ -39,6 +53,140 @@ _DISPATCH_BATCH_SIZE = 100
 _DISPATCH_TIMEOUT_SECONDS = 240.0
 
 logger = structlog.get_logger(__name__)
+
+__all__ = ["ReminderDispatcher", "build_instance_reminder"]
+
+
+def build_instance_reminder(
+    template: TaskReminder,
+    *,
+    task_id: int,
+    due_at: datetime,
+    occurrence_on: date,
+    timezone: str,
+    repeat_rule: RepeatRule,
+    starts_on: date,
+    all_day: bool,
+    now: datetime,
+) -> TaskReminder | None:
+    """
+    Build one single-shot reminder for a materialized series occurrence.
+
+    Purpose:
+        Compute the first deliverable slot from the occurrence schedule while
+        keeping every instance reminder single-shot and using the task
+        timezone for scheduled wall time.
+
+    Args:
+        template: Series template reminder.
+        task_id: Materialized occurrence identifier.
+        due_at: Absolute occurrence due instant; end-of-day for all-day tasks.
+        occurrence_on: Original occurrence date on the series grid.
+        timezone: Task IANA timezone used for scheduled wall time.
+        repeat_rule: Recurrence rule used to move off-grid scheduled slots.
+        starts_on: Series anchor date.
+        all_day: Whether the occurrence occupies the whole local day.
+        now: Current instant used as the lower bound and to drop past slots.
+
+    Returns:
+        TaskReminder | None: An armed single-shot reminder, or ``None`` when
+            the rule kind is unsupported, the slot is already past, or the
+            schedule overflows the supported range.
+
+    Notes:
+        - Before-due slots anchor at ``due_at`` for timed occurrences and at
+          the local start of day for all-day occurrences.
+        - A scheduled slot that lands on a non-occurrence date moves to the
+          next grid occurrence while keeping its wall time.
+        - The returned reminder has ``single_shot=True`` and the task timezone;
+          it does not persist anything.
+    """
+    zone = ZoneInfo(timezone)
+    anchor = localize_wall_time(occurrence_on, time.min, zone) if all_day else due_at
+    if template.kind == ReminderKind.BEFORE_DUE.value:
+        try:
+            slot = before_due_time(
+                due_at=anchor,
+                offset_minutes=template.offset_minutes or 0,
+            )
+        except OverflowError:
+            return None
+        if slot <= now:
+            return None
+        return _instance_reminder_row(
+            template,
+            task_id=task_id,
+            timezone=timezone,
+            next_run_at=slot,
+        )
+    if template.kind != ReminderKind.SCHEDULED.value:
+        return None
+    wall_time = template.time_of_day or time(0, 0)
+    try:
+        slot = first_scheduled_time(
+            due_at=anchor,
+            time_of_day=wall_time,
+            timezone=zone,
+            interval_days=template.interval_days or 1,
+            now=now,
+        )
+        slot_date = slot.astimezone(zone).date()
+        if not is_occurrence(repeat_rule, starts_on, slot_date):
+            next_on = occurrence_on_or_after(repeat_rule, starts_on, slot_date)
+            if next_on is None:
+                return None
+            slot = localize_wall_time(next_on, wall_time, zone)
+    except ValueError, OverflowError:
+        return None
+    if slot <= now:
+        return None
+    return _instance_reminder_row(
+        template,
+        task_id=task_id,
+        timezone=timezone,
+        next_run_at=slot,
+    )
+
+
+def _instance_reminder_row(
+    template: TaskReminder,
+    *,
+    task_id: int,
+    timezone: str,
+    next_run_at: datetime | None,
+) -> TaskReminder:
+    """
+    Copy a template rule into one single-shot instance reminder row.
+
+    Purpose:
+        Reuse the template kind, parameters, and enabled state while replacing
+        ownership, timezone, and the computed slot.
+
+    Args:
+        template: Series template reminder.
+        task_id: Materialized occurrence identifier.
+        timezone: Task IANA timezone stored on the instance rule.
+        next_run_at: Armed slot, or ``None`` for an inactive rule.
+
+    Returns:
+        TaskReminder: The transient instance reminder.
+
+    Notes:
+        - The row is single-shot so the dispatcher never advances it.
+        - Performs no persistence.
+    """
+    return TaskReminder(
+        user_id=template.user_id,
+        task_id=task_id,
+        kind=template.kind,
+        enabled=template.enabled,
+        single_shot=True,
+        offset_minutes=template.offset_minutes,
+        interval_days=template.interval_days,
+        time_of_day=template.time_of_day,
+        timezone=timezone,
+        next_run_at=next_run_at,
+    )
 
 
 class ReminderDispatcher:

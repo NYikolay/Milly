@@ -79,6 +79,10 @@ class ProjectReminderService:
               recomputed: before-due slots come from ``due_at`` and become
               ``None`` when past; scheduled slots advance to the first suitable
               slot after ``now``.
+            - Disabled rule rows stay stored but unarmed.
+            - A delivered single-shot instance reminder stays unarmed: resume
+              checks delivery history through ``has_sent_delivery`` and never
+              rearms a reminder whose occurrence was already notified.
             - A reminder whose stored timezone cannot be resolved or whose
               schedule overflows the datetime range keeps ``next_run_at=None``.
             - Cancelled deliveries are left for the dispatcher to reactivate
@@ -94,7 +98,13 @@ class ProjectReminderService:
                 if reminder.kind == ReminderKind.SCHEDULED.value:
                     reminder.timezone = context.series_timezone
                 continue
-            if context.task_due_at is None:
+            if context.task_due_at is None or not reminder.enabled:
+                reminder.next_run_at = None
+                continue
+            if reminder.single_shot and await self._repository.has_sent_delivery(
+                user_id,
+                reminder.id,
+            ):
                 reminder.next_run_at = None
                 continue
             try:
