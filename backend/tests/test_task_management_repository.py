@@ -1803,9 +1803,10 @@ async def test_add_task_occurrence_is_idempotent_on_unique_conflict() -> None:
         original_occurrence_on=date(2026, 11, 20),
     )
 
-    result = await repository.add_task_occurrence(task)
+    result, inserted = await repository.add_task_occurrence(task)
 
     sql = compile_statement(session.statements[-1])
+    assert inserted is False
     assert result == task_to_entity(existing)
     assert session.nested_count == 1
     assert session.flush_count == 1
@@ -1825,10 +1826,11 @@ async def test_add_task_occurrence_inserts_a_fresh_row() -> None:
         original_occurrence_on=date(2026, 11, 20),
     )
 
-    result = await repository.add_task_occurrence(task)
+    result, inserted = await repository.add_task_occurrence(task)
 
     assert len(session.added) == 1
     assert session.added[0].original_occurrence_on == date(2026, 11, 20)
+    assert inserted is True
     assert isinstance(result, TaskEntity)
     assert session.flush_count == 1
     assert session.nested_count == 1

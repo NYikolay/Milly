@@ -84,7 +84,7 @@ async def test_integration_create_recurring_list_virtual_complete() -> None:
     assert virtual.occurrence_on == TODAY
     assert repository.tasks == {}
 
-    materialized = await repository.add_task_occurrence(
+    materialized, _inserted = await repository.add_task_occurrence(
         Task(
             user_id=USER_ID,
             series_id=virtual.series.id,

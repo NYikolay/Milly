@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -116,6 +117,57 @@ class OccurrenceMaterializer:
               are always single-shot.
             - Flushes but does not commit.
         """
+        return await self._materialize_occurrence(
+            user_id,
+            series_id,
+            occurrence_on,
+            completed=completed,
+            reminder_mode=reminder_mode,
+            now=now,
+            trigger_slots=None,
+        )
+
+    async def _materialize_occurrence(
+        self,
+        user_id: int,
+        series_id: int,
+        occurrence_on: date,
+        *,
+        completed: bool,
+        reminder_mode: ReminderMode,
+        now: datetime,
+        trigger_slots: Mapping[int, datetime] | None,
+    ) -> Task:
+        """
+        Materialize one occurrence with optional triggering reminder slots.
+
+        Purpose:
+            Let the reminder-window job pass the exact slot that selected an
+            occurrence while the public path recomputes slots normally.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            occurrence_on: Original occurrence date on the series grid.
+            completed: Whether the instance starts completed.
+            reminder_mode: Reminder snapshot policy.
+            now: Current instant used for completion and reminder slots.
+            trigger_slots: Reminder slots keyed by template reminder identifier
+                that must be copied onto the new instance instead of being
+                recomputed from the target occurrence.
+
+        Returns:
+            Task: The existing or newly created occurrence snapshot.
+
+        Raises:
+            NotFoundError: If the series or occurrence date is not
+                materializable and no persisted occurrence row exists.
+
+        Notes:
+            - An insert-conflict result returns the winning row without writing
+              labels or reminders against it.
+            - Flushes but does not commit.
+        """
         series = await self._series_repository.get_series(
             user_id,
             series_id,
@@ -166,8 +218,8 @@ class OccurrenceMaterializer:
             completed_at=now if completed else None,
             reminders_enabled=series.reminders_enabled,
         )
-        created = await self._task_repository.add_task_occurrence(task)
-        if task.id != 0 and created.id != task.id:
+        created, inserted = await self._task_repository.add_task_occurrence(task)
+        if not inserted:
             return created
 
         labels = await self._series_repository.list_series_labels(series.user_id, series.id)
@@ -183,7 +235,7 @@ class OccurrenceMaterializer:
         )
         reminders: list[TaskReminder] = []
         for template in templates:
-            reminder = self._instance_reminder(
+            reminder = await self._instance_reminder(
                 template,
                 task=created,
                 series=series,
@@ -192,6 +244,7 @@ class OccurrenceMaterializer:
                 due_at=due_at,
                 reminder_mode=reminder_mode,
                 now=now,
+                trigger_slot=(trigger_slots or {}).get(template.id),
             )
             if reminder is not None:
                 reminders.append(reminder)
@@ -414,7 +467,7 @@ class OccurrenceMaterializer:
             window_end,
         )
         created = 0
-        for occurrence_on in sorted(targets):
+        for occurrence_on, trigger_slots in sorted(targets.items()):
             if series.repeat_cutoff_on is not None and occurrence_on >= series.repeat_cutoff_on:
                 continue
             if await self._series_repository.has_exclusion(user_id, series_id, occurrence_on):
@@ -427,13 +480,14 @@ class OccurrenceMaterializer:
             if existing is not None:
                 continue
             try:
-                await self.materialize_occurrence(
+                await self._materialize_occurrence(
                     user_id,
                     series_id,
                     occurrence_on,
                     completed=False,
                     reminder_mode="due_window",
                     now=now,
+                    trigger_slots=trigger_slots,
                 )
             except NotFoundError:
                 continue
@@ -447,13 +501,14 @@ class OccurrenceMaterializer:
         templates: list[TaskReminder],
         now: datetime,
         window_end: datetime,
-    ) -> set[date]:
+    ) -> dict[date, dict[int, datetime]]:
         """
-        Select occurrence dates whose reminder slot falls inside the window.
+        Select occurrence dates and triggering slots inside the window.
 
         Purpose:
             Invert both before-due offsets and scheduled phase shifts so the
-            job no longer needs to materialize or scan future rows.
+            job can carry the exact slot that caused materialization onto the
+            new instance.
 
         Args:
             series: Locked series template.
@@ -463,7 +518,8 @@ class OccurrenceMaterializer:
             window_end: Exclusive end of the dispatch window.
 
         Returns:
-            set[date]: Occurrence dates to consider for materialization.
+            dict[date, dict[int, datetime]]: Triggering reminder slots keyed by
+                template reminder identifier for every target occurrence date.
 
         Notes:
             - Scheduled reminders also inspect the previous occurrence so a
@@ -496,7 +552,7 @@ class OccurrenceMaterializer:
             if previous is not None:
                 dates.add(previous)
 
-        targets: set[date] = set()
+        targets: dict[date, dict[int, datetime]] = {}
         for occurrence_on in dates:
             if series.repeat_cutoff_on is not None and occurrence_on >= series.repeat_cutoff_on:
                 continue
@@ -505,7 +561,7 @@ class OccurrenceMaterializer:
             except ValueError, OverflowError:
                 continue
             for template in templates:
-                slot = self._reminder_slot(
+                slot = await self._reminder_slot(
                     template,
                     series,
                     rule,
@@ -516,11 +572,12 @@ class OccurrenceMaterializer:
                 if slot is None or not now <= slot < window_end:
                     continue
                 if template.kind == ReminderKind.BEFORE_DUE.value:
-                    targets.add(occurrence_on)
+                    target_on = occurrence_on
                 else:
-                    slot_date = slot.astimezone(zone).date()
-                    if is_occurrence(rule, series.starts_on, slot_date):
-                        targets.add(slot_date)
+                    target_on = slot.astimezone(zone).date()
+                    if not is_occurrence(rule, series.starts_on, target_on):
+                        continue
+                targets.setdefault(target_on, {}).setdefault(template.id, slot)
         return targets
 
     def _outdated_occurrences(
@@ -579,7 +636,7 @@ class OccurrenceMaterializer:
                 has_more = False
         return occurrences, has_more
 
-    def _instance_reminder(
+    async def _instance_reminder(
         self,
         template: TaskReminder,
         *,
@@ -590,6 +647,7 @@ class OccurrenceMaterializer:
         due_at: datetime,
         reminder_mode: ReminderMode,
         now: datetime,
+        trigger_slot: datetime | None = None,
     ) -> TaskReminder | None:
         """
         Build one single-shot instance reminder from a template rule.
@@ -607,22 +665,29 @@ class OccurrenceMaterializer:
             due_at: Absolute occurrence due instant.
             reminder_mode: Slot policy for the snapshot.
             now: Current instant used as the future lower bound.
+            trigger_slot: Exact slot that selected the occurrence in the
+                reminder window, or ``None`` to recompute the slot.
 
         Returns:
             TaskReminder | None: The instance reminder, or ``None`` when the
-                remaining slot is already in the past.
+                remaining slot is already in the past or not armable.
 
         Notes:
             - ``none`` creates rules without active slots, used by completion.
             - ``future_scheduled`` drops past before-due slots and advances
               scheduled rules to their next future slot.
             - ``due_window`` keeps the deterministic slot that caused the
-              occurrence to materialize.
+              occurrence to materialize, including a moved scheduled slot
+              carried by ``trigger_slot``.
+            - A provided trigger slot is trusted because window selection
+              already bounded it to ``[now, window_end)``.
             - Performs no writes.
         """
         next_run_at: datetime | None
         if reminder_mode == "none" or task.completed_at is not None:
             next_run_at = None
+        elif trigger_slot is not None:
+            next_run_at = trigger_slot
         elif template.kind == ReminderKind.BEFORE_DUE.value:
             anchor = self._occurrence_anchor(series, occurrence_on)
             next_run_at = anchor - timedelta(minutes=template.offset_minutes or 0)
@@ -634,7 +699,7 @@ class OccurrenceMaterializer:
                 if reminder_mode == "future_scheduled"
                 else self._occurrence_anchor(series, occurrence_on) - _ONE_MICROSECOND
             )
-            next_run_at = self._scheduled_slot(
+            next_run_at = await self._scheduled_slot(
                 template,
                 series,
                 rule,
@@ -657,7 +722,7 @@ class OccurrenceMaterializer:
             next_run_at=next_run_at,
         )
 
-    def _reminder_slot(
+    async def _reminder_slot(
         self,
         template: TaskReminder,
         series: TaskSeries,
@@ -684,20 +749,21 @@ class OccurrenceMaterializer:
 
         Returns:
             datetime | None: The reminder slot, or ``None`` when the schedule
-                has no further occurrence.
+                has no armable occurrence.
 
         Notes:
             - Before-due slots anchor at ``due_at`` for timed tasks and at the
               local start of day for all-day tasks.
             - Scheduled slots that land on a non-occurrence date move to the
-              next occurrence date while keeping their wall time.
+              next occurrence date while keeping their wall time, and inherit
+              the cut-off/exclusion rejection of ``_scheduled_slot``.
             - Performs no writes.
         """
         if template.kind == ReminderKind.BEFORE_DUE.value:
             return self._occurrence_anchor(series, occurrence_on) - timedelta(
                 minutes=template.offset_minutes or 0
             )
-        return self._scheduled_slot(
+        return await self._scheduled_slot(
             template,
             series,
             rule,
@@ -706,7 +772,7 @@ class OccurrenceMaterializer:
             lower_bound=lower_bound,
         )
 
-    def _scheduled_slot(
+    async def _scheduled_slot(
         self,
         template: TaskReminder,
         series: TaskSeries,
@@ -733,14 +799,17 @@ class OccurrenceMaterializer:
 
         Returns:
             datetime | None: The effective slot, or ``None`` when the series
-                has no later occurrence.
+                has no armable later occurrence.
 
         Notes:
             - Uses the template timezone when present, otherwise the series
               timezone.
             - All-day occurrences anchor scheduled wall time at the local
               start of day.
-            - Performs no writes.
+            - The effective slot date must be before ``repeat_cutoff_on`` and
+              must not be excluded; otherwise no reminder is armed.
+            - Queries exclusions through the series repository but performs no
+              writes.
         """
         zone = ZoneInfo(template.timezone or series.timezone)
         wall_time = template.time_of_day or time(0, 0)
@@ -754,14 +823,20 @@ class OccurrenceMaterializer:
                 now=lower_bound,
             )
             slot_date = slot.astimezone(zone).date()
-            if is_occurrence(rule, series.starts_on, slot_date):
-                return slot
-            next_on = occurrence_on_or_after(rule, series.starts_on, slot_date)
-            if next_on is None:
-                return None
-            return localize_wall_time(next_on, wall_time, zone)
+            effective_on = slot_date
+            if not is_occurrence(rule, series.starts_on, slot_date):
+                next_on = occurrence_on_or_after(rule, series.starts_on, slot_date)
+                if next_on is None:
+                    return None
+                effective_on = next_on
+                slot = localize_wall_time(effective_on, wall_time, zone)
         except ValueError, OverflowError:
             return None
+        if series.repeat_cutoff_on is not None and effective_on >= series.repeat_cutoff_on:
+            return None
+        if await self._series_repository.has_exclusion(series.user_id, series.id, effective_on):
+            return None
+        return slot
 
     def _occurrence_anchor(self, series: TaskSeries, occurrence_on: date) -> datetime:
         """

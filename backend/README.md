@@ -551,11 +551,11 @@ poetry run alembic upgrade head --sql
 
 ```bash
 taskiq worker backend.tasks.worker:broker backend.tasks.generation backend.tasks.delivery \
-  --workers 2 --max-async-tasks 20 --wait-tasks-timeout 300 \
-  --no-configure-logging
+  backend.tasks.materialization --workers 2 --max-async-tasks 20 \
+  --wait-tasks-timeout 300 --no-configure-logging
 
 taskiq scheduler backend.tasks.scheduler:scheduler backend.tasks.generation backend.tasks.delivery \
-  --skip-first-run --no-configure-logging
+  backend.tasks.materialization --skip-first-run --no-configure-logging
 ```
 
 Доставка NATS JetStream — **at-least-once**: задача может выполниться

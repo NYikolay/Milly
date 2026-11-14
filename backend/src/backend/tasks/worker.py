@@ -9,6 +9,10 @@ from backend.db.session import Database
 from backend.tasks.broker import broker, scheduler  # noqa: F401
 from backend.tasks.delivery import dispatch_task_reminders  # noqa: F401
 from backend.tasks.generation import generate_task_series  # noqa: F401
+from backend.tasks.materialization import (  # noqa: F401
+    materialize_due_occurrence_reminders,
+    materialize_outdated_occurrences,
+)
 
 settings = get_settings()
 configure_logging(settings, service="worker")

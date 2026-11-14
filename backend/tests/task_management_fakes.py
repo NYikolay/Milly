@@ -1508,7 +1508,7 @@ class FakeTaskManagementRepository:
             key=lambda task: (task.original_occurrence_on, task.id),
         )
 
-    async def add_task_occurrence(self, task: Any) -> Any:
+    async def add_task_occurrence(self, task: Any) -> tuple[Any, bool]:
         """Persist one occurrence idempotently by series and original date."""
         self._begin_transaction()
         if self.on_add_task_occurrence is not None:
@@ -1519,8 +1519,8 @@ class FakeTaskManagementRepository:
             task.original_occurrence_on,
         )
         if existing is not None:
-            return existing
-        return self.insert_task(task)
+            return existing, False
+        return self.insert_task(task), True
 
     async def update_series_tasks_content_skipping_overrides(
         self,

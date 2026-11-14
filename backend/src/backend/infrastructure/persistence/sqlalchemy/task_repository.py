@@ -435,19 +435,21 @@ class SqlAlchemyTaskRepository:
         )
         return [task_to_entity(row) for row in result.scalars().all()]
 
-    async def add_task_occurrence(self, task: Task) -> Task:
+    async def add_task_occurrence(self, task: Task) -> tuple[Task, bool]:
         """
         Persist a materialized series occurrence idempotently.
 
         Purpose:
             Let completion, reminder, and outdated jobs race safely on the
-            partial unique key ``(series_id, original_occurrence_on)``.
+            partial unique key ``(series_id, original_occurrence_on)`` while
+            telling the caller whether its snapshot won the insert.
 
         Args:
             task: Occurrence task to insert.
 
         Returns:
-            Task: The inserted task or the existing non-deleted occurrence.
+            tuple[Task, bool]: The inserted task or the existing non-deleted
+                occurrence, and ``True`` only when this call inserted a new row.
 
         Raises:
             IntegrityError: If the insert conflicts but no non-deleted
@@ -457,6 +459,8 @@ class SqlAlchemyTaskRepository:
         Notes:
             - The insert runs in a savepoint; a unique conflict rolls back only
               that insert and re-selects the existing non-deleted row.
+            - The boolean flag lets callers skip child writes for a row another
+              writer already populated.
             - No user-facing conflict is raised for a duplicate occurrence.
             - Flushes but does not commit.
         """
@@ -475,8 +479,8 @@ class SqlAlchemyTaskRepository:
             )
             if existing is None:
                 raise
-            return existing
-        return task_to_entity(row)
+            return existing, False
+        return task_to_entity(row), True
 
     async def update_series_tasks_content_skipping_overrides(
         self,

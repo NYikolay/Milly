@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -8,6 +9,7 @@ from zoneinfo import ZoneInfo
 from backend.application.task_management.occurrence_materializer import (
     OccurrenceMaterializer,
 )
+from backend.core.config import Settings
 from backend.domain.enums import ReminderKind
 from backend.domain.task_management.policies import localize_wall_time
 from backend.tasks.materialization import (
@@ -280,12 +282,15 @@ async def test_duplicate_materialization_returns_existing_row() -> None:
 
 
 async def test_concurrent_insert_reuses_existing_row_without_duplicate() -> None:
-    """A concurrent insert conflict reuses the winning row instead of duplicating."""
+    """A concurrent insert conflict reuses the winner without duplicating children."""
     repository = FakeTaskManagementRepository()
-    series = make_timed_series(repository)
+    label = repository.insert_label(make_label(label_id=1, user_id=USER_ID))
+    series = make_timed_series(repository, reminders_enabled=True)
+    add_template_reminder(repository, series, offset_minutes=30)
+    repository.series_labels.add((series.id, label.id))
 
     def insert_competing_row(task: Any) -> None:
-        """Insert a winning occurrence between the read and the insert."""
+        """Insert a winning occurrence with its own child rows."""
         competitor = make_task(
             task_id=99,
             user_id=USER_ID,
@@ -294,8 +299,18 @@ async def test_concurrent_insert_reuses_existing_row_without_duplicate() -> None
             due_date=TARGET,
             due_time=time(10, 0),
             due_at=localize_wall_time(TARGET, time(10, 0), ZoneInfo("UTC")),
+            reminders_enabled=True,
         )
         repository.insert_task(competitor)
+        repository.task_labels.add((competitor.id, label.id))
+        repository.insert_reminder(
+            make_reminder(
+                reminder_id=50,
+                user_id=USER_ID,
+                task_id=competitor.id,
+                next_run_at=datetime(2026, 11, 4, 9, 30, tzinfo=UTC),
+            )
+        )
 
     repository.on_add_task_occurrence = insert_competing_row
 
@@ -304,12 +319,16 @@ async def test_concurrent_insert_reuses_existing_row_without_duplicate() -> None
         series.id,
         TARGET,
         completed=False,
-        reminder_mode="none",
+        reminder_mode="future_scheduled",
         now=NOW,
     )
 
     assert materialized.id == 99
     assert len(repository.tasks) == 1
+    assert repository.task_label_calls == []
+    assert repository.task_labels == {(99, label.id)}
+    assert len(repository.reminders) == 2
+    assert repository.reminders[50].task_id == 99
 
 
 async def test_concurrent_claim_returns_none_without_duplicate() -> None:
@@ -453,6 +472,100 @@ async def test_scheduled_reminder_on_non_occurrence_day_moves_to_next_occurrence
         reminder for reminder in repository.reminders.values() if reminder.task_id is not None
     )
     assert instance.next_run_at == datetime(2026, 11, 3, 8, 0, tzinfo=UTC)
+
+
+def make_weekly_scheduled_series(
+    repository: FakeTaskManagementRepository,
+    *,
+    repeat_cutoff_on: date | None = None,
+) -> Any:
+    """Insert a weekly series with a daily scheduled reminder at 09:00."""
+    series = make_series(
+        series_id=1,
+        user_id=USER_ID,
+        starts_on=date(2026, 11, 2),
+        time_of_day=time(10, 0),
+        timezone="UTC",
+        repeat_period="week",
+        repeat_interval=1,
+        repeat_cutoff_on=repeat_cutoff_on,
+        materialized_through=datetime(2026, 11, 1, tzinfo=UTC),
+        reminders_enabled=True,
+    )
+    repository.insert_series(series)
+    add_template_reminder(
+        repository,
+        series,
+        kind=ReminderKind.SCHEDULED,
+        offset_minutes=None,
+        interval_days=1,
+        time_of_day=time(9, 0),
+    )
+    return series
+
+
+async def test_scheduled_reminder_is_not_armed_after_repeat_cutoff() -> None:
+    """A scheduled slot moved beyond the cutoff is not armed on a later instance."""
+    repository = FakeTaskManagementRepository()
+    series = make_weekly_scheduled_series(
+        repository,
+        repeat_cutoff_on=date(2026, 11, 10),
+    )
+
+    await make_materializer(repository).materialize_occurrence(
+        USER_ID,
+        series.id,
+        date(2026, 11, 9),
+        completed=False,
+        reminder_mode="future_scheduled",
+        now=datetime(2026, 11, 9, 12, 0, tzinfo=UTC),
+    )
+
+    assert [reminder for reminder in repository.reminders.values() if reminder.task_id] == []
+
+
+async def test_scheduled_reminder_is_not_armed_on_excluded_moved_date() -> None:
+    """A scheduled slot moved onto an excluded date is not armed."""
+    repository = FakeTaskManagementRepository()
+    series = make_weekly_scheduled_series(repository)
+    repository.insert_exclusion(
+        make_exclusion(
+            user_id=USER_ID,
+            series_id=series.id,
+            occurrence_on=date(2026, 11, 16),
+        )
+    )
+
+    await make_materializer(repository).materialize_occurrence(
+        USER_ID,
+        series.id,
+        date(2026, 11, 9),
+        completed=False,
+        reminder_mode="future_scheduled",
+        now=datetime(2026, 11, 9, 12, 0, tzinfo=UTC),
+    )
+
+    assert [reminder for reminder in repository.reminders.values() if reminder.task_id] == []
+
+
+async def test_moved_scheduled_slot_is_carried_onto_the_triggered_instance() -> None:
+    """Due-window materialization keeps the moved slot that selected the row."""
+    repository = FakeTaskManagementRepository()
+    make_weekly_scheduled_series(repository)
+    now = datetime(2026, 11, 9, 9, 0, tzinfo=UTC)
+
+    created = await make_materializer(repository).materialize_due_reminders(
+        now,
+        now + timedelta(minutes=1),
+    )
+
+    assert created == 1
+    task = next(iter(repository.tasks.values()))
+    assert task.original_occurrence_on == date(2026, 11, 9)
+    instance = next(
+        reminder for reminder in repository.reminders.values() if reminder.task_id == task.id
+    )
+    assert instance.next_run_at == datetime(2026, 11, 9, 9, 0, tzinfo=UTC)
 
 
 async def test_outdated_keeps_future_scheduled_and_drops_past_before_due() -> None:
@@ -652,10 +765,31 @@ def test_materializer_does_not_use_legacy_series_materializer() -> None:
         "backend.application.task_management.occurrence_materializer",
         fromlist=["__file__"],
     )
+    assert source.__file__ is not None
     text = Path(source.__file__).read_text(encoding="utf-8")
 
     assert "SeriesMaterializer" not in text
     assert "series_generation" not in text
+
+
+def test_worker_registers_materialization_jobs(monkeypatch: Any) -> None:
+    """The worker entrypoint imports and registers both materialization jobs."""
+    settings = Settings(_env_file=None, app_env="staging")
+    monkeypatch.setattr("backend.core.config.get_settings", lambda: settings)
+    worker = importlib.import_module("backend.tasks.worker")
+
+    assert worker.materialize_outdated_occurrences is materialize_outdated_occurrences
+    assert worker.materialize_due_occurrence_reminders is materialize_due_occurrence_reminders
+    assert worker.broker.find_task("materialize_outdated_occurrences") is not None
+    assert worker.broker.find_task("materialize_due_occurrence_reminders") is not None
+
+
+def test_worker_command_includes_materialization_module() -> None:
+    """The compose worker command loads the materialization task module."""
+    worker_section = Path("compose.yml").read_text(encoding="utf-8").split("  worker:", 1)[1]
+    worker_command = worker_section.split("  scheduler:", 1)[0]
+
+    assert "backend.tasks.materialization" in worker_command
 
 
 def test_fixed_now_is_stable() -> None:

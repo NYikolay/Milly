@@ -212,6 +212,7 @@ services:
       - "backend.tasks.worker:broker"
       - "backend.tasks.generation"
       - "backend.tasks.delivery"
+      - "backend.tasks.materialization"
       - "--workers"
       - "2"
       - "--max-async-tasks"

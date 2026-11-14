@@ -975,19 +975,21 @@ class TaskRepository(Protocol):
         """
         ...
 
-    async def add_task_occurrence(self, task: Task) -> Task:
+    async def add_task_occurrence(self, task: Task) -> tuple[Task, bool]:
         """
         Persist a materialized series occurrence idempotently.
 
         Purpose:
             Let completion, reminder, and outdated jobs race safely on the
-            partial unique key ``(series_id, original_occurrence_on)``.
+            partial unique key ``(series_id, original_occurrence_on)`` while
+            telling the caller whether its snapshot won the insert.
 
         Args:
             task: Occurrence task to insert.
 
         Returns:
-            Task: The inserted task or the existing non-deleted occurrence.
+            tuple[Task, bool]: The inserted task or the existing non-deleted
+                occurrence, and ``True`` only when this call inserted a new row.
 
         Raises:
             IntegrityError: If the insert conflicts but no non-deleted
@@ -997,6 +999,8 @@ class TaskRepository(Protocol):
         Notes:
             - The insert runs in a savepoint; a unique conflict rolls back only
               that insert and re-selects the existing non-deleted row.
+            - The boolean flag lets callers skip child writes for a row another
+              writer already populated.
             - No user-facing conflict is raised for a duplicate occurrence.
             - Flushes but does not commit.
         """
