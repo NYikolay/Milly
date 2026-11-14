@@ -1,8 +1,11 @@
+"""Mapper and cursor tests for task-management API responses."""
+
 from __future__ import annotations
 
 import ast
 from datetime import UTC, date, datetime, time
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -15,7 +18,7 @@ from backend.api.mappers.task_management import (
     task_list_response,
     task_response,
 )
-from backend.api.pagination import encode_cursor, filter_fingerprint
+from backend.api.pagination import MAX_DB_ID, encode_cursor, filter_fingerprint
 from backend.api.queries.projects import (
     encode_project_cursor,
     parse_project_cursor,
@@ -26,7 +29,7 @@ from backend.api.queries.tasks import (
     parse_task_cursor,
     task_filter_fingerprint,
 )
-from backend.api.task_schemas import TaskFiltersQuery
+from backend.api.task_schemas import AfterCountRepeatEnd, TaskFiltersQuery
 from backend.core.errors import BadRequestError
 from backend.domain.entities import (
     ColorPalette,
@@ -36,19 +39,24 @@ from backend.domain.entities import (
     TaskReminder,
     TaskSeries,
 )
-from backend.domain.enums import Priority, ReminderKind, SeriesFrequency, TaskRecurrence
+from backend.domain.enums import Priority, ReminderKind, RepeatEndType, RepeatPeriod
 from backend.domain.task_management.models import (
     ProjectListCursor,
     ProjectPage,
     ProjectProgress,
     ProjectSummary,
+    RepeatEnd,
+    RepeatRule,
     SeriesDetail,
     TaskDetail,
     TaskListCursor,
     TaskPage,
+    VirtualTaskDetail,
 )
 
 NOW = datetime(2026, 11, 4, 12, 0, tzinfo=UTC)
+DUE_DATE = date(2026, 11, 4)
+DUE_TIME = time(15, 0)
 DUE_AT = datetime(2026, 11, 4, 15, 0, tzinfo=UTC)
 NEXT_RUN_AT = datetime(2026, 11, 4, 14, 30, tzinfo=UTC)
 
@@ -86,8 +94,55 @@ def _reminder(*, task_id: int | None = 1) -> TaskReminder:
     )
 
 
+def _label() -> Label:
+    """Build one deterministic embedded label."""
+    return Label(
+        id=3,
+        user_id=1,
+        name="Home",
+        color_id=1,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+
+def _repeat_rule() -> RepeatRule:
+    """Build a deterministic repeat rule for mapper assertions."""
+    return RepeatRule(
+        period=RepeatPeriod.WEEK,
+        interval=2,
+        end=RepeatEnd(RepeatEndType.AFTER_COUNT, count=5),
+    )
+
+
+def _series(*, deleted_at: datetime | None = None) -> TaskSeries:
+    """Build a lazy recurring-series template with repeat metadata."""
+    return TaskSeries(
+        id=5,
+        user_id=1,
+        project_id=2,
+        title="Daily",
+        description="Every day",
+        priority=Priority.IMPORTANT_NOT_URGENT.value,
+        time_of_day=time(9, 0),
+        timezone="Europe/Moscow",
+        starts_on=DUE_DATE,
+        materialized_through=NOW,
+        all_day=False,
+        repeat_period=RepeatPeriod.WEEK.value,
+        repeat_interval=2,
+        repeat_end_type=RepeatEndType.AFTER_COUNT.value,
+        repeat_count=5,
+        repeat_cutoff_on=date(2026, 12, 4),
+        reminders_enabled=True,
+        deleted_at=deleted_at,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+
 def _task_detail() -> TaskDetail:
-    """Build a domain task detail with one label and one reminder."""
+    """Build a one-off task detail with one label and one reminder."""
     task = Task(
         id=1,
         user_id=1,
@@ -97,57 +152,78 @@ def _task_detail() -> TaskDetail:
         description="Description",
         priority=Priority.URGENT_IMPORTANT.value,
         due_at=DUE_AT,
+        due_date=DUE_DATE,
+        due_time=DUE_TIME,
+        all_day=False,
+        timezone="Europe/Moscow",
+        deadline_at=datetime(2026, 11, 5, 15, 0, tzinfo=UTC),
+        recurrence_locked=True,
         completed_at=None,
         reminders_enabled=True,
         created_at=NOW,
         updated_at=NOW,
     )
-    label = Label(
-        id=3,
+    return TaskDetail(
+        task=task,
+        labels=[_label()],
+        reminders=[_reminder()],
+        project=None,
+    )
+
+
+def _series_task_detail(*, soft_deleted_template: bool = False) -> TaskDetail:
+    """Build a persisted series occurrence with an overridden title."""
+    series = _series(deleted_at=NOW if soft_deleted_template else None)
+    task = Task(
+        id=6,
         user_id=1,
-        name="Home",
-        color_id=1,
+        series_id=series.id,
+        project_id=2,
+        title="Moved report",
+        description="Description",
+        priority=Priority.URGENT_IMPORTANT.value,
+        due_at=DUE_AT,
+        due_date=date(2026, 11, 2),
+        due_time=time(9, 0),
+        all_day=False,
+        timezone="Europe/Moscow",
+        original_occurrence_on=DUE_DATE,
+        overridden_fields=["title"],
+        reminders_enabled=True,
         created_at=NOW,
         updated_at=NOW,
     )
     return TaskDetail(
         task=task,
-        labels=[label],
-        reminders=[_reminder()],
+        labels=[_label()],
+        reminders=[],
         project=None,
-        recurrence=TaskRecurrence.PERIODIC,
+        series=series,
+        repeat=_repeat_rule(),
+    )
+
+
+def _virtual_detail() -> VirtualTaskDetail:
+    """Build a computed series occurrence with template metadata."""
+    series = _series()
+    return VirtualTaskDetail(
+        series=series,
+        labels=[_label()],
+        reminders=[],
+        project=None,
+        occurrence_on=date(2026, 11, 6),
+        due_at=datetime(2026, 11, 6, 6, 0, tzinfo=UTC),
+        repeat=_repeat_rule(),
     )
 
 
 def _series_detail() -> SeriesDetail:
-    """Build a domain series detail with one label and one reminder."""
-    series = TaskSeries(
-        id=5,
-        user_id=1,
-        project_id=2,
-        title="Daily",
-        description="Every day",
-        priority=Priority.IMPORTANT_NOT_URGENT.value,
-        frequency=SeriesFrequency.DAILY.value,
-        interval_days=1,
-        time_of_day=time(9, 0),
-        timezone="Europe/Moscow",
-        starts_on=date(2026, 11, 4),
-        ends_on=date(2026, 12, 4),
-        generated_through=NEXT_RUN_AT,
-        reminders_enabled=True,
-        created_at=NOW,
-        updated_at=NOW,
+    """Build a series detail with one label and one template reminder."""
+    return SeriesDetail(
+        series=_series(),
+        labels=[_label()],
+        reminders=[_reminder(task_id=None)],
     )
-    label = Label(
-        id=3,
-        user_id=1,
-        name="Home",
-        color_id=1,
-        created_at=NOW,
-        updated_at=NOW,
-    )
-    return SeriesDetail(series=series, labels=[label], reminders=[_reminder(task_id=None)])
 
 
 def _project_summary() -> ProjectSummary:
@@ -170,6 +246,37 @@ def _project_summary() -> ProjectSummary:
     )
 
 
+def _task_cursor(
+    *,
+    source: Literal["task", "series"] = "task",
+    all_day: bool = False,
+    due_time: time | None = DUE_TIME,
+) -> TaskListCursor:
+    """Build a task or series cursor for codec round-trip assertions."""
+    return TaskListCursor(
+        due_date=DUE_DATE,
+        all_day=all_day,
+        due_time=due_time,
+        source=source,
+        task_id=42 if source == "task" else None,
+        series_id=None if source == "task" else 5,
+    )
+
+
+def _task_fingerprint() -> str:
+    """Return the default task-list filter fingerprint."""
+    return task_filter_fingerprint(TaskFiltersQuery())
+
+
+def _raw_task_cursor(order_key: list[object]) -> str:
+    """Encode a task cursor with the default fingerprint but a raw key."""
+    return encode_cursor(
+        user_id=7,
+        filter_fingerprint=_task_fingerprint(),
+        order_key=order_key,
+    )
+
+
 def test_task_response_maps_domain_detail() -> None:
     """Task response mapping does not depend on ORM rows."""
     detail = _task_detail()
@@ -178,14 +285,23 @@ def test_task_response_maps_domain_detail() -> None:
 
     assert response.id == detail.task.id
     assert response.series_id == detail.task.series_id
+    assert response.occurrence_on is None
+    assert response.is_virtual is False
+    assert response.is_exception is False
     assert response.project_id == detail.task.project_id
     assert response.title == detail.task.title
     assert response.description == detail.task.description
     assert response.priority is Priority.URGENT_IMPORTANT
-    assert response.recurrence is detail.recurrence
+    assert response.due_date == detail.task.due_date
+    assert response.due_time == detail.task.due_time
+    assert response.all_day is False
+    assert response.timezone == detail.task.timezone
     assert response.due_at == detail.task.due_at
+    assert response.deadline_at == detail.task.deadline_at
     assert response.completed_at is None
     assert response.reminders_enabled is True
+    assert response.recurrence_locked is True
+    assert response.repeat is None
     assert response.labels[0].id == 3
     assert response.labels[0].name == "Home"
     assert response.reminders[0].kind == "before_due"
@@ -195,12 +311,63 @@ def test_task_response_maps_domain_detail() -> None:
     assert response.updated_at == NOW
 
 
+def test_task_response_maps_series_occurrence_identity_and_overrides() -> None:
+    """Persisted occurrences report the original grid date and exception state."""
+    detail = _series_task_detail(soft_deleted_template=True)
+
+    response = task_response(detail)
+
+    assert response.id == detail.task.id
+    assert response.series_id == detail.task.series_id
+    assert response.due_date == date(2026, 11, 2)
+    assert response.occurrence_on == DUE_DATE
+    assert response.is_virtual is False
+    assert response.is_exception is True
+    assert response.repeat is not None
+    assert response.repeat.period is RepeatPeriod.WEEK
+    assert response.repeat.interval == 2
+    assert isinstance(response.repeat.end, AfterCountRepeatEnd)
+    assert response.repeat.end.count == 5
+
+
+def test_task_response_maps_virtual_occurrence_from_template() -> None:
+    """Virtual occurrences hide row identity and use template timestamps."""
+    detail = _virtual_detail()
+
+    response = task_response(detail)
+
+    assert response.id is None
+    assert response.series_id == detail.series.id
+    assert response.occurrence_on == detail.occurrence_on
+    assert response.is_virtual is True
+    assert response.is_exception is False
+    assert response.due_date == detail.occurrence_on
+    assert response.due_time == detail.series.time_of_day
+    assert response.all_day == detail.series.all_day
+    assert response.timezone == detail.series.timezone
+    assert response.due_at == detail.due_at
+    assert response.deadline_at is None
+    assert response.completed_at is None
+    assert response.recurrence_locked is False
+    assert response.repeat is not None
+    assert response.repeat.period is RepeatPeriod.WEEK
+    assert response.created_at == detail.series.created_at
+    assert response.updated_at == detail.series.updated_at
+
+
 def test_task_list_response_maps_page_and_encoded_cursor() -> None:
     """Task-list mapping serializes every detail and carries the cursor token."""
     detail = _task_detail()
     page = TaskPage(
         items=[detail],
-        next_cursor=TaskListCursor(due_at=detail.task.due_at, task_id=detail.task.id),
+        next_cursor=TaskListCursor(
+            due_date=detail.task.due_date,
+            all_day=detail.task.all_day,
+            due_time=detail.task.due_time,
+            source="task",
+            task_id=detail.task.id,
+            series_id=None,
+        ),
     )
 
     response = task_list_response(page, next_cursor="next-token")
@@ -214,7 +381,14 @@ def test_task_list_response_rejects_dropped_cursor() -> None:
     detail = _task_detail()
     page = TaskPage(
         items=[detail],
-        next_cursor=TaskListCursor(due_at=detail.task.due_at, task_id=detail.task.id),
+        next_cursor=TaskListCursor(
+            due_date=detail.task.due_date,
+            all_day=detail.task.all_day,
+            due_time=detail.task.due_time,
+            source="task",
+            task_id=detail.task.id,
+            series_id=None,
+        ),
     )
 
     with pytest.raises(AssertionError, match="next_cursor"):
@@ -222,27 +396,32 @@ def test_task_list_response_rejects_dropped_cursor() -> None:
 
 
 def test_series_response_maps_domain_detail() -> None:
-    """Series response mapping does not depend on ORM rows."""
+    """Series response mapping exposes the lazy repeat contract only."""
     detail = _series_detail()
 
     response = series_response(detail)
 
     assert response.id == detail.series.id
+    assert response.project_id == detail.series.project_id
     assert response.title == detail.series.title
     assert response.description == detail.series.description
     assert response.priority is Priority.IMPORTANT_NOT_URGENT
-    assert response.frequency is SeriesFrequency.DAILY
-    assert response.interval_days == 1
-    assert response.time_of_day == time(9, 0)
+    assert response.due_date == detail.series.starts_on
+    assert response.due_time == detail.series.time_of_day
+    assert response.all_day is False
     assert response.timezone == "Europe/Moscow"
-    assert response.starts_on == date(2026, 11, 4)
-    assert response.ends_on == date(2026, 12, 4)
-    assert response.generated_through == NEXT_RUN_AT
+    assert response.repeat.period is RepeatPeriod.WEEK
+    assert response.repeat.interval == 2
+    assert isinstance(response.repeat.end, AfterCountRepeatEnd)
+    assert response.repeat.end.count == 5
+    assert response.truncated_before == date(2026, 12, 4)
     assert response.reminders_enabled is True
     assert response.labels[0].id == 3
     assert response.reminders[0].kind == "before_due"
     assert response.created_at == NOW
     assert response.updated_at == NOW
+    assert "frequency" not in response.model_dump()
+    assert "generated_through" not in response.model_dump()
 
 
 def test_project_response_maps_domain_summary() -> None:
@@ -317,9 +496,8 @@ def test_reminder_response_maps_domain_reminder() -> None:
 
 
 def test_task_cursor_round_trip_preserves_format() -> None:
-    """Task cursors keep the existing token format and filter fingerprint."""
-    filters = TaskFiltersQuery()
-    fingerprint = task_filter_fingerprint(filters)
+    """Task cursors keep the merged ordering key and filter fingerprint."""
+    fingerprint = _task_fingerprint()
     expected_fingerprint = filter_fingerprint(
         {
             "date": None,
@@ -328,10 +506,11 @@ def test_task_cursor_round_trip_preserves_format() -> None:
             "project_ids": [],
             "q": None,
             "recurrence": "all",
+            "repeat_period": None,
             "status": "all",
         }
     )
-    cursor = TaskListCursor(due_at=DUE_AT, task_id=42)
+    cursor = _task_cursor()
 
     token = encode_task_cursor(cursor, user_id=7, filter_fingerprint=fingerprint)
 
@@ -339,7 +518,22 @@ def test_task_cursor_round_trip_preserves_format() -> None:
     assert token == encode_cursor(
         user_id=7,
         filter_fingerprint=expected_fingerprint,
-        order_key=[DUE_AT.isoformat(), 42],
+        order_key=[DUE_DATE.isoformat(), False, DUE_TIME.isoformat(), "task", 42],
+    )
+    assert parse_task_cursor(token, user_id=7, filter_fingerprint=fingerprint) == cursor
+
+
+def test_series_cursor_round_trip_preserves_format() -> None:
+    """Series cursors encode the all-day flag, null time, and series id."""
+    fingerprint = _task_fingerprint()
+    cursor = _task_cursor(source="series", all_day=True, due_time=None)
+
+    token = encode_task_cursor(cursor, user_id=7, filter_fingerprint=fingerprint)
+
+    assert token == encode_cursor(
+        user_id=7,
+        filter_fingerprint=fingerprint,
+        order_key=[DUE_DATE.isoformat(), True, None, "series", 5],
     )
     assert parse_task_cursor(token, user_id=7, filter_fingerprint=fingerprint) == cursor
 
@@ -365,21 +559,99 @@ def test_project_cursor_round_trip_preserves_format() -> None:
 def test_cursor_parse_rejects_foreign_binding(user_id: int, fingerprint: str) -> None:
     """Reject cursors issued for another user or another filter set."""
     token = encode_task_cursor(
-        TaskListCursor(due_at=DUE_AT, task_id=42),
+        _task_cursor(),
         user_id=7,
-        filter_fingerprint=task_filter_fingerprint(TaskFiltersQuery()),
+        filter_fingerprint=_task_fingerprint(),
     )
 
     with pytest.raises(BadRequestError):
         parse_task_cursor(token, user_id=user_id, filter_fingerprint=fingerprint)
 
 
-def test_cursor_parse_rejects_malformed_order_key() -> None:
-    """Reject a cursor whose ordering key has the wrong shape."""
-    token = encode_cursor(user_id=7, filter_fingerprint="fp", order_key=[1, 2])
+def test_task_cursor_rejects_filter_fingerprint_mismatch() -> None:
+    """Reject a cursor replayed with different lazy recurrence filters."""
+    token = encode_task_cursor(
+        _task_cursor(),
+        user_id=7,
+        filter_fingerprint=_task_fingerprint(),
+    )
+    changed_fingerprint = task_filter_fingerprint(
+        TaskFiltersQuery(recurrence="recurring", repeat_period="week")
+    )
+
+    with pytest.raises(BadRequestError) as error:
+        parse_task_cursor(
+            token,
+            user_id=7,
+            filter_fingerprint=changed_fingerprint,
+        )
+
+    assert error.value.message == "Invalid pagination cursor"
+
+
+@pytest.mark.parametrize(
+    "order_key",
+    [
+        [DUE_DATE.isoformat(), False, DUE_TIME.isoformat(), "task"],
+        [DUE_DATE.isoformat(), False, DUE_TIME.isoformat(), "task", 42, "extra"],
+    ],
+)
+def test_task_cursor_rejects_wrong_key_length(order_key: list[object]) -> None:
+    """Reject ordering keys that do not contain exactly five components."""
+    token = _raw_task_cursor(order_key)
 
     with pytest.raises(BadRequestError):
-        parse_task_cursor(token, user_id=7, filter_fingerprint="fp")
+        parse_task_cursor(token, user_id=7, filter_fingerprint=_task_fingerprint())
+
+
+@pytest.mark.parametrize("all_day", [1, "false", None])
+def test_task_cursor_rejects_non_boolean_all_day(all_day: object) -> None:
+    """Reject an all-day component that is not a JSON boolean."""
+    token = _raw_task_cursor([DUE_DATE.isoformat(), all_day, DUE_TIME.isoformat(), "task", 42])
+
+    with pytest.raises(BadRequestError):
+        parse_task_cursor(token, user_id=7, filter_fingerprint=_task_fingerprint())
+
+
+@pytest.mark.parametrize("source", ["occurrence", "", 1, None])
+def test_task_cursor_rejects_unknown_source(source: object) -> None:
+    """Reject a source that is neither a persisted task nor a series."""
+    token = _raw_task_cursor([DUE_DATE.isoformat(), False, DUE_TIME.isoformat(), source, 42])
+
+    with pytest.raises(BadRequestError):
+        parse_task_cursor(token, user_id=7, filter_fingerprint=_task_fingerprint())
+
+
+@pytest.mark.parametrize("due_date", ["2024-12-31", "2101-01-01", "not-a-date", 20261104])
+def test_task_cursor_rejects_unsupported_due_date(due_date: object) -> None:
+    """Reject a due date outside the supported range or not serialized as text."""
+    token = _raw_task_cursor([due_date, False, DUE_TIME.isoformat(), "task", 42])
+
+    with pytest.raises(BadRequestError):
+        parse_task_cursor(token, user_id=7, filter_fingerprint=_task_fingerprint())
+
+
+@pytest.mark.parametrize(
+    "due_time",
+    ["18:00:00+03:00", "not-a-time", 1800, ["18:00:00"]],
+)
+def test_task_cursor_rejects_invalid_due_time(due_time: object) -> None:
+    """Reject aware, malformed, or non-string wall-clock cursor times."""
+    token = _raw_task_cursor([DUE_DATE.isoformat(), False, due_time, "task", 42])
+
+    with pytest.raises(BadRequestError):
+        parse_task_cursor(token, user_id=7, filter_fingerprint=_task_fingerprint())
+
+
+@pytest.mark.parametrize("identifier", [0, MAX_DB_ID + 1, True, None, "42"])
+def test_task_cursor_rejects_out_of_range_identifier(identifier: object) -> None:
+    """Reject identifiers outside the bigint range or not serialized as ints."""
+    token = _raw_task_cursor(
+        [DUE_DATE.isoformat(), False, DUE_TIME.isoformat(), "task", identifier]
+    )
+
+    with pytest.raises(BadRequestError):
+        parse_task_cursor(token, user_id=7, filter_fingerprint=_task_fingerprint())
 
 
 def test_api_mapper_modules_do_not_import_orm() -> None:
