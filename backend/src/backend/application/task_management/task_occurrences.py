@@ -7,6 +7,11 @@ from datetime import UTC, date, datetime, time
 
 from backend.application.ports.collaborators import SeriesOperations
 from backend.application.ports.task_management import SeriesRepository, TaskRepository
+from backend.application.task_management.error_descriptions import (
+    DELETION_SCOPE_REQUIRED_DESCRIPTION,
+    EDIT_SCOPE_REQUIRED_DESCRIPTION,
+    OCCURRENCE_NOT_FOUND_DESCRIPTION,
+)
 from backend.application.task_management.occurrence_catalog import OccurrenceCatalog
 from backend.application.task_management.occurrence_materializer import (
     OccurrenceMaterializer,
@@ -124,7 +129,10 @@ class TaskOccurrenceService:
             include_deleted=True,
         )
         if series is None or series.deleted_at is not None:
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            )
         virtual = await self._catalog.get_virtual(
             user_id,
             series,
@@ -132,7 +140,10 @@ class TaskOccurrenceService:
             self._clock(),
         )
         if virtual is None:
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            )
         return virtual
 
     async def complete(
@@ -398,7 +409,10 @@ class TaskOccurrenceService:
         if resolved_scope is DeletionScope.ALL:
             series = await self._series.get_series(user_id, series_id)
             if series is None:
-                raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+                raise NotFoundError(
+                    _OCCURRENCE_NOT_FOUND,
+                    description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+                )
             await self._series_operations.delete(user_id, series.id, resolved_now)
             return
         series = await self._series.get_series(
@@ -408,7 +422,10 @@ class TaskOccurrenceService:
             include_deleted=True,
         )
         if series is None or series.deleted_at is not None:
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            )
         persisted = await self._tasks.get_task_by_series_occurrence(
             user_id,
             series_id,
@@ -429,7 +446,10 @@ class TaskOccurrenceService:
             resolved_now,
         )
         if virtual is None:
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            )
         if resolved_scope is DeletionScope.THIS:
             await self._series.add_exclusion(user_id, series.id, occurrence_on)
             return
@@ -462,7 +482,10 @@ class TaskOccurrenceService:
             - Performs no writes.
         """
         if scope is None:
-            raise BadRequestError(_EDIT_SCOPE_REQUIRED)
+            raise BadRequestError(
+                _EDIT_SCOPE_REQUIRED,
+                description=EDIT_SCOPE_REQUIRED_DESCRIPTION,
+            )
         return scope if isinstance(scope, EditScope) else EditScope(scope)
 
     def _resolve_deletion_scope(self, scope: DeletionScope | None) -> DeletionScope:
@@ -488,5 +511,8 @@ class TaskOccurrenceService:
             - Performs no writes.
         """
         if scope is None:
-            raise BadRequestError(_DELETION_SCOPE_REQUIRED)
+            raise BadRequestError(
+                _DELETION_SCOPE_REQUIRED,
+                description=DELETION_SCOPE_REQUIRED_DESCRIPTION,
+            )
         return scope if isinstance(scope, DeletionScope) else DeletionScope(scope)

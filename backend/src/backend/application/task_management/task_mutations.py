@@ -12,6 +12,17 @@ from backend.application.ports.task_management import (
     TaskRepository,
 )
 from backend.application.ports.unit_of_work import UnitOfWork
+from backend.application.task_management.error_descriptions import (
+    DEADLINE_BEFORE_DUE_DESCRIPTION,
+    DELETION_SCOPE_REQUIRED_DESCRIPTION,
+    EDIT_SCOPE_REQUIRED_DESCRIPTION,
+    PROJECT_ALL_ONLY_DESCRIPTION,
+    RECURRENCE_ALL_ONLY_DESCRIPTION,
+    RECURRENCE_LOCKED_DESCRIPTION,
+    RECURRING_WITH_DEADLINE_DESCRIPTION,
+    TIMED_WITHOUT_TIME_DESCRIPTION,
+    TIMEZONE_ALL_ONLY_DESCRIPTION,
+)
 from backend.application.task_management.occurrence_overrides import (
     apply_this_task_changes,
     merge_overridden_fields,
@@ -203,7 +214,10 @@ class TaskMutationService:
                 now=resolved_now,
             )
         if scope is None:
-            raise BadRequestError(_EDIT_SCOPE_REQUIRED)
+            raise BadRequestError(
+                _EDIT_SCOPE_REQUIRED,
+                description=EDIT_SCOPE_REQUIRED_DESCRIPTION,
+            )
         resolved_scope = EditScope(scope)
         if resolved_scope is EditScope.THIS:
             return await self._update_this_series_task(
@@ -299,9 +313,15 @@ class TaskMutationService:
                 user.
         """
         if timezone is not None:
-            raise BadRequestError(_TIMEZONE_ALL_ONLY)
+            raise BadRequestError(
+                _TIMEZONE_ALL_ONLY,
+                description=TIMEZONE_ALL_ONLY_DESCRIPTION,
+            )
         if repeat is not UNSET and repeat is not None and task.recurrence_locked:
-            raise BadRequestError(_RECURRENCE_LOCKED)
+            raise BadRequestError(
+                _RECURRENCE_LOCKED,
+                description=RECURRENCE_LOCKED_DESCRIPTION,
+            )
         self._require_repeat_until_anchor(
             repeat,
             due_date if due_date is not None else task.due_date,
@@ -341,7 +361,10 @@ class TaskMutationService:
 
         if isinstance(repeat, RepeatRule):
             if task.deadline_at is not None:
-                raise BadRequestError(_RECURRING_WITH_DEADLINE)
+                raise BadRequestError(
+                    _RECURRING_WITH_DEADLINE,
+                    description=RECURRING_WITH_DEADLINE_DESCRIPTION,
+                )
             await self._rebuild_task_reminders(
                 user_id,
                 task,
@@ -424,13 +447,25 @@ class TaskMutationService:
             NotFoundError: If a label does not exist for this user.
         """
         if repeat is not UNSET:
-            raise BadRequestError(_RECURRENCE_ALL_ONLY)
+            raise BadRequestError(
+                _RECURRENCE_ALL_ONLY,
+                description=RECURRENCE_ALL_ONLY_DESCRIPTION,
+            )
         if not isinstance(project_id, UnsetType):
-            raise BadRequestError(_PROJECT_ALL_ONLY)
+            raise BadRequestError(
+                _PROJECT_ALL_ONLY,
+                description=PROJECT_ALL_ONLY_DESCRIPTION,
+            )
         if timezone is not None:
-            raise BadRequestError(_TIMEZONE_ALL_ONLY)
+            raise BadRequestError(
+                _TIMEZONE_ALL_ONLY,
+                description=TIMEZONE_ALL_ONLY_DESCRIPTION,
+            )
         if not isinstance(deadline_at, UnsetType):
-            raise BadRequestError(_RECURRING_WITH_DEADLINE)
+            raise BadRequestError(
+                _RECURRING_WITH_DEADLINE,
+                description=RECURRING_WITH_DEADLINE_DESCRIPTION,
+            )
 
         changes = self._this_changes(
             title=title,
@@ -535,7 +570,10 @@ class TaskMutationService:
                 this user.
         """
         if not isinstance(deadline_at, UnsetType):
-            raise BadRequestError(_RECURRING_WITH_DEADLINE)
+            raise BadRequestError(
+                _RECURRING_WITH_DEADLINE,
+                description=RECURRING_WITH_DEADLINE_DESCRIPTION,
+            )
         self._require_repeat_until_anchor(
             repeat,
             due_date if due_date is not None else series.starts_on,
@@ -548,7 +586,10 @@ class TaskMutationService:
             raise BadRequestError("Time of day must be timezone-naive")
         resolved_all_day = all_day if all_day is not None else series.all_day
         if due_time is None and not resolved_all_day:
-            raise BadRequestError(_TIMED_WITHOUT_TIME)
+            raise BadRequestError(
+                _TIMED_WITHOUT_TIME,
+                description=TIMED_WITHOUT_TIME_DESCRIPTION,
+            )
         await self._series_operations.update(
             user_id,
             series.id,
@@ -698,7 +739,10 @@ class TaskMutationService:
             await self._unit_of_work.flush()
             return
         if scope is None:
-            raise BadRequestError(_DELETION_SCOPE_REQUIRED)
+            raise BadRequestError(
+                _DELETION_SCOPE_REQUIRED,
+                description=DELETION_SCOPE_REQUIRED_DESCRIPTION,
+            )
         resolved_scope = DeletionScope(scope)
         occurrence_on = task.original_occurrence_on or task.due_date
         if resolved_scope is DeletionScope.THIS:
@@ -914,7 +958,10 @@ class TaskMutationService:
             due_at if not all_day else localize_wall_time(due_date, time.min, ZoneInfo(timezone))
         )
         if deadline_at < anchor:
-            raise BadRequestError(_DEADLINE_BEFORE_DUE)
+            raise BadRequestError(
+                _DEADLINE_BEFORE_DUE,
+                description=DEADLINE_BEFORE_DUE_DESCRIPTION,
+            )
 
     async def _rebuild_task_reminders(
         self,

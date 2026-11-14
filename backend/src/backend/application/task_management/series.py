@@ -11,6 +11,11 @@ from backend.application.ports.task_management import (
     TaskRepository,
 )
 from backend.application.ports.unit_of_work import UnitOfWork
+from backend.application.task_management.error_descriptions import (
+    ALL_DAY_WITH_TIME_DESCRIPTION,
+    GRID_ERROR_DESCRIPTION,
+    TIMED_WITHOUT_TIME_DESCRIPTION,
+)
 from backend.application.task_management.occurrence_overrides import (
     apply_all_tasks_content,
     is_overridden,
@@ -444,7 +449,10 @@ class SeriesService:
         resolved_all_day = all_day if all_day is not None else series.all_day
         resolved_time_of_day = time_of_day if time_of_day is not None else series.time_of_day
         if resolved_all_day and time_of_day is not None:
-            raise BadRequestError(_ALL_DAY_WITH_TIME)
+            raise BadRequestError(
+                _ALL_DAY_WITH_TIME,
+                description=ALL_DAY_WITH_TIME_DESCRIPTION,
+            )
         if resolved_all_day:
             resolved_time_of_day = None
         self._require_date(resolved_starts_on)
@@ -600,7 +608,10 @@ class SeriesService:
                 occurrence_on,
             )
             if persisted is None or not self._is_outside_repeat_end(series, occurrence_on):
-                raise BadRequestError(_GRID_ERROR)
+                raise BadRequestError(
+                    _GRID_ERROR,
+                    description=GRID_ERROR_DESCRIPTION,
+                )
         if occurrence_on == series.starts_on:
             await self._delete_all_locked(user_id, series, now)
             await self._unit_of_work.flush()
@@ -1129,9 +1140,15 @@ class SeriesService:
         ):
             raise BadRequestError(_TIME_OF_DAY_AWARE)
         if all_day and time_of_day is not None:
-            raise BadRequestError(_ALL_DAY_WITH_TIME)
+            raise BadRequestError(
+                _ALL_DAY_WITH_TIME,
+                description=ALL_DAY_WITH_TIME_DESCRIPTION,
+            )
         if not all_day and time_of_day is None:
-            raise BadRequestError(_TIMED_WITHOUT_TIME)
+            raise BadRequestError(
+                _TIMED_WITHOUT_TIME,
+                description=TIMED_WITHOUT_TIME_DESCRIPTION,
+            )
 
     def _require_date(self, value: date) -> None:
         """

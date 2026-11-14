@@ -5,6 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, time
 
+from backend.application.task_management.error_descriptions import (
+    ALL_DAY_WITH_TIME_DESCRIPTION,
+    TIMED_WITHOUT_TIME_DESCRIPTION,
+)
 from backend.application.task_management.task_inputs import (
     normalize_task_title,
     validate_task_due_at,
@@ -133,9 +137,15 @@ def normalize_schedule(
     if due_time is not None and (due_time.tzinfo is not None or due_time.utcoffset() is not None):
         raise BadRequestError(_TIME_OF_DAY_AWARE)
     if all_day and due_time is not None:
-        raise BadRequestError(_ALL_DAY_WITH_TIME)
+        raise BadRequestError(
+            _ALL_DAY_WITH_TIME,
+            description=ALL_DAY_WITH_TIME_DESCRIPTION,
+        )
     if not all_day and due_time is None:
-        raise BadRequestError(_TIMED_WITHOUT_TIME)
+        raise BadRequestError(
+            _TIMED_WITHOUT_TIME,
+            description=TIMED_WITHOUT_TIME_DESCRIPTION,
+        )
     try:
         due_at = localize_occurrence(
             due_date,

@@ -635,6 +635,7 @@ def _seed_series_task(
     due_date: date = date(2026, 11, 4),
     starts_on: date = date(2026, 11, 4),
     repeat_period: str = "week",
+    original_occurrence_on: date | None = None,
     series_deleted_at: datetime | None = None,
     completed_at: datetime | None = None,
 ) -> tuple[TaskSeries, Task]:
@@ -664,7 +665,9 @@ def _seed_series_task(
             due_date=due_date,
             due_time=time(9, 0),
             timezone="UTC",
-            original_occurrence_on=starts_on,
+            original_occurrence_on=(
+                original_occurrence_on if original_occurrence_on is not None else starts_on
+            ),
             completed_at=completed_at,
         )
     )
@@ -822,12 +825,12 @@ async def test_create_all_day_task_returns_end_of_day_due_at(
                 "due_time": "09:00:00",
             },
             "All-day tasks must not include due_time",
-            "Некорректный запрос",
+            "Для задачи на весь день нельзя указывать время.",
         ),
         (
             {"title": "Timed", "due_date": "2026-11-05"},
             "Timed tasks require due_time",
-            "Некорректный запрос",
+            "Укажите время задачи или отметьте её как задачу на весь день.",
         ),
         (
             {
@@ -838,7 +841,7 @@ async def test_create_all_day_task_returns_end_of_day_due_at(
                 "repeat": {"period": "day", "interval": 1, "end": {"type": "never"}},
             },
             "Recurring tasks do not accept a deadline",
-            "Некорректный запрос",
+            "У повторяющихся задач не может быть дедлайна.",
         ),
         (
             {
@@ -848,7 +851,7 @@ async def test_create_all_day_task_returns_end_of_day_due_at(
                 "deadline_at": "2026-11-04T09:00:00Z",
             },
             "Deadline must not be before the task due time",
-            "Некорректный запрос",
+            "Дедлайн не может быть раньше срока задачи.",
         ),
     ],
 )
@@ -923,7 +926,7 @@ async def test_patch_series_task_without_scope_returns_400_exact_message(
     body = response.json()
     assert body["code"] == "bad_request"
     assert body["message"] == "Edit scope is required for recurring task occurrences"
-    assert body["description"] == "Некорректный запрос"
+    assert body["description"] == "Укажите область изменения повторяющейся задачи."
 
 
 async def test_patch_series_task_this_and_following_returns_422(
@@ -944,16 +947,22 @@ async def test_patch_series_task_this_and_following_returns_422(
 
 
 @pytest.mark.parametrize(
-    ("payload", "message"),
+    ("payload", "message", "description"),
     [
         (
             {"timezone": "Europe/Moscow"},
             "Timezone can only be changed for all tasks",
+            "Часовой пояс задачи меняется для всех задач серии.",
         ),
-        ({"project_id": 2}, "Project can only be changed for all tasks"),
+        (
+            {"project_id": 2},
+            "Project can only be changed for all tasks",
+            "Проект задачи меняется для всех задач серии.",
+        ),
         (
             {"repeat": {"period": "day", "interval": 2, "end": {"type": "never"}}},
             "Recurrence can only be changed for all tasks",
+            "Повторение задачи меняется для всех задач серии.",
         ),
     ],
 )
@@ -962,6 +971,7 @@ async def test_patch_scope_this_rejects_timezone_project_repeat_with_exact_messa
     repository: FakeTaskManagementRepository,
     payload: dict[str, object],
     message: str,
+    description: str,
 ) -> None:
     """Reject series-wide fields on a local This-task edit."""
     _seed_series_task(repository)
@@ -976,7 +986,7 @@ async def test_patch_scope_this_rejects_timezone_project_repeat_with_exact_messa
     body = response.json()
     assert body["code"] == "bad_request"
     assert body["message"] == message
-    assert body["description"] == "Некорректный запрос"
+    assert body["description"] == description
 
 
 async def test_patch_scope_all_accepts_timezone_and_repeat(
@@ -1055,6 +1065,7 @@ async def test_patch_one_off_timezone_is_rejected_with_exact_message(
     assert response.status_code == 400
     body = response.json()
     assert body["message"] == "Timezone can only be changed for all tasks"
+    assert body["description"] == "Часовой пояс задачи меняется для всех задач серии."
 
 
 async def test_update_repeat_until_without_due_date_uses_stored_anchor_returns_422(
@@ -1114,6 +1125,61 @@ async def test_update_series_repeat_until_without_due_date_uses_stored_anchor_42
     assert repository.series[1].repeat_end_type == "never"
 
 
+async def test_patch_locked_one_off_repeat_returns_400_exact_description(
+    task_client: AsyncClient,
+    repository: FakeTaskManagementRepository,
+) -> None:
+    """Reject recurring conversion of a locked detached task."""
+    repository.insert_task(
+        make_task(
+            task_id=1,
+            user_id=USER_ID,
+            due_date=date(2026, 11, 5),
+            due_time=time(9, 0),
+            timezone="UTC",
+            recurrence_locked=True,
+        )
+    )
+
+    response = await task_client.patch(
+        "/api/v1/tasks/1",
+        json={"repeat": {"period": "day", "interval": 1, "end": {"type": "never"}}},
+    )
+
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "bad_request"
+    assert body["message"] == "This task cannot be made recurring again"
+    assert body["description"] == "Эту задачу нельзя снова сделать повторяющейся."
+    assert body["request_id"] == response.headers["x-request-id"]
+
+
+async def test_delete_off_grid_series_task_returns_grid_400_exact_description(
+    task_client: AsyncClient,
+    repository: FakeTaskManagementRepository,
+) -> None:
+    """Return the exact truncation-grid error for an off-grid occurrence."""
+    _seed_series_task(
+        repository,
+        due_date=date(2026, 11, 5),
+        starts_on=date(2026, 11, 4),
+        repeat_period="week",
+        original_occurrence_on=date(2026, 11, 5),
+    )
+
+    response = await task_client.delete(
+        "/api/v1/tasks/1",
+        params={"scope": "this_and_following"},
+    )
+
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "bad_request"
+    assert body["message"] == "Series occurrence date is not on the recurrence grid"
+    assert body["description"] == "Эту дату нельзя использовать для усечения серии."
+    assert body["request_id"] == response.headers["x-request-id"]
+
+
 async def test_delete_series_task_without_scope_returns_400_exact_message(
     task_client: AsyncClient,
     repository: FakeTaskManagementRepository,
@@ -1127,6 +1193,7 @@ async def test_delete_series_task_without_scope_returns_400_exact_message(
     body = response.json()
     assert body["code"] == "bad_request"
     assert body["message"] == "Deletion scope is required for recurring task occurrences"
+    assert body["description"] == "Укажите область удаления повторяющейся задачи."
     assert repository.tasks[1].deleted_at is None
 
 
@@ -1193,6 +1260,7 @@ async def test_delete_one_off_with_series_scope_returns_422(
     assert response.status_code == 422
     body = response.json()
     assert body["code"] == "validation_error"
+    assert body["description"] == "Проверьте правильность заполнения полей"
     assert body["request_id"] == response.headers["x-request-id"]
     assert repository.tasks[1].deleted_at is None
 
@@ -1312,6 +1380,7 @@ async def test_error_envelope_has_request_id_and_no_details_leak(
 
     bad_body = bad_request.json()
     assert bad_body["code"] == "bad_request"
+    assert bad_body["description"] == "Укажите область изменения повторяющейся задачи."
     assert bad_body.get("details") is None
     validation_body = validation.json()
     assert validation_body["code"] == "validation_error"

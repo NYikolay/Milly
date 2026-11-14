@@ -13,6 +13,12 @@ from backend.application.ports.task_management import (
     TaskRepository,
 )
 from backend.application.ports.unit_of_work import UnitOfWork
+from backend.application.task_management.error_descriptions import (
+    ALL_DAY_WITH_TIME_DESCRIPTION,
+    DEADLINE_BEFORE_DUE_DESCRIPTION,
+    RECURRING_WITH_DEADLINE_DESCRIPTION,
+    TIMED_WITHOUT_TIME_DESCRIPTION,
+)
 from backend.application.task_management.occurrence_catalog import (
     OCCURRENCE_READ_HORIZON_DAYS,
     OccurrenceCatalog,
@@ -355,7 +361,10 @@ class TaskService:
         self._validate_schedule(all_day=all_day, time_of_day=due_time)
         if repeat is not None:
             if deadline_at is not None:
-                raise BadRequestError(_RECURRING_WITH_DEADLINE)
+                raise BadRequestError(
+                    _RECURRING_WITH_DEADLINE,
+                    description=RECURRING_WITH_DEADLINE_DESCRIPTION,
+                )
             if self._series_service is None:
                 raise RuntimeError("Recurring task creation requires a series service")
             zone = await self._resolve_timezone(user_id, timezone)
@@ -709,9 +718,15 @@ class TaskService:
         ):
             raise BadRequestError(_TIME_OF_DAY_AWARE)
         if all_day and time_of_day is not None:
-            raise BadRequestError(_ALL_DAY_WITH_TIME)
+            raise BadRequestError(
+                _ALL_DAY_WITH_TIME,
+                description=ALL_DAY_WITH_TIME_DESCRIPTION,
+            )
         if not all_day and time_of_day is None:
-            raise BadRequestError(_TIMED_WITHOUT_TIME)
+            raise BadRequestError(
+                _TIMED_WITHOUT_TIME,
+                description=TIMED_WITHOUT_TIME_DESCRIPTION,
+            )
 
     async def _resolve_timezone(self, user_id: int, timezone: str | None) -> ZoneInfo:
         """
@@ -782,7 +797,10 @@ class TaskService:
             raise BadRequestError(str(error)) from error
         anchor = due_at if not all_day else localize_wall_time(due_date, time.min, zone)
         if deadline_at < anchor:
-            raise BadRequestError(_DEADLINE_BEFORE_DUE)
+            raise BadRequestError(
+                _DEADLINE_BEFORE_DUE,
+                description=DEADLINE_BEFORE_DUE_DESCRIPTION,
+            )
 
     def _local_day_bounds(
         self,

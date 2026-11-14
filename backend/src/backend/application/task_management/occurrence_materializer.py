@@ -13,6 +13,9 @@ from backend.application.ports.task_management import (
     SeriesRepository,
     TaskRepository,
 )
+from backend.application.task_management.error_descriptions import (
+    OCCURRENCE_NOT_FOUND_DESCRIPTION,
+)
 from backend.application.task_management.reminders import build_instance_reminder
 from backend.application.task_management.task_details import repeat_rule_from_series
 from backend.core.errors import NotFoundError
@@ -183,7 +186,10 @@ class OccurrenceMaterializer:
             include_deleted=True,
         )
         if series is None:
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            )
         existing = await self._task_repository.get_task_by_series_occurrence(
             user_id,
             series_id,
@@ -196,19 +202,31 @@ class OccurrenceMaterializer:
                 await self._task_repository.save_task(existing)
             return existing
         if series.deleted_at is not None:
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            )
         if not await self._project_is_active(series):
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            )
 
         try:
             rule = self._repeat_rule(series)
         except ValueError as error:
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND) from error
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            ) from error
         await self._validate_occurrence(series, rule, occurrence_on)
         try:
             due_at = self._due_at(series, occurrence_on)
         except (ValueError, OverflowError) as error:
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND) from error
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            ) from error
         task = Task(
             user_id=series.user_id,
             series_id=series.id,
@@ -986,15 +1004,24 @@ class OccurrenceMaterializer:
         except ValueError, OverflowError:
             valid = False
         if not valid:
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            )
         if series.repeat_cutoff_on is not None and occurrence_on >= series.repeat_cutoff_on:
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            )
         if await self._series_repository.has_exclusion(
             series.user_id,
             series.id,
             occurrence_on,
         ):
-            raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+            raise NotFoundError(
+                _OCCURRENCE_NOT_FOUND,
+                description=OCCURRENCE_NOT_FOUND_DESCRIPTION,
+            )
 
     async def _project_is_active(self, series: TaskSeries) -> bool:
         """
