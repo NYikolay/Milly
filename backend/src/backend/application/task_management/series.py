@@ -1306,7 +1306,7 @@ def _repeat_rule(series: TaskSeries) -> RepeatRule:
         RepeatRule: The equivalent immutable rule.
 
     Notes:
-        - Legacy frequency fields are ignored.
+        - Performs no writes.
     """
     return RepeatRule(
         period=RepeatPeriod(series.repeat_period),

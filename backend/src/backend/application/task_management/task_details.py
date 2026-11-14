@@ -38,7 +38,6 @@ def repeat_rule_from_series(series: TaskSeries) -> RepeatRule:
         RepeatRule: The equivalent immutable rule.
 
     Notes:
-        - Legacy frequency fields are ignored.
         - Performs no writes and does not commit.
     """
     return RepeatRule(

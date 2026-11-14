@@ -145,9 +145,7 @@ class FakeTaskManagementRepository:
         self.saved_series: list[int] = []
         self.saved_reminders: list[int] = []
         self.save_reminder_batches = 0
-        self.claimed_series_ids: list[int] = []
         self.blocked_series_ids: set[int] = set()
-        self.series_errors: dict[int, Exception] = {}
         self.post_write_errors: dict[int, Exception] = {}
         self.task_errors: set[int] = set()
         self.simulate_stale_project_response = False
@@ -1223,23 +1221,6 @@ class FakeTaskManagementRepository:
             and self.labels[label_id].user_id == user_id
             and self.labels[label_id].deleted_at is None
         ]
-
-    async def claim_series_for_generation(
-        self,
-        series_id: int,
-        user_id: int,
-    ) -> Any:
-        """Return a series for generation unless the fake marks it locked."""
-        self._record("claim_series_for_generation", series_id)
-        self.claimed_series_ids.append(series_id)
-        if series_id in self.series_errors:
-            raise self.series_errors[series_id]
-        if series_id in self.blocked_series_ids:
-            return None
-        series = self.series.get(series_id)
-        if series is None or series.user_id != user_id or series.deleted_at is not None:
-            return None
-        return series
 
     async def get_series_tasks_for_update(
         self,

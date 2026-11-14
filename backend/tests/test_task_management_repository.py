@@ -951,22 +951,6 @@ async def test_palette_color_is_used_checks_projects_and_labels() -> None:
     assert "labels.color_id = 4" in sql
 
 
-async def test_series_repository_claim_uses_skip_locked() -> None:
-    """Series generation claims remain concurrency-safe."""
-    session = RecordingSession(results=[RecordingResult(scalar=None)])
-    repository = make_series_repository(session)
-
-    result = await repository.claim_series_for_generation(3, USER_ID)
-    sql = compile_statement(session.statements[-1])
-
-    assert result is None
-    assert "task_series.id = 3" in sql
-    assert "task_series.user_id = 7" in sql
-    assert "task_series.deleted_at IS NULL" in sql
-    assert "FOR UPDATE SKIP LOCKED" in sql
-    assert session.flush_count == 0
-
-
 async def test_list_due_reminders_filters_enabled_owners_and_active_projects() -> None:
     """Due reminder selection checks toggles, owner rows, and project state."""
     row = make_reminder(reminder_id=1, task_id=11, next_run_at=NOW)
@@ -2226,17 +2210,6 @@ async def test_series_repository_lists_domain_series_and_scopes_tenant() -> None
     assert "task_series.user_id = 7" in sql
     assert "task_series.deleted_at IS NULL" in sql
     assert "ORDER BY task_series.id" in sql
-
-
-async def test_series_repository_claim_maps_domain_when_locked() -> None:
-    """A claimed generation series is returned as a domain entity."""
-    row = make_series(series_id=3, time_of_day=time(9, 0), starts_on=date(2026, 11, 1))
-    session = RecordingSession(results=[RecordingResult(scalar=row)])
-    repository = make_series_repository(session)
-
-    series = await repository.claim_series_for_generation(3, USER_ID)
-
-    assert series == series_to_entity(row)
 
 
 async def test_series_task_locks_are_owner_scoped_and_ordered() -> None:

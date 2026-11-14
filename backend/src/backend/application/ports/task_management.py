@@ -1650,33 +1650,6 @@ class SeriesRepository(Protocol):
         """
         ...
 
-    async def claim_series_for_generation(
-        self,
-        series_id: int,
-        user_id: int,
-    ) -> TaskSeries | None:
-        """
-        Claim a series for generation with a non-blocking row lock.
-
-        Purpose:
-            Serialize overlapping generation workers and concurrent series
-            edits with ``FOR UPDATE SKIP LOCKED``.
-
-        Args:
-            series_id: Series identifier.
-            user_id: Owner identifier.
-
-        Returns:
-            TaskSeries | None: The locked non-deleted series, or ``None`` when
-                another transaction holds the row.
-
-        Notes:
-            - Locks the ``task_series`` row until the transaction ends.
-            - A locked series is skipped until the next generation run.
-            - Does not flush or commit; the caller owns the transaction.
-        """
-        ...
-
     async def get_series_tasks_for_update(
         self,
         series_id: int,

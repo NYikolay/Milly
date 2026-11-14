@@ -75,7 +75,6 @@ ALL_AGGREGATE_METHODS = frozenset(
         "add_series_labels",
         "replace_series_labels",
         "list_series_labels",
-        "claim_series_for_generation",
         "get_series_tasks_for_update",
         "series_due_slot_exists",
         "list_active_series",
@@ -213,7 +212,6 @@ AGGREGATE_METHODS = {
         "add_series_labels",
         "replace_series_labels",
         "list_series_labels",
-        "claim_series_for_generation",
         "get_series_tasks_for_update",
         "series_due_slot_exists",
         "list_active_series",
@@ -308,7 +306,6 @@ def test_aggregate_protocols_expose_expected_methods() -> None:
     assert "save_project" in _methods(ports.ProjectRepository)
     assert "save_label" in _methods(ports.LabelRepository)
     assert "save_task" in _methods(ports.TaskRepository)
-    assert "claim_series_for_generation" in _methods(ports.SeriesRepository)
     assert "claim_due_reminder" in _methods(ports.ReminderRepository)
     assert _methods(UnitOfWork) >= {"flush", "commit", "rollback"}
 

@@ -343,43 +343,6 @@ class SqlAlchemySeriesRepository:
         )
         return [label_to_entity(row) for row in result.scalars().all()]
 
-    async def claim_series_for_generation(
-        self,
-        series_id: int,
-        user_id: int,
-    ) -> TaskSeries | None:
-        """
-        Claim a series for generation with a non-blocking row lock.
-
-        Purpose:
-            Serialize overlapping generation workers and concurrent series
-            edits with ``FOR UPDATE SKIP LOCKED``.
-
-        Args:
-            series_id: Series identifier.
-            user_id: Owner identifier.
-
-        Returns:
-            TaskSeries | None: The locked non-deleted domain series, or
-                ``None`` when another transaction holds the row.
-
-        Notes:
-            - Locks the ``task_series`` row until the transaction ends.
-            - A locked series is skipped until the next generation run.
-            - Does not flush or commit.
-        """
-        result = await self._session.execute(
-            select(TaskSeriesRow)
-            .where(
-                TaskSeriesRow.id == series_id,
-                TaskSeriesRow.user_id == user_id,
-                TaskSeriesRow.deleted_at.is_(None),
-            )
-            .with_for_update(skip_locked=True)
-        )
-        row = result.scalar_one_or_none()
-        return series_to_entity(row) if row is not None else None
-
     async def get_series_tasks_for_update(
         self,
         series_id: int,
