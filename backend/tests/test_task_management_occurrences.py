@@ -44,6 +44,7 @@ from tests.task_management_fakes import (
     FakeTaskManagementRepository,
     fixed_now,
     make_delivery,
+    make_project,
     make_reminder,
     make_series,
     make_task,
@@ -1202,3 +1203,110 @@ async def test_delete_missing_scope_returns_exact_deletion_scope_message() -> No
     assert error.value.message == "Deletion scope is required for recurring task occurrences"
     assert repository.tasks == {}
     assert repository.exclusions == {}
+
+
+async def test_complete_virtual_in_archived_project_returns_not_found() -> None:
+    """Completing a virtual occurrence cannot bypass the project activity gate."""
+    repository = FakeTaskManagementRepository()
+    repository.insert_project(
+        make_project(
+            project_id=1,
+            user_id=USER_ID,
+            archived_at=fixed_now(),
+        )
+    )
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            project_id=1,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    with pytest.raises(NotFoundError) as error:
+        await service.complete(
+            USER_ID,
+            series.id,
+            date(2026, 11, 20),
+            now=fixed_now(),
+        )
+
+    assert error.value.message == "Task occurrence not found"
+    assert repository.tasks == {}
+
+
+async def test_update_virtual_in_archived_project_returns_not_found() -> None:
+    """Editing a virtual occurrence cannot materialize into an archived project."""
+    repository = FakeTaskManagementRepository()
+    repository.insert_project(
+        make_project(
+            project_id=1,
+            user_id=USER_ID,
+            archived_at=fixed_now(),
+        )
+    )
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            project_id=1,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    with pytest.raises(NotFoundError) as error:
+        await service.update(
+            USER_ID,
+            series.id,
+            date(2026, 11, 20),
+            scope=EditScope.THIS,
+            title="Blocked",
+            now=fixed_now(),
+        )
+
+    assert error.value.message == "Task occurrence not found"
+    assert repository.tasks == {}
+
+
+async def test_delete_this_virtual_rechecks_row_materialized_under_lock() -> None:
+    """A row appearing before the series lock is deleted instead of resurrected."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+    raced: dict[str, Task] = {}
+    inserted = False
+
+    def materialize_under_lock(series_id: int) -> None:
+        nonlocal inserted
+        if inserted:
+            return
+        inserted = True
+        raced["task"] = make_occurrence(repository, series, date(2026, 11, 20))
+
+    repository.on_series_lock = materialize_under_lock
+
+    await service.delete(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        scope=DeletionScope.THIS,
+        now=fixed_now(),
+    )
+
+    raced_task = raced["task"]
+    assert raced_task.deleted_at == fixed_now()
+    assert await repository.has_exclusion(USER_ID, series.id, date(2026, 11, 20)) is True
+    with pytest.raises(NotFoundError):
+        await service.get(USER_ID, series.id, date(2026, 11, 20))

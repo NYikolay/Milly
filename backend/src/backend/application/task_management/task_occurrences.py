@@ -159,10 +159,13 @@ class TaskOccurrenceService:
             TaskDetail: The completed persisted occurrence detail.
 
         Raises:
-            NotFoundError: If the series does not exist or the date cannot be
+            NotFoundError: If the series is missing or soft-deleted, its
+                project is archived or deleted, or the date cannot be
                 materialized and no persisted row exists.
 
         Notes:
+            - New rows are not created for archived or deleted projects;
+              existing persisted occurrences remain completable.
             - Repeating the call returns the existing completed row without a
               duplicate.
             - Instance reminders are stored without active slots.
@@ -205,10 +208,12 @@ class TaskOccurrenceService:
             Task: The existing or newly created open occurrence row.
 
         Raises:
-            NotFoundError: If the series does not exist or the date is not a
-                valid materializable occurrence.
+            NotFoundError: If the series is missing or soft-deleted, its
+                project is archived or deleted, or the date is not a valid
+                materializable occurrence.
 
         Notes:
+            - New rows are not created for archived or deleted projects.
             - New rows snapshot template labels and future scheduled reminder
               rules.
             - Locks the series row and does not commit.
@@ -280,8 +285,9 @@ class TaskOccurrenceService:
             TaskDetail: The selected persisted occurrence after the edit.
 
         Raises:
-            NotFoundError: If the occurrence or its series does not exist, or a
-                virtual date is not materializable.
+            NotFoundError: If the occurrence or its series does not exist, the
+                series project is archived or deleted, or a virtual date is
+                not materializable.
             BadRequestError: If the scope is missing or a series-only field is
                 supplied for ``This task``.
             ValueError: If ``scope`` is not a valid ``EditScope``.
@@ -291,6 +297,8 @@ class TaskOccurrenceService:
               moved rows.
             - ``scope=all`` on a virtual occurrence materializes it before the
               series edit and always returns that row.
+            - Virtual materialization is blocked for archived or deleted
+              projects.
             - Locks the series before the task row and does not commit.
         """
         resolved_scope = self._resolve_edit_scope(scope)
@@ -362,7 +370,9 @@ class TaskOccurrenceService:
             ValueError: If ``scope`` is not a valid ``DeletionScope``.
 
         Notes:
-            - ``this`` on a virtual occurrence adds an exclusion without a row.
+            - ``this`` on a virtual occurrence locks the series, re-checks for
+              a concurrently materialized row, and adds an exclusion only when
+              no row exists.
             - ``this_and_following`` at the first occurrence equals ``all``.
             - ``all`` ignores grid and exclusion state but requires an active
               template.
@@ -394,10 +404,24 @@ class TaskOccurrenceService:
         series = await self._series.get_series(
             user_id,
             series_id,
+            for_update=True,
             include_deleted=True,
         )
         if series is None or series.deleted_at is not None:
             raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+        persisted = await self._tasks.get_task_by_series_occurrence(
+            user_id,
+            series_id,
+            occurrence_on,
+        )
+        if persisted is not None:
+            await self._mutations.delete(
+                user_id,
+                persisted.id,
+                scope=resolved_scope,
+                now=resolved_now,
+            )
+            return
         virtual = await self._catalog.get_virtual(
             user_id,
             series,

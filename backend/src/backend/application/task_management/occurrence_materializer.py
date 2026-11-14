@@ -105,14 +105,18 @@ class OccurrenceMaterializer:
             Task: The existing or newly created occurrence snapshot.
 
         Raises:
-            NotFoundError: If the series or occurrence date is not
+            NotFoundError: If the series is missing or soft-deleted, its
+                project is archived or deleted, or the occurrence date is not
                 materializable and no persisted occurrence row exists.
 
         Notes:
             - Locks the series row ``FOR UPDATE`` before checking the
               ``(series_id, original_occurrence_on)`` identity.
             - An existing completed row is returned unchanged; an existing
-              open row is completed in place with deliveries cancelled.
+              open row is completed in place with deliveries cancelled, even
+              when the owning project is inactive.
+            - New rows are created only while the template and its project are
+              active.
             - New rows snapshot labels and reminder rules; instance reminders
               are always single-shot.
             - Flushes but does not commit.
@@ -160,10 +164,13 @@ class OccurrenceMaterializer:
             Task: The existing or newly created occurrence snapshot.
 
         Raises:
-            NotFoundError: If the series or occurrence date is not
+            NotFoundError: If the series is missing or soft-deleted, its
+                project is archived or deleted, or the occurrence date is not
                 materializable and no persisted occurrence row exists.
 
         Notes:
+            - An existing persisted row is returned before the project gate so
+              historical occurrences stay completable.
             - An insert-conflict result returns the winning row without writing
               labels or reminders against it.
             - Flushes but does not commit.
@@ -188,6 +195,8 @@ class OccurrenceMaterializer:
                 await self._task_repository.save_task(existing)
             return existing
         if series.deleted_at is not None:
+            raise NotFoundError(_OCCURRENCE_NOT_FOUND)
+        if not await self._project_is_active(series):
             raise NotFoundError(_OCCURRENCE_NOT_FOUND)
 
         try:

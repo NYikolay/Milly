@@ -155,6 +155,7 @@ class FakeTaskManagementRepository:
         self.stale_project_tasks: dict[int, Any] = {}
         self.on_claim: Callable[[], None] | None = None
         self.on_add_task_occurrence: Callable[[Any], None] | None = None
+        self.on_series_lock: Callable[[int], None] | None = None
         self.events: list[tuple[str, int | None]] = []
         self.locked_series_reads: list[int] = []
         self.materialization_candidate_calls: list[
@@ -1119,6 +1120,8 @@ class FakeTaskManagementRepository:
         """Return a series owned by a user, including soft-deleted rows on demand."""
         if for_update:
             self.locked_series_reads.append(series_id)
+            if self.on_series_lock is not None:
+                self.on_series_lock(series_id)
             if series_id in self.blocked_series_ids:
                 return None
         series = self.series.get(series_id)
