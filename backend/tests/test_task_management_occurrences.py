@@ -2,10 +2,15 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from backend.application.task_management.occurrence_catalog import OccurrenceCatalog
+from backend.application.task_management.occurrence_materializer import (
+    OccurrenceMaterializer,
+)
 from backend.application.task_management.occurrence_overrides import (
     apply_this_task_changes,
     is_overridden,
@@ -16,8 +21,9 @@ from backend.application.task_management.occurrence_overrides import (
 from backend.application.task_management.series import SeriesService
 from backend.application.task_management.task_details import TaskDetails
 from backend.application.task_management.task_mutations import TaskMutationService
+from backend.application.task_management.task_occurrences import TaskOccurrenceService
 from backend.application.task_management.task_references import TaskReferences
-from backend.core.errors import BadRequestError
+from backend.core.errors import BadRequestError, NotFoundError
 from backend.domain.entities import Task, TaskSeries, TaskSeriesExclusion
 from backend.domain.enums import (
     DeletionScope,
@@ -26,7 +32,13 @@ from backend.domain.enums import (
     RepeatEndType,
     RepeatPeriod,
 )
-from backend.domain.task_management.models import ReminderInput, RepeatEnd, RepeatRule
+from backend.domain.task_management.models import (
+    ReminderInput,
+    RepeatEnd,
+    RepeatRule,
+    TaskDetail,
+    VirtualTaskDetail,
+)
 from backend.domain.task_management.policies import localize_wall_time
 from tests.task_management_fakes import (
     FakeTaskManagementRepository,
@@ -80,6 +92,27 @@ def make_mutation_service(
     )
 
 
+def make_occurrence_service(
+    repository: FakeTaskManagementRepository,
+    *,
+    clock: Callable[[], datetime] = fixed_now,
+) -> TaskOccurrenceService:
+    """Build the occurrence service over the fake repository ports."""
+    details = TaskDetails(repository, repository, repository, repository)
+    materializer = OccurrenceMaterializer(repository, repository, repository, repository)
+    catalog = OccurrenceCatalog(repository, repository, repository, details)
+    return TaskOccurrenceService(
+        repository,
+        repository,
+        materializer,
+        make_mutation_service(repository, clock=clock),
+        make_series_service(repository, clock=clock),
+        catalog,
+        details,
+        clock=clock,
+    )
+
+
 def daily_rule(interval: int = 1) -> RepeatRule:
     """Build a non-ending daily repeat rule."""
     return RepeatRule(
@@ -95,29 +128,32 @@ def make_occurrence(
     occurrence_on: date,
     *,
     due_date: date | None = None,
-    **overrides: object,
+    **overrides: Any,
 ) -> Task:
     """Insert one materialized occurrence for a daily fake series."""
     series_time = series.time_of_day or time(9, 0)
     zone = ZoneInfo(series.timezone)
     resolved_due_date = due_date if due_date is not None else occurrence_on
     due_at = localize_wall_time(resolved_due_date, series_time, zone)
-    return repository.insert_task(
-        make_task(
-            user_id=USER_ID,
-            series_id=series.id,
-            original_occurrence_on=occurrence_on,
-            due_date=resolved_due_date,
-            due_time=series_time,
-            due_at=due_at,
-            all_day=False,
-            timezone=series.timezone,
-            title=series.title,
-            description=series.description,
-            priority=series.priority,
-            reminders_enabled=series.reminders_enabled,
-            **overrides,
-        )
+    return cast(
+        Task,
+        repository.insert_task(
+            make_task(
+                user_id=USER_ID,
+                series_id=series.id,
+                original_occurrence_on=occurrence_on,
+                due_date=resolved_due_date,
+                due_time=series_time,
+                due_at=due_at,
+                all_day=False,
+                timezone=series.timezone,
+                title=series.title,
+                description=series.description,
+                priority=series.priority,
+                reminders_enabled=series.reminders_enabled,
+                **overrides,
+            )
+        ),
     )
 
 
@@ -530,3 +566,639 @@ async def test_delete_missing_scope_returns_exact_deletion_message() -> None:
         await service.delete(USER_ID, task.id, now=fixed_now())
 
     assert error.value.message == "Deletion scope is required for recurring task occurrences"
+
+
+async def test_get_virtual_returns_occurrence_on_original_date() -> None:
+    """A virtual occurrence is keyed by its grid date, not a task due date."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            timezone="Europe/Berlin",
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    detail = await service.get(USER_ID, series.id, date(2026, 11, 22))
+
+    assert isinstance(detail, VirtualTaskDetail)
+    assert detail.occurrence_on == date(2026, 11, 22)
+    assert detail.series.id == series.id
+    assert detail.is_virtual is True
+    assert detail.is_exception is False
+    assert detail.due_at == localize_wall_time(
+        date(2026, 11, 22),
+        time(9, 0),
+        ZoneInfo("Europe/Berlin"),
+    )
+    assert repository.tasks == {}
+
+
+async def test_get_persisted_moved_task_by_original_date() -> None:
+    """Moved occurrences answer by original date; the new due date keeps its own row."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 14),
+            time_of_day=time(9, 0),
+        )
+    )
+    normal = make_occurrence(repository, series, date(2026, 11, 14))
+    moved = make_occurrence(
+        repository,
+        series,
+        date(2026, 11, 20),
+        due_date=date(2026, 11, 14),
+    )
+    service = make_occurrence_service(repository)
+
+    moved_detail = await service.get(USER_ID, series.id, date(2026, 11, 20))
+    normal_detail = await service.get(USER_ID, series.id, date(2026, 11, 14))
+
+    assert isinstance(moved_detail, TaskDetail)
+    assert moved_detail.task.id == moved.id
+    assert moved_detail.task.due_date == date(2026, 11, 14)
+    assert moved_detail.task.original_occurrence_on == date(2026, 11, 20)
+    assert isinstance(normal_detail, TaskDetail)
+    assert normal_detail.task.id == normal.id
+    assert normal_detail.task.original_occurrence_on == date(2026, 11, 14)
+
+
+async def test_get_excluded_or_off_grid_or_soft_deleted_returns_not_found() -> None:
+    """Excluded, off-grid, and soft-deleted dates fail with the occurrence message."""
+    repository = FakeTaskManagementRepository()
+    excluded_series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    off_grid_series = repository.insert_series(
+        make_series(
+            series_id=2,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            repeat_interval=2,
+        )
+    )
+    deleted_series = repository.insert_series(
+        make_series(
+            series_id=3,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            deleted_at=fixed_now(),
+        )
+    )
+    repository.insert_exclusion(
+        TaskSeriesExclusion(
+            user_id=USER_ID,
+            series_id=excluded_series.id,
+            occurrence_on=date(2026, 11, 21),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    with pytest.raises(NotFoundError) as excluded_error:
+        await service.get(USER_ID, excluded_series.id, date(2026, 11, 21))
+    with pytest.raises(NotFoundError) as off_grid_error:
+        await service.get(USER_ID, off_grid_series.id, date(2026, 11, 21))
+    with pytest.raises(NotFoundError) as deleted_error:
+        await service.get(USER_ID, deleted_series.id, date(2026, 11, 21))
+
+    assert excluded_error.value.message == "Task occurrence not found"
+    assert off_grid_error.value.message == "Task occurrence not found"
+    assert deleted_error.value.message == "Task occurrence not found"
+
+
+async def test_complete_virtual_materializes_one_row() -> None:
+    """Completing a virtual occurrence creates exactly one completed snapshot."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    detail = await service.complete(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        now=fixed_now(),
+    )
+
+    assert detail.task.id is not None
+    assert detail.task.completed_at == fixed_now()
+    assert detail.task.original_occurrence_on == date(2026, 11, 20)
+    assert detail.task.overridden_fields == []
+    assert len(repository.tasks) == 1
+
+
+async def test_complete_persisted_open_row_completes_it() -> None:
+    """Completing an existing open occurrence cancels slots and deliveries."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            reminders_enabled=True,
+        )
+    )
+    task = make_occurrence(repository, series, date(2026, 11, 20))
+    reminder = repository.insert_reminder(
+        make_reminder(
+            task_id=task.id,
+            next_run_at=fixed_now() + timedelta(minutes=30),
+        )
+    )
+    delivery = repository.insert_delivery(
+        make_delivery(
+            reminder_id=reminder.id,
+            scheduled_for=fixed_now() + timedelta(minutes=30),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    detail = await service.complete(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        now=fixed_now(),
+    )
+
+    assert detail.task.id == task.id
+    assert detail.task.completed_at == fixed_now()
+    assert reminder.next_run_at is None
+    assert delivery.status == "cancelled"
+    assert len(repository.tasks) == 1
+
+
+async def test_complete_is_idempotent() -> None:
+    """A repeated completion returns the same completed row without a duplicate."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    first = await service.complete(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        now=fixed_now(),
+    )
+    second = await service.complete(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        now=fixed_now() + timedelta(hours=1),
+    )
+
+    assert second.task.id == first.task.id
+    assert second.task.completed_at == fixed_now()
+    assert len(repository.tasks) == 1
+
+
+async def test_materialize_returns_one_open_row_idempotently() -> None:
+    """Occurrence materialization creates one open row and then reuses it."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    first = await service.materialize(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        now=fixed_now(),
+    )
+    second = await service.materialize(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        now=fixed_now(),
+    )
+
+    assert second.id == first.id
+    assert first.completed_at is None
+    assert first.overridden_fields == []
+    assert len(repository.tasks) == 1
+
+
+async def test_update_scope_this_on_virtual_materializes_one_row() -> None:
+    """A this-task edit materializes only the selected occurrence."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    detail = await service.update(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        scope=EditScope.THIS,
+        title="Only this",
+        now=fixed_now(),
+    )
+
+    assert detail.task.id is not None
+    assert detail.task.title == "Only this"
+    assert detail.task.overridden_fields == ["title"]
+    assert len(repository.tasks) == 1
+    assert {task.original_occurrence_on for task in repository.tasks.values()} == {
+        date(2026, 11, 20)
+    }
+    assert series.title == "Daily"
+
+
+async def test_update_scope_all_on_virtual_materializes_then_updates_series() -> None:
+    """An all-tasks edit materializes the selected occurrence and keeps the response."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    detail = await service.update(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        scope=EditScope.ALL,
+        title="All tasks",
+        due_date=date(2026, 11, 25),
+        now=fixed_now(),
+    )
+
+    assert detail.task.id is not None
+    assert detail.task.series_id == series.id
+    assert detail.task.title == "All tasks"
+    assert detail.task.due_date == date(2026, 11, 20)
+    assert series.title == "All tasks"
+    assert series.starts_on == date(2026, 11, 25)
+    assert len(repository.tasks) == 1
+
+    persisted = await service.get(USER_ID, series.id, date(2026, 11, 20))
+    assert isinstance(persisted, TaskDetail)
+    assert persisted.task.id == detail.task.id
+
+
+async def test_stop_repeating_on_virtual_materializes_selected_first() -> None:
+    """Stopping repetition detaches the selected materialized occurrence and history."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    later = make_occurrence(repository, series, date(2026, 11, 21))
+    service = make_occurrence_service(repository)
+
+    detail = await service.update(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        scope=EditScope.ALL,
+        repeat=None,
+        now=fixed_now(),
+    )
+
+    assert detail.task.id is not None
+    assert detail.task.series_id is None
+    assert detail.task.original_occurrence_on is None
+    assert detail.task.recurrence_locked is True
+    assert detail.task.overridden_fields == []
+    assert detail.repeat is None
+    assert later.series_id is None
+    assert later.recurrence_locked is True
+    assert series.deleted_at == fixed_now()
+    assert len(repository.tasks) == 2
+
+
+async def test_update_missing_scope_returns_exact_edit_scope_message() -> None:
+    """Editing a series occurrence without scope fails before materialization."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    with pytest.raises(BadRequestError) as error:
+        await service.update(
+            USER_ID,
+            series.id,
+            date(2026, 11, 20),
+            now=fixed_now(),
+        )
+
+    assert error.value.message == "Edit scope is required for recurring task occurrences"
+    assert repository.tasks == {}
+
+
+async def test_update_this_and_following_returns_422() -> None:
+    """This-and-following is not a valid edit scope at the service boundary."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    with pytest.raises(ValueError):
+        await service.update(
+            USER_ID,
+            series.id,
+            date(2026, 11, 20),
+            scope=cast(EditScope, "this_and_following"),
+            now=fixed_now(),
+        )
+
+
+async def test_update_scope_this_rejects_repeat_project_timezone_exact_messages() -> None:
+    """This-task rejects series-only fields with their exact messages."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    with pytest.raises(BadRequestError) as repeat_error:
+        await service.update(
+            USER_ID,
+            series.id,
+            date(2026, 11, 20),
+            scope=EditScope.THIS,
+            repeat=daily_rule(),
+            now=fixed_now(),
+        )
+    with pytest.raises(BadRequestError) as project_error:
+        await service.update(
+            USER_ID,
+            series.id,
+            date(2026, 11, 20),
+            scope=EditScope.THIS,
+            project_id=1,
+            now=fixed_now(),
+        )
+    with pytest.raises(BadRequestError) as timezone_error:
+        await service.update(
+            USER_ID,
+            series.id,
+            date(2026, 11, 20),
+            scope=EditScope.THIS,
+            timezone="Europe/Berlin",
+            now=fixed_now(),
+        )
+
+    assert repeat_error.value.message == "Recurrence can only be changed for all tasks"
+    assert project_error.value.message == "Project can only be changed for all tasks"
+    assert timezone_error.value.message == "Timezone can only be changed for all tasks"
+
+
+async def test_delete_scope_this_virtual_adds_exclusion_and_returns_none() -> None:
+    """Deleting one virtual occurrence excludes the date without a task row."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    await service.delete(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        scope=DeletionScope.THIS,
+        now=fixed_now(),
+    )
+
+    assert repository.tasks == {}
+    assert await repository.has_exclusion(USER_ID, series.id, date(2026, 11, 20)) is True
+
+
+async def test_delete_scope_this_persisted_uses_original_date() -> None:
+    """A moved occurrence is deleted by original date and keeps the new-date row."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 14),
+            time_of_day=time(9, 0),
+        )
+    )
+    normal = make_occurrence(repository, series, date(2026, 11, 14))
+    moved = make_occurrence(
+        repository,
+        series,
+        date(2026, 11, 20),
+        due_date=date(2026, 11, 14),
+    )
+    service = make_occurrence_service(repository)
+
+    await service.delete(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        scope=DeletionScope.THIS,
+        now=fixed_now(),
+    )
+
+    assert moved.deleted_at == fixed_now()
+    assert normal.deleted_at is None
+    assert await repository.has_exclusion(USER_ID, series.id, date(2026, 11, 20)) is True
+    assert await repository.has_exclusion(USER_ID, series.id, date(2026, 11, 14)) is False
+
+
+async def test_delete_this_and_following_first_virtual_occurrence_equals_all() -> None:
+    """Truncating at the first virtual occurrence deletes the whole series."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    later = make_occurrence(repository, series, date(2026, 11, 21))
+    service = make_occurrence_service(repository)
+
+    await service.delete(
+        USER_ID,
+        series.id,
+        date(2026, 11, 20),
+        scope=DeletionScope.THIS_AND_FOLLOWING,
+        now=fixed_now(),
+    )
+
+    assert series.deleted_at == fixed_now()
+    assert later.deleted_at == fixed_now()
+    assert repository.tasks[later.id].deleted_at is not None
+
+
+async def test_delete_this_and_following_off_grid_returns_grid_error() -> None:
+    """An off-grid persisted date cannot truncate the series."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 10),
+            time_of_day=time(9, 0),
+            repeat_interval=2,
+        )
+    )
+    make_occurrence(repository, series, date(2026, 11, 11))
+    service = make_occurrence_service(repository)
+
+    with pytest.raises(BadRequestError) as error:
+        await service.delete(
+            USER_ID,
+            series.id,
+            date(2026, 11, 11),
+            scope=DeletionScope.THIS_AND_FOLLOWING,
+            now=fixed_now(),
+        )
+
+    assert error.value.message == "Series occurrence date is not on the recurrence grid"
+
+
+async def test_delete_all_works_for_any_date_including_excluded_and_off_grid() -> None:
+    """All-scope deletion ignores grid membership and existing exclusions."""
+    repository = FakeTaskManagementRepository()
+    persisted_series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 10),
+            time_of_day=time(9, 0),
+            repeat_period=RepeatPeriod.WEEK.value,
+        )
+    )
+    off_grid = make_occurrence(repository, persisted_series, date(2026, 11, 11))
+    repository.insert_exclusion(
+        TaskSeriesExclusion(
+            user_id=USER_ID,
+            series_id=persisted_series.id,
+            occurrence_on=date(2026, 11, 11),
+        )
+    )
+    virtual_series = repository.insert_series(
+        make_series(
+            series_id=2,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 10),
+            time_of_day=time(9, 0),
+            repeat_period=RepeatPeriod.WEEK.value,
+        )
+    )
+    repository.insert_exclusion(
+        TaskSeriesExclusion(
+            user_id=USER_ID,
+            series_id=virtual_series.id,
+            occurrence_on=date(2026, 11, 12),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    await service.delete(
+        USER_ID,
+        persisted_series.id,
+        date(2026, 11, 11),
+        scope=DeletionScope.ALL,
+        now=fixed_now(),
+    )
+    await service.delete(
+        USER_ID,
+        virtual_series.id,
+        date(2026, 11, 12),
+        scope=DeletionScope.ALL,
+        now=fixed_now(),
+    )
+
+    assert persisted_series.deleted_at == fixed_now()
+    assert off_grid.deleted_at == fixed_now()
+    assert virtual_series.deleted_at == fixed_now()
+
+
+async def test_delete_missing_scope_returns_exact_deletion_scope_message() -> None:
+    """Deleting a series occurrence without scope fails before any write."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    service = make_occurrence_service(repository)
+
+    with pytest.raises(BadRequestError) as error:
+        await service.delete(
+            USER_ID,
+            series.id,
+            date(2026, 11, 20),
+            now=fixed_now(),
+        )
+
+    assert error.value.message == "Deletion scope is required for recurring task occurrences"
+    assert repository.tasks == {}
+    assert repository.exclusions == {}

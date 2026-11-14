@@ -273,7 +273,8 @@ COLLABORATOR_METHODS = {
         "create_from_task",
         "delete",
         "update",
-        "detach_task",
+        "truncate",
+        "detach_all",
     },
     "ProjectReminderCommands": {"pause_project", "resume_project"},
     "PalettePolicy": {

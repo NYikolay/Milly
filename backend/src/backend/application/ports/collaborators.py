@@ -7,10 +7,11 @@ from datetime import date, datetime, time
 from typing import Protocol
 
 from backend.domain.entities import ColorPalette, Label, Project, Task, TaskSeries
-from backend.domain.enums import Priority, SeriesFrequency
+from backend.domain.enums import Priority
 from backend.domain.task_management.models import (
     UNSET,
     ReminderInput,
+    RepeatRule,
     SeriesDetail,
     UnsetType,
 )
@@ -441,72 +442,37 @@ class SeriesOperations(Protocol):
         user_id: int,
         task: Task,
         *,
-        frequency: SeriesFrequency,
-        interval_days: int | None = None,
+        repeat: RepeatRule,
+        now: datetime,
     ) -> TaskSeries:
         """
         Convert a one-off task into a recurring series.
 
         Purpose:
-            Snapshot the task into a new series template, attach the task to
-            it, and materialize future instances without duplicating the
-            current due slot.
+            Snapshot the task into a new series template, attach the task as
+            its first materialized occurrence, and leave future dates virtual.
 
         Args:
             user_id: Owner identifier.
-            task: Task to convert; the caller must already have excluded an
-                active series reference.
-            frequency: Target daily or periodic occurrence rhythm.
-            interval_days: Number of days between periodic occurrences; daily
-                series accept only ``None`` or ``1``. Defaults to ``None``.
+            task: One-off task to convert; the caller owns recurrence-lock and
+                deadline validation.
+            repeat: Repeat rule anchored to the task's local due date.
+            now: Current instant stored as the materialization watermark.
 
         Returns:
-            TaskSeries: The flushed series with the converted task attached.
+            TaskSeries: The flushed series template with the task attached.
 
         Raises:
-            BadRequestError: If the schedule, timezone, dates, or generation
-                range is invalid, or the task project is archived.
+            BadRequestError: If the task schedule, timezone, date, repeat rule,
+                or reminder configuration is invalid, or the project is
+                archived.
             NotFoundError: If the task project or one of its labels does not
                 exist for this user.
 
         Notes:
+            - Sets ``original_occurrence_on`` to the task due date and clears
+              ``overridden_fields`` on the attached task.
             - Flushes through the persistence ports but does not commit.
-        """
-        ...
-
-    async def delete(
-        self,
-        user_id: int,
-        series_id: int,
-        *,
-        target_task_id: int | None = None,
-    ) -> None:
-        """
-        Soft-delete a series while physically removing future incomplete instances.
-
-        Purpose:
-            Stop generation and delivery, remove upcoming occurrences that no
-            longer belong to a schedule, and preserve completed and past task
-            history.
-
-        Args:
-            user_id: Owner identifier.
-            series_id: Series identifier.
-            target_task_id: Optional selected task to soft-delete when it
-                survives hard deletion. Defaults to None.
-
-        Returns:
-            None: The deletion stays in the current unit of work.
-
-        Raises:
-            NotFoundError: If the series does not exist for this user.
-
-        Notes:
-            - Cancels reminder slots and deliveries for every task of the
-              series before rows are removed or kept.
-            - Physically deletes future incomplete instances and soft-deletes
-              the series and, when applicable, the selected task.
-            - Flushes but does not commit.
         """
         ...
 
@@ -518,23 +484,23 @@ class SeriesOperations(Protocol):
         title: str | None = None,
         description: str | None | UnsetType = UNSET,
         priority: Priority | None = None,
-        frequency: SeriesFrequency | None = None,
-        interval_days: int | None = None,
-        time_of_day: time | None = None,
-        timezone: str | None = None,
         starts_on: date | None = None,
-        ends_on: date | None | UnsetType = UNSET,
+        time_of_day: time | None = None,
+        all_day: bool | None = None,
+        timezone: str | None = None,
+        repeat: RepeatRule | None = None,
         project_id: int | None | UnsetType = UNSET,
         label_ids: Sequence[int] | None = None,
         reminders_enabled: bool | None = None,
         reminders: Sequence[ReminderInput] | None = None,
+        now: datetime | None = None,
     ) -> TaskSeries:
         """
-        Update a series and the future incomplete instances it owns.
+        Update a series template and propagate all-task edits.
 
         Purpose:
-            Apply series-level edits without touching past or completed
-            history and regenerate future instances when the schedule changes.
+            Apply content with per-field override skips and change the schedule
+            for future virtual occurrences without moving materialized rows.
 
         Args:
             user_id: Owner identifier.
@@ -543,64 +509,135 @@ class SeriesOperations(Protocol):
             description: New description; omit to keep and pass ``None`` to
                 clear it.
             priority: New priority snapshot.
-            frequency: New frequency; ``None`` keeps the current frequency.
-            interval_days: New number of days between periodic occurrences.
-            time_of_day: New local occurrence time.
-            timezone: New IANA timezone.
-            starts_on: New first local date.
-            ends_on: New optional final local date; omit to keep and pass
-                ``None`` to clear it.
+            starts_on: New local schedule anchor; ``None`` keeps the current
+                anchor.
+            time_of_day: New naive local wall-clock time; ``None`` keeps the
+                current time for timed series.
+            all_day: New all-day flag; ``None`` keeps the current flag.
+            timezone: New IANA timezone for the template and future virtuals.
+            repeat: New repeat rule; ``None`` keeps the current rule.
             project_id: New optional project; omit to keep and pass ``None`` to
                 clear it.
-            label_ids: Complete new label selection.
+            label_ids: Complete new template label selection.
             reminders_enabled: New master reminder toggle.
             reminders: Complete new template reminder rules.
+            now: Current instant used to reset the watermark on schedule
+                changes.
 
         Returns:
-            TaskSeries: The updated series.
+            TaskSeries: The updated series template.
 
         Raises:
             NotFoundError: If the series, project, or a label does not exist for
                 this user.
-            BadRequestError: If a field value or reminder rule is invalid.
+            BadRequestError: If the title, schedule, timezone, date, repeat, or
+                reminder rule is invalid.
 
         Notes:
-            - A schedule change soft-deletes old future incomplete instances
-              and regenerates replacements from the current time.
-            - Other changes update future incomplete snapshots, labels, and
-              reminder templates.
+            - Content, labels, and reminders apply to non-deleted materialized
+              tasks except fields listed in ``overridden_fields``.
+            - Schedule and timezone changes affect future virtual occurrences
+              only.
             - Flushes but does not commit.
         """
         ...
 
-    async def detach_task(
+    async def truncate(
         self,
         user_id: int,
-        task: Task,
-        series: TaskSeries,
+        series_id: int,
+        occurrence_on: date,
+        now: datetime,
     ) -> None:
         """
-        Detach one task from its series and delete the series.
+        Truncate a series at an original occurrence date.
 
         Purpose:
-            Convert the selected instance back into a one-off task while
-            removing future instances that would otherwise keep the series
-            alive.
+            Implement permanent ``this_and_following`` deletion through
+            ``repeat_cutoff_on`` and soft-delete selected and later rows.
 
         Args:
             user_id: Owner identifier.
-            task: Task to keep; the caller must already hold the series lock.
-            series: Locked series to delete.
+            series_id: Series identifier.
+            occurrence_on: Original occurrence date that becomes the exclusive
+                cutoff.
+            now: Deletion timestamp.
 
         Returns:
             None: The changes stay in the current unit of work.
 
+        Raises:
+            NotFoundError: If the series does not exist for this user.
+            BadRequestError: If the date is not on the recurrence grid and not
+                retained history.
+
         Notes:
-            - Physically deletes future incomplete instances except ``task``;
-              past, completed, and overdue instances remain as history.
-            - Cancels template reminder slots and deliveries and clears the
-              current task's series reference.
-            - Flushes but does not commit.
+            - Truncating at the first occurrence is equivalent to ``all``.
+            - Cancels reminders and deliveries for affected rows.
+            - Locks the series row and does not commit.
+        """
+        ...
+
+    async def delete(
+        self,
+        user_id: int,
+        series_id: int,
+        now: datetime,
+    ) -> None:
+        """
+        Delete a series and all of its materialized history.
+
+        Purpose:
+            Implement ``scope=all`` deletion and stop future virtual
+            occurrences while keeping the template as a soft-deleted audit row.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            now: Deletion timestamp.
+
+        Returns:
+            None: The deletion stays in the current unit of work.
+
+        Raises:
+            NotFoundError: If the series does not exist for this user.
+
+        Notes:
+            - Includes completed, overdue, and open tasks.
+            - Cancels template and instance reminder slots and deliveries.
+            - Locks the series row and does not commit.
+        """
+        ...
+
+    async def detach_all(
+        self,
+        user_id: int,
+        series_id: int,
+        now: datetime,
+    ) -> None:
+        """
+        Stop repeating by detaching every materialized task from the series.
+
+        Purpose:
+            Implement ``repeat=null`` on ``All tasks`` by turning history into
+            locked one-off tasks and soft-deleting the template.
+
+        Args:
+            user_id: Owner identifier.
+            series_id: Series identifier.
+            now: Deletion timestamp for the template.
+
+        Returns:
+            None: The changes stay in the current unit of work.
+
+        Raises:
+            NotFoundError: If the series does not exist for this user.
+
+        Notes:
+            - Clears ``series_id``, ``original_occurrence_on``, and
+              ``overridden_fields`` and sets ``recurrence_locked``.
+            - Cancels reminder slots and deliveries.
+            - Locks the series row and does not commit.
         """
         ...
 

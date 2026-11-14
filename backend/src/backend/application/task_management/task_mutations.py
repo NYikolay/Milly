@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, time
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from backend.application.ports.collaborators import SeriesOperations
 from backend.application.ports.task_management import (
     ReminderRepository,
     SeriesRepository,
@@ -16,7 +17,6 @@ from backend.application.task_management.occurrence_overrides import (
     merge_overridden_fields,
     reminder_slots_must_rebuild,
 )
-from backend.application.task_management.series import SeriesService
 from backend.application.task_management.task_details import TaskDetails
 from backend.application.task_management.task_references import TaskReferences
 from backend.core.errors import BadRequestError, NotFoundError
@@ -67,7 +67,7 @@ class TaskMutationService:
         reminder_repository: ReminderRepository,
         references: TaskReferences,
         details: TaskDetails,
-        series_operations: SeriesService,
+        series_operations: SeriesOperations,
         unit_of_work: UnitOfWork,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
