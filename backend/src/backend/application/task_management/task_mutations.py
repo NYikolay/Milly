@@ -32,6 +32,9 @@ from backend.application.task_management.reminders import (
     build_rebuilt_task_reminder,
     rebuild_task_reminder_slot,
 )
+from backend.application.task_management.repeat_validation import (
+    require_repeat_until_anchor,
+)
 from backend.application.task_management.task_details import TaskDetails
 from backend.application.task_management.task_references import TaskReferences
 from backend.core.errors import AppError, BadRequestError, ErrorCode, NotFoundError
@@ -322,7 +325,7 @@ class TaskMutationService:
                 _RECURRENCE_LOCKED,
                 description=RECURRENCE_LOCKED_DESCRIPTION,
             )
-        self._require_repeat_until_anchor(
+        require_repeat_until_anchor(
             repeat,
             due_date if due_date is not None else task.due_date,
         )
@@ -574,7 +577,7 @@ class TaskMutationService:
                 _RECURRING_WITH_DEADLINE,
                 description=RECURRING_WITH_DEADLINE_DESCRIPTION,
             )
-        self._require_repeat_until_anchor(
+        require_repeat_until_anchor(
             repeat,
             due_date if due_date is not None else series.starts_on,
         )
@@ -876,42 +879,6 @@ class TaskMutationService:
         if reminders is not None:
             changes["reminders"] = tuple(reminders)
         return changes
-
-    def _require_repeat_until_anchor(
-        self,
-        repeat: RepeatRule | None | UnsetType,
-        anchor: date,
-    ) -> None:
-        """
-        Reject a repeat end before the effective schedule anchor.
-
-        Purpose:
-            Classify an update ``repeat.end.until`` before the stored due date
-            as a validation error even when the request omits ``due_date`` and
-            the anchor comes from the persisted task or template.
-
-        Args:
-            repeat: Supplied repeat rule, explicit ``None``, or ``UNSET``.
-            anchor: Effective local anchor: the new due date when supplied,
-                otherwise the stored task or series anchor.
-
-        Returns:
-            None: The rule is absent or its inclusive end is not before the
-                anchor.
-
-        Raises:
-            AppError: With ``ErrorCode.VALIDATION_ERROR`` when the until date
-                precedes ``anchor``.
-
-        Notes:
-            - Performs no writes and does not commit.
-            - Other repeat rule checks remain owned by the series service.
-        """
-        if not isinstance(repeat, RepeatRule):
-            return
-        until = repeat.end.until
-        if until is not None and until < anchor:
-            raise AppError(ErrorCode.VALIDATION_ERROR)
 
     def _validate_deadline(
         self,

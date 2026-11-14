@@ -24,6 +24,9 @@ from backend.application.task_management.reminders import (
     build_rebuilt_task_reminder,
     rebuild_task_reminder_slot,
 )
+from backend.application.task_management.repeat_validation import (
+    require_repeat_until_anchor,
+)
 from backend.application.task_management.task_references import TaskReferences
 from backend.core.errors import BadRequestError, NotFoundError
 from backend.domain.entities import Task, TaskReminder, TaskSeries
@@ -636,7 +639,7 @@ class SeriesService:
         self,
         user_id: int,
         series_id: int,
-        now: datetime,
+        now: datetime | None = None,
     ) -> None:
         """
         Delete a series and all of its materialized history.
@@ -649,7 +652,7 @@ class SeriesService:
         Args:
             user_id: Owner identifier.
             series_id: Series identifier.
-            now: Deletion timestamp.
+            now: Deletion timestamp. Defaults to the service clock.
 
         Returns:
             None: The changes stay in the current unit of work.
@@ -664,8 +667,9 @@ class SeriesService:
               deliveries.
             - Locks the series row and its task rows and does not commit.
         """
+        resolved_now = now if now is not None else self._clock()
         series = await self._require_series(user_id, series_id, for_update=True)
-        await self._delete_all_locked(user_id, series, now)
+        await self._delete_all_locked(user_id, series, resolved_now)
         await self._unit_of_work.flush()
 
     async def detach_all(
@@ -1176,7 +1180,9 @@ class SeriesService:
         Require a valid repeat rule anchored to one start date.
 
         Purpose:
-            Apply the shared recurrence policy before persistence or grid use.
+            Apply the shared recurrence policy before persistence or grid use
+            and classify an until bound before the stored anchor as request
+            validation rather than a bad request.
 
         Args:
             rule: Candidate repeat rule.
@@ -1186,9 +1192,12 @@ class SeriesService:
             None: The rule is valid.
 
         Raises:
-            BadRequestError: If the interval, end condition, or until bound is
-                invalid.
+            AppError: With ``ErrorCode.VALIDATION_ERROR`` when an until end
+                precedes ``starts_on``.
+            BadRequestError: If the interval, end condition, or another bound
+                is invalid.
         """
+        require_repeat_until_anchor(rule, starts_on)
         try:
             validate_repeat_rule(rule, starts_on)
         except ValueError as error:

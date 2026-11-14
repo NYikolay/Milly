@@ -29,6 +29,8 @@ EXPECTED_PATHS = frozenset(
         "/api/v1/projects/{project_id}/unarchive",
         "/api/v1/task-series",
         "/api/v1/task-series/{series_id}",
+        "/api/v1/task-series/{series_id}/occurrences/{occurrence_on}",
+        "/api/v1/task-series/{series_id}/occurrences/{occurrence_on}/complete",
         "/api/v1/tasks",
         "/api/v1/tasks/today/progress",
         "/api/v1/tasks/{task_id}",
@@ -43,6 +45,9 @@ EXPECTED_OPERATION_IDS = {
     "delete /api/v1/labels/{label_id}": "labels-delete_label",
     "delete /api/v1/projects/{project_id}": "projects-delete_project",
     "delete /api/v1/task-series/{series_id}": "task-series-delete_series",
+    "delete /api/v1/task-series/{series_id}/occurrences/{occurrence_on}": (
+        "task-series-delete_occurrence"
+    ),
     "delete /api/v1/tasks/{task_id}": "tasks-delete_task",
     "get /api/v1/auth/me": "auth-read_current_user",
     "get /api/v1/color-palette": "color-palette-read_color_palette",
@@ -51,6 +56,9 @@ EXPECTED_OPERATION_IDS = {
     "get /api/v1/projects/{project_id}": "projects-read_project",
     "get /api/v1/task-series": "task-series-list_series",
     "get /api/v1/task-series/{series_id}": "task-series-read_series",
+    "get /api/v1/task-series/{series_id}/occurrences/{occurrence_on}": (
+        "task-series-read_occurrence"
+    ),
     "get /api/v1/tasks": "tasks-list_tasks",
     "get /api/v1/tasks/today/progress": "tasks-read_today_progress",
     "get /api/v1/tasks/{task_id}": "tasks-read_task",
@@ -60,6 +68,9 @@ EXPECTED_OPERATION_IDS = {
     "patch /api/v1/labels/{label_id}": "labels-update_label",
     "patch /api/v1/projects/{project_id}": "projects-update_project",
     "patch /api/v1/task-series/{series_id}": "task-series-update_series",
+    "patch /api/v1/task-series/{series_id}/occurrences/{occurrence_on}": (
+        "task-series-update_occurrence"
+    ),
     "patch /api/v1/tasks/{task_id}": "tasks-update_task",
     "post /api/v1/auth/logout": "auth-logout",
     "post /api/v1/auth/refresh": "auth-refresh_tokens",
@@ -68,7 +79,9 @@ EXPECTED_OPERATION_IDS = {
     "post /api/v1/projects": "projects-create_project",
     "post /api/v1/projects/{project_id}/archive": "projects-archive_project",
     "post /api/v1/projects/{project_id}/unarchive": "projects-unarchive_project",
-    "post /api/v1/task-series": "task-series-create_series",
+    "post /api/v1/task-series/{series_id}/occurrences/{occurrence_on}/complete": (
+        "task-series-complete_occurrence"
+    ),
     "post /api/v1/tasks": "tasks-create_task",
     "post /api/v1/tasks/{task_id}/complete": "tasks-complete_task",
     "post /api/v1/tasks/{task_id}/uncomplete": "tasks-uncomplete_task",
@@ -78,6 +91,7 @@ EXPECTED_ERROR_STATUSES = {
     "delete /api/v1/labels/{label_id}": _CONFLICT_ERROR_STATUSES,
     "delete /api/v1/projects/{project_id}": _CONFLICT_ERROR_STATUSES,
     "delete /api/v1/task-series/{series_id}": _AUTH_ERROR_STATUSES,
+    "delete /api/v1/task-series/{series_id}/occurrences/{occurrence_on}": (_AUTH_ERROR_STATUSES),
     "delete /api/v1/tasks/{task_id}": _AUTH_ERROR_STATUSES,
     "get /api/v1/auth/me": _AUTH_ERROR_STATUSES,
     "get /api/v1/color-palette": _CONFLICT_ERROR_STATUSES,
@@ -86,6 +100,7 @@ EXPECTED_ERROR_STATUSES = {
     "get /api/v1/projects/{project_id}": _CONFLICT_ERROR_STATUSES,
     "get /api/v1/task-series": _AUTH_ERROR_STATUSES,
     "get /api/v1/task-series/{series_id}": _AUTH_ERROR_STATUSES,
+    "get /api/v1/task-series/{series_id}/occurrences/{occurrence_on}": (_AUTH_ERROR_STATUSES),
     "get /api/v1/tasks": _AUTH_ERROR_STATUSES,
     "get /api/v1/tasks/today/progress": _AUTH_ERROR_STATUSES,
     "get /api/v1/tasks/{task_id}": _AUTH_ERROR_STATUSES,
@@ -95,6 +110,7 @@ EXPECTED_ERROR_STATUSES = {
     "patch /api/v1/labels/{label_id}": _CONFLICT_ERROR_STATUSES,
     "patch /api/v1/projects/{project_id}": _CONFLICT_ERROR_STATUSES,
     "patch /api/v1/task-series/{series_id}": _AUTH_ERROR_STATUSES,
+    "patch /api/v1/task-series/{series_id}/occurrences/{occurrence_on}": (_AUTH_ERROR_STATUSES),
     "patch /api/v1/tasks/{task_id}": _AUTH_ERROR_STATUSES,
     "post /api/v1/auth/logout": _BASE_ERROR_STATUSES | {"403"},
     "post /api/v1/auth/refresh": _AUTH_ERROR_STATUSES | {"403"},
@@ -103,7 +119,9 @@ EXPECTED_ERROR_STATUSES = {
     "post /api/v1/projects": _CONFLICT_ERROR_STATUSES,
     "post /api/v1/projects/{project_id}/archive": _CONFLICT_ERROR_STATUSES,
     "post /api/v1/projects/{project_id}/unarchive": _CONFLICT_ERROR_STATUSES,
-    "post /api/v1/task-series": _AUTH_ERROR_STATUSES,
+    "post /api/v1/task-series/{series_id}/occurrences/{occurrence_on}/complete": (
+        _AUTH_ERROR_STATUSES
+    ),
     "post /api/v1/tasks": _AUTH_ERROR_STATUSES,
     "post /api/v1/tasks/{task_id}/complete": _AUTH_ERROR_STATUSES,
     "post /api/v1/tasks/{task_id}/uncomplete": _AUTH_ERROR_STATUSES,
@@ -111,23 +129,29 @@ EXPECTED_ERROR_STATUSES = {
 
 EXPECTED_QUERY_PARAMETERS = {
     "get /api/v1/projects": ("include_archived", "limit", "cursor"),
+    "delete /api/v1/task-series/{series_id}/occurrences/{occurrence_on}": ("scope",),
+    "delete /api/v1/tasks/{task_id}": ("scope",),
     "get /api/v1/tasks": (
         "date",
         "project_ids",
         "priorities",
         "status",
         "recurrence",
+        "repeat_period",
         "q",
         "include_archived_projects",
         "limit",
         "cursor",
     ),
+    "patch /api/v1/task-series/{series_id}/occurrences/{occurrence_on}": ("scope",),
+    "patch /api/v1/tasks/{task_id}": ("scope",),
 }
 
 EXPECTED_SUCCESS_SCHEMAS = {
     "delete /api/v1/labels/{label_id}": {"204": None},
     "delete /api/v1/projects/{project_id}": {"204": None},
     "delete /api/v1/task-series/{series_id}": {"204": None},
+    "delete /api/v1/task-series/{series_id}/occurrences/{occurrence_on}": {"204": None},
     "delete /api/v1/tasks/{task_id}": {"204": None},
     "get /api/v1/auth/me": {"200": "UserResponse"},
     "get /api/v1/color-palette": {"200": "ColorPaletteResponse"},
@@ -136,6 +160,7 @@ EXPECTED_SUCCESS_SCHEMAS = {
     "get /api/v1/projects/{project_id}": {"200": "ProjectResponse"},
     "get /api/v1/task-series": {"200": "SeriesListResponse"},
     "get /api/v1/task-series/{series_id}": {"200": "SeriesResponse"},
+    "get /api/v1/task-series/{series_id}/occurrences/{occurrence_on}": {"200": "TaskResponse"},
     "get /api/v1/tasks": {"200": "TaskListResponse"},
     "get /api/v1/tasks/today/progress": {"200": "TodayProgressResponse"},
     "get /api/v1/tasks/{task_id}": {"200": "TaskResponse"},
@@ -145,6 +170,7 @@ EXPECTED_SUCCESS_SCHEMAS = {
     "patch /api/v1/labels/{label_id}": {"200": "LabelResponse"},
     "patch /api/v1/projects/{project_id}": {"200": "ProjectResponse"},
     "patch /api/v1/task-series/{series_id}": {"200": "SeriesResponse"},
+    "patch /api/v1/task-series/{series_id}/occurrences/{occurrence_on}": {"200": "TaskResponse"},
     "patch /api/v1/tasks/{task_id}": {"200": "TaskResponse"},
     "post /api/v1/auth/logout": {"204": None},
     "post /api/v1/auth/refresh": {"200": "TokenResponse"},
@@ -153,7 +179,9 @@ EXPECTED_SUCCESS_SCHEMAS = {
     "post /api/v1/projects": {"201": "ProjectResponse"},
     "post /api/v1/projects/{project_id}/archive": {"200": "ProjectResponse"},
     "post /api/v1/projects/{project_id}/unarchive": {"200": "ProjectResponse"},
-    "post /api/v1/task-series": {"201": "SeriesResponse"},
+    "post /api/v1/task-series/{series_id}/occurrences/{occurrence_on}/complete": {
+        "200": "TaskResponse"
+    },
     "post /api/v1/tasks": {"201": "TaskResponse"},
     "post /api/v1/tasks/{task_id}/complete": {"200": "TaskResponse"},
     "post /api/v1/tasks/{task_id}/uncomplete": {"200": "TaskResponse"},
@@ -247,3 +275,42 @@ def test_openapi_query_parameters_and_success_schemas_are_frozen() -> None:
         key: _success_response_schemas(_operation(spec, key)) for key in EXPECTED_OPERATION_IDS
     }
     assert actual_success_schemas == EXPECTED_SUCCESS_SCHEMAS
+
+
+def test_openapi_expected_paths_include_occurrence_routes() -> None:
+    """Expose series occurrence paths and their stable operation ids."""
+    app = create_app(Settings(_env_file=None, app_env="local", log_json=False))
+    spec = app.openapi()
+
+    occurrence_paths = {
+        "/api/v1/task-series/{series_id}/occurrences/{occurrence_on}",
+        "/api/v1/task-series/{series_id}/occurrences/{occurrence_on}/complete",
+    }
+    assert occurrence_paths <= set(spec["paths"])
+    assert (
+        spec["paths"]["/api/v1/task-series/{series_id}/occurrences/{occurrence_on}"]["get"][
+            "operationId"
+        ]
+        == "task-series-read_occurrence"
+    )
+    assert (
+        spec["paths"]["/api/v1/task-series/{series_id}/occurrences/{occurrence_on}/complete"][
+            "post"
+        ]["operationId"]
+        == "task-series-complete_occurrence"
+    )
+
+
+def test_occurrence_operations_document_standard_errors_without_conflict() -> None:
+    """Document 400/401/404/422/500/503 and never a user-facing 409."""
+    app = create_app(Settings(_env_file=None, app_env="local", log_json=False))
+    spec = app.openapi()
+
+    occurrence_keys = {key for key in EXPECTED_OPERATION_IDS if "/occurrences/" in key}
+    for key in occurrence_keys:
+        operation = _operation(spec, key)
+        documented = {status for status in operation["responses"] if status.startswith(("4", "5"))}
+        assert documented == _AUTH_ERROR_STATUSES
+        assert "409" not in documented
+        for status in documented:
+            assert _response_schema_name(operation["responses"][status]) == "ErrorResponse"

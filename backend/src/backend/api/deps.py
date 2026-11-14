@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from typing import Annotated
+from typing import Annotated, Protocol, cast
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -12,6 +12,7 @@ from backend.application.task_management.palette import PaletteService
 from backend.application.task_management.projects import ProjectService
 from backend.application.task_management.series import SeriesService
 from backend.application.task_management.task_mutations import TaskMutationService
+from backend.application.task_management.task_occurrences import TaskOccurrenceService
 from backend.application.task_management.tasks import TaskService
 from backend.composition.auth import build_auth_service
 from backend.composition.task_management import (
@@ -76,6 +77,12 @@ def get_database_probe(request: Request) -> DatabaseProbe:
 
 SessionDep = Annotated[AsyncSession, Depends(get_session, scope="function")]
 DatabaseProbeDep = Annotated[DatabaseProbe, Depends(get_database_probe)]
+
+
+class _TaskManagementOccurrenceServices(Protocol):
+    """Task-management graph view that exposes the occurrence service."""
+
+    task_occurrence_service: TaskOccurrenceService
 
 
 async def get_task_management_services(session: SessionDep) -> TaskManagementServices:
@@ -247,6 +254,43 @@ async def get_task_mutation_service(
 
 
 TaskMutationServiceDep = Annotated[TaskMutationService, Depends(get_task_mutation_service)]
+
+
+async def get_task_occurrence_service(
+    services: TaskManagementServicesDep,
+) -> TaskOccurrenceService:
+    """
+    Resolve the occurrence service from the request task-management graph.
+
+    Purpose:
+        Keep occurrence-by-original-date routes on the same request graph as
+        the other task-management routes.
+
+    Args:
+        services: Cached task-management services for the current request.
+
+    Returns:
+        TaskOccurrenceService: Occurrence service backed by the request
+            session.
+
+    Raises:
+        AttributeError: If the composition graph has not yet exposed the
+            occurrence service.
+
+    Notes:
+        - The service does not commit; ``SessionDep`` owns the transaction
+          boundary.
+        - The composition root exposes ``task_occurrence_service`` in Task 15;
+          route tests override this dependency until then.
+    """
+    occurrence_services = cast(_TaskManagementOccurrenceServices, services)
+    return occurrence_services.task_occurrence_service
+
+
+TaskOccurrenceServiceDep = Annotated[
+    TaskOccurrenceService,
+    Depends(get_task_occurrence_service),
+]
 
 
 async def get_auth_service(request: Request, session: SessionDep) -> AuthService:

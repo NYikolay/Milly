@@ -168,3 +168,16 @@ async def test_protected_route_requires_bearer(
 
     assert response.status_code == 401
     assert response.json()["code"] == "unauthorized"
+
+
+_OCCURRENCE_OPERATIONS = {
+    ("GET", "/api/v1/task-series/{series_id}/occurrences/{occurrence_on}"),
+    ("POST", "/api/v1/task-series/{series_id}/occurrences/{occurrence_on}/complete"),
+    ("PATCH", "/api/v1/task-series/{series_id}/occurrences/{occurrence_on}"),
+    ("DELETE", "/api/v1/task-series/{series_id}/occurrences/{occurrence_on}"),
+}
+
+
+def test_occurrence_routes_require_bearer() -> None:
+    """Include every series occurrence operation in the protected matrix."""
+    assert set(_PROTECTED_OPERATIONS) >= _OCCURRENCE_OPERATIONS
