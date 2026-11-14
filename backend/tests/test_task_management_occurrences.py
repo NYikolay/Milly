@@ -19,8 +19,14 @@ from backend.application.task_management.task_mutations import TaskMutationServi
 from backend.application.task_management.task_references import TaskReferences
 from backend.core.errors import BadRequestError
 from backend.domain.entities import Task, TaskSeries, TaskSeriesExclusion
-from backend.domain.enums import DeletionScope, EditScope, RepeatEndType, RepeatPeriod
-from backend.domain.task_management.models import RepeatEnd, RepeatRule
+from backend.domain.enums import (
+    DeletionScope,
+    EditScope,
+    ReminderKind,
+    RepeatEndType,
+    RepeatPeriod,
+)
+from backend.domain.task_management.models import ReminderInput, RepeatEnd, RepeatRule
 from backend.domain.task_management.policies import localize_wall_time
 from tests.task_management_fakes import (
     FakeTaskManagementRepository,
@@ -292,6 +298,52 @@ async def test_this_task_on_completed_occurrence_cancels_deliveries_and_keeps_sl
     assert reminder.next_run_at is None
     assert delivery.status == "cancelled"
     assert await repository.list_task_reminders(USER_ID, completed.id) == [reminder]
+
+
+@pytest.mark.parametrize(
+    ("completed_at", "reminders_enabled"),
+    [
+        (fixed_now() - timedelta(days=1), True),
+        (None, False),
+    ],
+)
+async def test_this_task_reminder_override_keeps_inactive_rules(
+    completed_at: datetime | None,
+    reminders_enabled: bool,
+) -> None:
+    """Completed and disabled occurrences keep overridden rules without slots."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            reminders_enabled=reminders_enabled,
+        )
+    )
+    task = make_occurrence(
+        repository,
+        series,
+        date(2026, 11, 20),
+        completed_at=completed_at,
+    )
+    service = make_mutation_service(repository)
+
+    detail = await service.update(
+        USER_ID,
+        task.id,
+        scope=EditScope.THIS,
+        reminders=(ReminderInput(ReminderKind.BEFORE_DUE, offset_minutes=15),),
+        now=fixed_now(),
+    )
+
+    reminders = await repository.list_task_reminders(USER_ID, task.id)
+    assert "reminders" in detail.task.overridden_fields
+    assert len(reminders) == 1
+    assert reminders[0].offset_minutes == 15
+    assert reminders[0].next_run_at is None
+    assert reminders[0].single_shot is True
 
 
 async def test_delete_this_uses_original_occurrence_and_adds_exclusion() -> None:

@@ -426,6 +426,9 @@ class SeriesService:
               virtual occurrences only; materialized ``due_date``,
               ``due_time``, ``all_day``, ``timezone``, ``due_at``, and
               reminder slots are left untouched.
+            - Project changes update the template and every non-deleted
+              materialized task in place so later reads and responses see the
+              new project.
             - A schedule change forces ``materialized_through`` to ``now``.
             - Moving ``starts_on`` to or beyond ``repeat_cutoff_on`` clamps the
               cutoff to the new anchor.
@@ -509,11 +512,10 @@ class SeriesService:
                 if any(not is_overridden(task, field) for field in content_changes):
                     await self._task_repository.save_task(task)
         if not isinstance(project_id, UnsetType):
-            await self._task_repository.set_series_tasks_project(
-                user_id,
-                series.id,
-                series.project_id,
-            )
+            for task in tasks:
+                task.project_id = series.project_id
+                task.updated_at = resolved_now
+                await self._task_repository.save_task(task)
         if owned_label_ids is not None:
             await self._repository.replace_series_labels(
                 series.id,

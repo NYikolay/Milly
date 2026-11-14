@@ -568,6 +568,9 @@ class SqlAlchemyTaskRepository:
             - Does not consult ``overridden_fields``; project is a series-level
               field and is never stored as an override.
             - Sets ``updated_at`` explicitly.
+            - Synchronizes the session identity map with the updated rows so a
+              subsequent read in the same unit of work cannot return a stale
+              project.
             - Flushes but does not commit.
         """
         result = await self._session.execute(
@@ -578,7 +581,7 @@ class SqlAlchemyTaskRepository:
                 TaskRow.deleted_at.is_(None),
             )
             .values(project_id=project_id, updated_at=datetime.now(UTC))
-            .execution_options(synchronize_session=False)
+            .execution_options(synchronize_session="fetch")
         )
         await self._session.flush()
         return cast(CursorResult[Any], result).rowcount or 0

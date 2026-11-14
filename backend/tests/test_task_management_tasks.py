@@ -1867,6 +1867,36 @@ async def test_all_tasks_project_changes_all_tasks_and_template() -> None:
     assert task.project_id == second.id
 
 
+async def test_all_tasks_project_response_uses_fresh_selected_task() -> None:
+    """An all-task project edit returns the new project even when the identity map is stale."""
+    repository = FakeTaskManagementRepository()
+    repository.simulate_stale_project_response = True
+    first = repository.insert_project(make_project(project_id=1, name="First"))
+    second = repository.insert_project(make_project(project_id=2, name="Second"))
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            project_id=first.id,
+        )
+    )
+    task = make_occurrence(repository, series, date(2026, 11, 20))
+    service = make_mutation_service(repository)
+
+    detail = await service.update(
+        USER_ID,
+        task.id,
+        scope=EditScope.ALL,
+        project_id=second.id,
+        now=fixed_now(),
+    )
+
+    assert detail.task.project_id == second.id
+    assert repository.tasks[task.id].project_id == second.id
+
+
 async def test_stop_repeating_detaches_all_and_locks() -> None:
     """An all-task repeat=null detaches history, locks it, and deletes the template."""
     repository = FakeTaskManagementRepository()
@@ -1943,6 +1973,40 @@ async def test_one_off_to_recurring_attaches_first_occurrence() -> None:
     assert series.materialized_through == fixed_now()
     assert detail.repeat == daily_repeat()
     assert detail.task.completed_at == completed_at
+
+
+async def test_one_off_to_recurring_marks_instance_reminders_single_shot() -> None:
+    """Converted occurrence reminders are single-shot before the series attaches."""
+    repository = FakeTaskManagementRepository()
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            user_id=USER_ID,
+            due_date=date(2026, 11, 20),
+            due_time=time(9, 0),
+            due_at=localize_wall_time(
+                date(2026, 11, 20),
+                time(9, 0),
+                ZoneInfo("UTC"),
+            ),
+            reminders_enabled=True,
+        )
+    )
+    reminder = repository.insert_reminder(
+        make_reminder(
+            task_id=task.id,
+            next_run_at=fixed_now() + timedelta(minutes=30),
+        )
+    )
+    service = make_mutation_service(repository)
+
+    await service.update(USER_ID, task.id, repeat=daily_repeat(), now=fixed_now())
+
+    reminders = await repository.list_task_reminders(USER_ID, task.id)
+    assert len(reminders) == 1
+    assert reminders[0].offset_minutes == reminder.offset_minutes
+    assert reminders[0].single_shot is True
+    assert task.series_id is not None
 
 
 async def test_locked_task_cannot_become_recurring() -> None:

@@ -151,6 +151,8 @@ class FakeTaskManagementRepository:
         self.series_errors: dict[int, Exception] = {}
         self.post_write_errors: dict[int, Exception] = {}
         self.task_errors: set[int] = set()
+        self.simulate_stale_project_response = False
+        self.stale_project_tasks: dict[int, Any] = {}
         self.on_claim: Callable[[], None] | None = None
         self.on_add_task_occurrence: Callable[[Any], None] | None = None
         self.events: list[tuple[str, int | None]] = []
@@ -777,6 +779,8 @@ class FakeTaskManagementRepository:
         """Return a non-deleted task owned by a user."""
         if task_id in self.task_errors:
             raise RuntimeError("task lookup failed")
+        if self.simulate_stale_project_response and task_id in self.stale_project_tasks:
+            return self.stale_project_tasks[task_id]
         task = self.tasks.get(task_id)
         if task is None or task.user_id != user_id or task.deleted_at is not None:
             return None
@@ -1565,6 +1569,11 @@ class FakeTaskManagementRepository:
         now = datetime.now(UTC)
         for task in self.tasks.values():
             if task.user_id == user_id and task.series_id == series_id and task.deleted_at is None:
+                if self.simulate_stale_project_response:
+                    self.stale_project_tasks[task.id] = replace(
+                        task,
+                        overridden_fields=list(task.overridden_fields),
+                    )
                 task.project_id = project_id
                 task.updated_at = now
                 updated += 1

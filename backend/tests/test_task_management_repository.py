@@ -1899,6 +1899,18 @@ async def test_set_series_tasks_project_updates_all_non_deleted_tasks() -> None:
     assert session.flush_count == 1
 
 
+async def test_set_series_tasks_project_synchronizes_session_identity_map() -> None:
+    """Project propagation refreshes identity-mapped rows for later reads."""
+    session = RecordingSession(results=[RecordingResult(rowcount=4)])
+    repository = make_task_repository(session)
+
+    await repository.set_series_tasks_project(USER_ID, 3, 5)
+
+    execution_options = getattr(session.statements[-1], "_execution_options", {})
+    assert execution_options.get("synchronize_session") == "fetch"
+    assert session.flush_count == 1
+
+
 async def test_soft_delete_series_tasks_from_occurrence_uses_original_date() -> None:
     """Series truncation selects by original occurrence date, never the moved due date."""
     session = RecordingSession(results=[RecordingResult(rowcount=3)])

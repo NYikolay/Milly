@@ -457,7 +457,9 @@ class TaskService:
             - A one-off task is already completed idempotently in place.
             - Clears reminder slots and cancels pending, failed, and sending
               deliveries for this task only.
-            - Locks the task row and does not commit.
+            - Locks the series row before the occurrence row for materialized
+              series tasks; one-off completion locks only the task row.
+            - Does not commit.
         """
         task = await self._require_task(user_id, task_id)
         now = self._clock()

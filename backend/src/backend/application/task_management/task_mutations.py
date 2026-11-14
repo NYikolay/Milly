@@ -20,8 +20,8 @@ from backend.application.task_management.series import SeriesService
 from backend.application.task_management.task_details import TaskDetails
 from backend.application.task_management.task_references import TaskReferences
 from backend.core.errors import BadRequestError, NotFoundError
-from backend.domain.entities import Task, TaskSeries
-from backend.domain.enums import DeletionScope, EditScope, Priority
+from backend.domain.entities import Task, TaskReminder, TaskSeries
+from backend.domain.enums import DeletionScope, EditScope, Priority, ReminderKind
 from backend.domain.task_management.errors import ReminderConfigurationError
 from backend.domain.task_management.models import (
     UNSET,
@@ -145,11 +145,14 @@ class TaskMutationService:
             all_day: New all-day flag; ``None`` keeps the current flag.
             timezone: New series timezone; only accepted for ``All tasks``.
             deadline_at: New one-off deadline; forbidden on series tasks.
-            project_id: New project; only accepted for ``All tasks``.
+            project_id: New project; accepted for one-off tasks and
+                ``All tasks``, rejected for ``This task``.
             label_ids: Complete new label selection.
             reminders_enabled: New reminder master toggle.
             reminders: Complete new reminder rules.
-            repeat: Repeat rule; ``None`` stops repeating, omit to keep.
+            repeat: Non-null rule converts a one-off or changes the series
+                rule; ``None`` stops repeating an active series; omit to keep
+                the current recurrence mode.
             now: Current instant. Defaults to the service clock.
 
         Returns:
@@ -337,6 +340,7 @@ class TaskMutationService:
                 task,
                 reminders=reminders,
                 now=now,
+                single_shot=True,
             )
             await self._repository.save_task(task)
             await self._series_operations.create_from_task(
@@ -446,9 +450,14 @@ class TaskMutationService:
                 owned_label_ids,
             )
         if task.completed_at is not None:
-            if recorded and reminders is not None:
-                await self._reminder_repository.delete_task_reminders(user_id, task.id)
-            if recorded:
+            if reminders is not None or reminders_enabled is not None:
+                await self._rebuild_task_reminders(
+                    user_id,
+                    task,
+                    reminders=reminders,
+                    now=now,
+                )
+            elif recorded:
                 await self._reminder_repository.cancel_task_reminders(user_id, task.id)
         elif reminder_slots_must_rebuild(recorded):
             await self._rebuild_task_reminders(
@@ -852,13 +861,15 @@ class TaskMutationService:
         *,
         reminders: Sequence[ReminderInput] | None,
         now: datetime,
+        single_shot: bool | None = None,
     ) -> None:
         """
         Rebuild task reminder rows and slots from the current state.
 
         Purpose:
             Apply due-time and reminder-configuration changes using the task's
-            own timezone without leaving stale or duplicate reminder kinds.
+            own timezone without losing overridden rules on completed or
+            disabled tasks.
 
         Args:
             user_id: Owner identifier.
@@ -866,6 +877,9 @@ class TaskMutationService:
             reminders: New reminder rules, or ``None`` to reuse persisted
                 configurations.
             now: Current instant used as the slot lower bound.
+            single_shot: Explicit single-shot marker for rows created before a
+                conversion attaches the task to a series. Defaults to whether
+                the task currently belongs to a series.
 
         Returns:
             None: The changes stay in the current unit of work.
@@ -874,12 +888,16 @@ class TaskMutationService:
             BadRequestError: If a reminder rule is invalid.
 
         Notes:
-            - Completed tasks and disabled reminder toggles keep rows without
-              active slots.
+            - Completed tasks and disabled reminder toggles keep every new rule
+              with ``next_run_at=None`` instead of dropping the rows.
             - Active deliveries are cancelled before rows are replaced.
-            - Series-instance reminders are marked single-shot.
+            - Series-instance reminders are single-shot; conversion passes an
+              explicit marker because ``series_id`` is still unset.
             - Does not commit.
         """
+        resolved_single_shot = (
+            single_shot if single_shot is not None else task.series_id is not None
+        )
         existing = await self._reminder_repository.list_task_reminders(user_id, task.id)
         if reminders is not None:
             try:
@@ -889,10 +907,18 @@ class TaskMutationService:
         else:
             configs = tuple(reminder_input_from_row(reminder) for reminder in existing)
         await self._reminder_repository.cancel_task_reminders(user_id, task.id)
-        if not task.reminders_enabled:
-            return
         await self._reminder_repository.delete_task_reminders(user_id, task.id)
+        inactive = task.completed_at is not None or not task.reminders_enabled
         for config in configs:
+            if inactive or not config.enabled:
+                await self._reminder_repository.add_reminder(
+                    self._inactive_reminder(
+                        config,
+                        task,
+                        single_shot=resolved_single_shot,
+                    )
+                )
+                continue
             try:
                 row = build_task_reminder(
                     config,
@@ -906,7 +932,58 @@ class TaskMutationService:
                 raise BadRequestError(str(error)) from error
             if row is None:
                 continue
-            row.single_shot = task.series_id is not None
-            if task.completed_at is not None:
-                row.next_run_at = None
+            row.single_shot = resolved_single_shot
             await self._reminder_repository.add_reminder(row)
+
+    def _inactive_reminder(
+        self,
+        config: ReminderInput,
+        task: Task,
+        *,
+        single_shot: bool,
+    ) -> TaskReminder:
+        """
+        Build one inactive reminder row from a validated rule.
+
+        Purpose:
+            Preserve ``This task`` reminder overrides on completed or disabled
+            tasks as rules with no pending delivery slot.
+
+        Args:
+            config: Validated reminder rule.
+            task: Task that owns the reminder.
+            single_shot: Whether the row belongs to a series occurrence.
+
+        Returns:
+            TaskReminder: Rule row with ``next_run_at=None``.
+
+        Notes:
+            - Before-due rules keep their offset; scheduled rules keep their
+              interval, wall time, and the task timezone.
+            - Performs no persistence.
+        """
+        if config.kind is ReminderKind.BEFORE_DUE:
+            return TaskReminder(
+                user_id=task.user_id,
+                task_id=task.id,
+                kind=config.kind.value,
+                enabled=config.enabled,
+                single_shot=single_shot,
+                offset_minutes=config.offset_minutes,
+                interval_days=None,
+                time_of_day=None,
+                timezone=None,
+                next_run_at=None,
+            )
+        return TaskReminder(
+            user_id=task.user_id,
+            task_id=task.id,
+            kind=config.kind.value,
+            enabled=config.enabled,
+            single_shot=single_shot,
+            offset_minutes=None,
+            interval_days=config.interval_days,
+            time_of_day=config.time_of_day,
+            timezone=task.timezone,
+            next_run_at=None,
+        )
