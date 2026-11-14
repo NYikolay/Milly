@@ -11,6 +11,10 @@ from backend.application.ports.task_management import (
     TaskRepository,
 )
 from backend.application.ports.unit_of_work import UnitOfWork
+from backend.application.task_management.occurrence_overrides import (
+    apply_all_tasks_content,
+    is_overridden,
+)
 from backend.application.task_management.task_references import TaskReferences
 from backend.core.errors import BadRequestError, NotFoundError
 from backend.domain.entities import Task, TaskSeries
@@ -471,19 +475,20 @@ class SeriesService:
             or resolved_rule != current_rule
         )
         timezone_changed = zone.key != previous_timezone
-        content_values: dict[str, object] = {}
+        content_changes: dict[str, object] = {}
         if title is not None:
-            series.title = self._normalize_title(title)
-            content_values["title"] = series.title
+            content_changes["title"] = self._normalize_title(title)
         if not isinstance(description, UnsetType):
-            series.description = description
-            content_values["description"] = series.description
+            content_changes["description"] = description
         if priority is not None:
-            series.priority = priority.value
-            content_values["priority"] = series.priority
+            content_changes["priority"] = priority.value
         if reminders_enabled is not None:
-            series.reminders_enabled = reminders_enabled
-            content_values["reminders_enabled"] = series.reminders_enabled
+            content_changes["reminders_enabled"] = reminders_enabled
+        tasks = await self._repository.get_series_tasks_for_update(
+            series.id,
+            user_id,
+        )
+        apply_all_tasks_content(series, tasks, content_changes)
         series.starts_on = resolved_starts_on
         series.all_day = resolved_all_day
         series.time_of_day = resolved_time_of_day
@@ -499,12 +504,10 @@ class SeriesService:
             series.repeat_cutoff_on = resolved_starts_on
         await self._repository.save_series(series)
 
-        if content_values:
-            await self._task_repository.update_series_tasks_content_skipping_overrides(
-                user_id,
-                series.id,
-                values=content_values,
-            )
+        if content_changes:
+            for task in tasks:
+                if any(not is_overridden(task, field) for field in content_changes):
+                    await self._task_repository.save_task(task)
         if not isinstance(project_id, UnsetType):
             await self._task_repository.set_series_tasks_project(
                 user_id,
@@ -517,7 +520,12 @@ class SeriesService:
                 user_id,
                 owned_label_ids,
             )
-            await self._sync_task_labels(user_id, series.id, owned_label_ids)
+            await self._sync_task_labels(
+                user_id,
+                series.id,
+                owned_label_ids,
+                tasks=tasks,
+            )
         await self._sync_reminders(
             user_id,
             series,
@@ -526,6 +534,7 @@ class SeriesService:
                 reminders_enabled is not None and reminders_enabled != previous_reminders_enabled
             ),
             timezone_changed=timezone_changed,
+            tasks=tasks,
             now=resolved_now,
         )
         if schedule_changed:
@@ -585,7 +594,7 @@ class SeriesService:
                 series.id,
                 occurrence_on,
             )
-            if persisted is None:
+            if persisted is None or not self._is_outside_repeat_end(series, occurrence_on):
                 raise BadRequestError(_GRID_ERROR)
         if occurrence_on == series.starts_on:
             await self._delete_all_locked(user_id, series, now)
@@ -731,6 +740,8 @@ class SeriesService:
         user_id: int,
         series_id: int,
         label_ids: Sequence[int],
+        *,
+        tasks: Sequence[Task] | None = None,
     ) -> None:
         """
         Apply a template label selection to non-overridden materialized tasks.
@@ -743,21 +754,27 @@ class SeriesService:
             user_id: Owner identifier.
             series_id: Series identifier.
             label_ids: Complete new label selection.
+            tasks: Already locked series tasks, or ``None`` to load them.
 
         Returns:
             None: The changes stay in the current unit of work.
 
         Notes:
             - Skips tasks whose ``overridden_fields`` contains ``label_ids``.
-            - Locks the selected task rows through the repository query.
+            - Locks the selected task rows through the repository query when
+              ``tasks`` is omitted.
             - Does not commit.
         """
-        tasks = await self._repository.get_series_tasks_for_update(
-            series_id,
-            user_id,
+        resolved_tasks = (
+            tasks
+            if tasks is not None
+            else await self._repository.get_series_tasks_for_update(
+                series_id,
+                user_id,
+            )
         )
-        for task in tasks:
-            if "label_ids" in task.overridden_fields:
+        for task in resolved_tasks:
+            if is_overridden(task, "label_ids"):
                 continue
             await self._task_repository.replace_task_labels(
                 task.id,
@@ -773,6 +790,7 @@ class SeriesService:
         validated_reminders: Sequence[ReminderInput] | None,
         toggle_changed: bool,
         timezone_changed: bool,
+        tasks: Sequence[Task],
         now: datetime,
     ) -> None:
         """
@@ -780,8 +798,8 @@ class SeriesService:
 
         Purpose:
             Replace template rules when provided, retarget template timezones,
-            and rebuild open instance reminders while skipping overridden
-            reminder fields.
+            and rebuild open instance reminders with independent per-field
+            override checks for rules and the master toggle.
 
         Args:
             user_id: Owner identifier.
@@ -790,6 +808,7 @@ class SeriesService:
                 unchanged.
             toggle_changed: Whether ``reminders_enabled`` changed.
             timezone_changed: Whether the template timezone changed.
+            tasks: Already locked non-deleted series tasks.
             now: Current instant used to compute instance slots.
 
         Returns:
@@ -799,9 +818,10 @@ class SeriesService:
             - Completed tasks never receive active instance reminders.
             - Instance reminders created from a template are single-shot.
             - Template scheduled reminders are retargeted to a changed series
-              timezone before any toggle-driven return.
-            - Skips tasks that override ``reminders`` or
-              ``reminders_enabled``.
+              timezone.
+            - A task overriding ``reminders`` keeps its local rules while still
+              accepting a local ``reminders_enabled`` change, and vice versa.
+            - A timezone-only change leaves instance slots untouched.
             - Does not commit.
         """
         if validated_reminders is not None:
@@ -815,8 +835,6 @@ class SeriesService:
                         timezone_name=series.timezone,
                     )
                 )
-            await self._rebuild_instance_reminders(user_id, series, now=now)
-            return
         if timezone_changed:
             for template in await self._reminder_repository.list_series_reminders(
                 user_id,
@@ -825,114 +843,99 @@ class SeriesService:
                 if template.kind == ReminderKind.SCHEDULED.value:
                     template.timezone = series.timezone
                     await self._reminder_repository.save_reminder(template)
-        if toggle_changed:
-            if series.reminders_enabled:
-                await self._rebuild_instance_reminders(user_id, series, now=now)
-            else:
-                await self._cancel_instance_reminders(user_id, series.id)
+        if validated_reminders is None and not toggle_changed:
+            return
+        for task in tasks:
+            await self._sync_instance_reminders(
+                user_id,
+                series,
+                task,
+                validated_reminders=validated_reminders,
+                toggle_changed=toggle_changed,
+                now=now,
+            )
 
-    async def _rebuild_instance_reminders(
+    async def _sync_instance_reminders(
         self,
         user_id: int,
         series: TaskSeries,
+        task: Task,
         *,
+        validated_reminders: Sequence[ReminderInput] | None,
+        toggle_changed: bool,
         now: datetime,
     ) -> None:
         """
-        Rebuild instance reminders from the current template rules.
+        Apply reminder changes to one materialized series task.
 
         Purpose:
-            Apply ``All tasks`` reminder changes to open materialized tasks
-            without recreating deliveries for completed history.
+            Skip a task field-by-field: a local rule override does not block a
+            master-toggle change, and a local toggle override does not block a
+            rule change.
 
         Args:
             user_id: Owner identifier.
             series: Updated series template.
+            task: Non-deleted materialized task.
+            validated_reminders: New template rules, or ``None`` when unchanged.
+            toggle_changed: Whether the series master toggle changed.
             now: Current instant used as the lower bound for new slots.
 
         Returns:
             None: The changes stay in the current unit of work.
 
         Notes:
-            - Skips tasks whose ``overridden_fields`` contains ``reminders`` or
-              ``reminders_enabled``.
-            - Clears completed tasks' reminder slots and rows without creating
-              replacements.
-            - Skips tasks with disabled reminders or a disabled master toggle.
-            - New instance reminders are marked ``single_shot``.
+            - Completed tasks only lose active slots; rule changes also remove
+              their reminder rows.
+            - A disabled master toggle keeps rows but clears active slots.
+            - Rebuilt instance reminders are single-shot.
             - Does not commit.
         """
-        tasks = await self._repository.get_series_tasks_for_update(
-            series.id,
-            user_id,
+        rules_changed = validated_reminders is not None and not is_overridden(
+            task,
+            "reminders",
         )
-        templates = await self._reminder_repository.list_series_reminders(
-            user_id,
-            series.id,
+        toggle_applies = toggle_changed and not is_overridden(
+            task,
+            "reminders_enabled",
         )
-        for task in tasks:
-            if {
-                "reminders",
-                "reminders_enabled",
-            } & set(task.overridden_fields):
+        if not rules_changed and not toggle_applies:
+            return
+        await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+        if not rules_changed and not task.reminders_enabled:
+            return
+        if rules_changed:
+            configs: Sequence[ReminderInput] = validated_reminders or ()
+        else:
+            existing = await self._reminder_repository.list_task_reminders(
+                user_id,
+                task.id,
+            )
+            configs = tuple(reminder_input_from_row(reminder) for reminder in existing)
+        if (
+            task.completed_at is not None
+            or not series.reminders_enabled
+            or not task.reminders_enabled
+        ):
+            if rules_changed:
+                await self._reminder_repository.delete_task_reminders(user_id, task.id)
+            return
+        await self._reminder_repository.delete_task_reminders(user_id, task.id)
+        for config in configs:
+            if not config.enabled:
                 continue
-            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
-            await self._reminder_repository.delete_task_reminders(user_id, task.id)
-            if (
-                task.completed_at is not None
-                or not series.reminders_enabled
-                or not task.reminders_enabled
-            ):
+            reminder = build_task_reminder(
+                config,
+                user_id=user_id,
+                task_id=task.id,
+                due_at=task.due_at,
+                timezone_name=task.timezone,
+                now=now,
+            )
+            if reminder is None:
                 continue
-            for template in templates:
-                if not template.enabled:
-                    continue
-                reminder = build_task_reminder(
-                    reminder_input_from_row(template),
-                    user_id=user_id,
-                    task_id=task.id,
-                    due_at=task.due_at,
-                    timezone_name=task.timezone,
-                    now=now,
-                )
-                if reminder is None:
-                    continue
-                reminder.single_shot = True
-                await self._reminder_repository.add_reminder(reminder)
-
-    async def _cancel_instance_reminders(
-        self,
-        user_id: int,
-        series_id: int,
-    ) -> None:
-        """
-        Clear instance reminder slots and active deliveries for a series.
-
-        Purpose:
-            Stop deliveries after disabling reminders for all tasks.
-
-        Args:
-            user_id: Owner identifier.
-            series_id: Series identifier.
-
-        Returns:
-            None: The changes stay in the current unit of work.
-
-        Notes:
-            - Skips tasks that override reminder fields.
-            - Does not commit.
-        """
-        tasks = await self._repository.get_series_tasks_for_update(
-            series_id,
-            user_id,
-        )
-        for task in tasks:
-            if {
-                "reminders",
-                "reminders_enabled",
-            } & set(task.overridden_fields):
-                continue
-            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+            reminder.single_shot = True
+            await self._reminder_repository.add_reminder(reminder)
 
     async def _require_series(
         self,
@@ -1108,6 +1111,39 @@ class SeriesService:
             return validate_reminder_inputs(reminders)
         except ReminderConfigurationError as error:
             raise BadRequestError(str(error)) from error
+
+    def _is_outside_repeat_end(self, series: TaskSeries, occurrence_on: date) -> bool:
+        """
+        Report whether a persisted date is retained history beyond the current repeat end.
+
+        Purpose:
+            Keep truncation compatible with dates that were materialized before
+            ``repeat.end`` shrank while still rejecting legacy off-grid dates.
+
+        Args:
+            series: Series template with persisted repeat columns.
+            occurrence_on: Candidate original occurrence date.
+
+        Returns:
+            bool: ``True`` when the date is on the raw interval grid but outside
+                the current ``after_count`` or ``until`` end.
+
+        Notes:
+            - A ``never`` end never admits an off-grid date as retained history.
+            - Compares against the same interval grid with an unbounded end.
+            - Performs no writes.
+        """
+        if series.repeat_end_type == RepeatEndType.NEVER.value:
+            return False
+        raw_rule = RepeatRule(
+            period=RepeatPeriod(series.repeat_period),
+            interval=series.repeat_interval,
+            end=RepeatEnd(RepeatEndType.NEVER),
+        )
+        try:
+            return is_occurrence(raw_rule, series.starts_on, occurrence_on)
+        except ValueError:
+            return False
 
     def _is_grid_occurrence(
         self,

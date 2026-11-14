@@ -5,50 +5,60 @@ from datetime import UTC, date, datetime, time
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from backend.application.ports.collaborators import SeriesOperations
 from backend.application.ports.task_management import (
     ReminderRepository,
     SeriesRepository,
     TaskRepository,
 )
 from backend.application.ports.unit_of_work import UnitOfWork
-from backend.application.task_management.task_details import TaskDetails
-from backend.application.task_management.task_inputs import (
-    normalize_task_title,
-    validate_recurrence_interval,
-    validate_task_due_at,
+from backend.application.task_management.occurrence_overrides import (
+    apply_this_task_changes,
+    merge_overridden_fields,
+    reminder_slots_must_rebuild,
 )
+from backend.application.task_management.series import SeriesService
+from backend.application.task_management.task_details import TaskDetails
 from backend.application.task_management.task_references import TaskReferences
 from backend.core.errors import BadRequestError, NotFoundError
 from backend.domain.entities import Task, TaskSeries
-from backend.domain.enums import Priority, SeriesFrequency, TaskRecurrence
+from backend.domain.enums import DeletionScope, EditScope, Priority
 from backend.domain.task_management.errors import ReminderConfigurationError
 from backend.domain.task_management.models import (
     UNSET,
     ReminderInput,
+    RepeatRule,
     TaskDetail,
     UnsetType,
 )
 from backend.domain.task_management.policies import (
     build_task_reminder,
-    next_occurrence_after_date,
+    localize_wall_time,
     rebuild_reminder_slot,
     reminder_input_from_row,
+    require_supported_datetime,
     validate_reminder_inputs,
 )
 
 _TASK_NOT_FOUND = "Task not found"
-_INVALID_RECURRENCE_INTERVAL = "Task recurrence and interval are incompatible"
 _PAST_DUE_DATE = "Task due date is in the past"
 _PAST_DUE_DATE_DESCRIPTION = (
     "Нельзя вернуть в работу задачу с прошедшей датой. Сначала измените дату задачи."
 )
+_RECURRING_WITH_DEADLINE = "Recurring tasks do not accept a deadline"
+_DEADLINE_BEFORE_DUE = "Deadline must not be before the task due time"
+_EDIT_SCOPE_REQUIRED = "Edit scope is required for recurring task occurrences"
+_DELETION_SCOPE_REQUIRED = "Deletion scope is required for recurring task occurrences"
+_RECURRENCE_ALL_ONLY = "Recurrence can only be changed for all tasks"
+_PROJECT_ALL_ONLY = "Project can only be changed for all tasks"
+_TIMEZONE_ALL_ONLY = "Timezone can only be changed for all tasks"
+_RECURRENCE_LOCKED = "This task cannot be made recurring again"
+_TIMED_WITHOUT_TIME = "Timed tasks require due_time"
 
 __all__ = ["TaskMutationService"]
 
 
 class TaskMutationService:
-    """Applies task updates, reopenings, and recurrence-aware deletion."""
+    """Applies task edits, occurrences overrides, deletion scopes, and reopenings."""
 
     def __init__(
         self,
@@ -57,7 +67,7 @@ class TaskMutationService:
         reminder_repository: ReminderRepository,
         references: TaskReferences,
         details: TaskDetails,
-        series_operations: SeriesOperations,
+        series_operations: SeriesService,
         unit_of_work: UnitOfWork,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
@@ -70,11 +80,11 @@ class TaskMutationService:
 
         Args:
             task_repository: Persistence operations for tasks and task-label rows.
-            series_repository: Persistence reads for owning series.
+            series_repository: Persistence reads and locks for owning series.
             reminder_repository: Persistence operations for task reminders.
             references: Project, label, and timezone reference validation.
             details: Shared task-detail assembly.
-            series_operations: Series conversion, edit, detach, and delete rules.
+            series_operations: Series edit, truncate, detach, and delete rules.
             unit_of_work: Transaction boundary owned by the caller.
             clock: Current-time provider. Defaults to the current UTC time.
 
@@ -96,326 +106,139 @@ class TaskMutationService:
         user_id: int,
         task_id: int,
         *,
+        scope: EditScope | None = None,
         title: str | None = None,
         description: str | None | UnsetType = UNSET,
         priority: Priority | None = None,
-        due_at: datetime | None = None,
+        due_date: date | None = None,
+        due_time: time | None | UnsetType = UNSET,
+        all_day: bool | None = None,
+        timezone: str | None = None,
+        deadline_at: datetime | None | UnsetType = UNSET,
         project_id: int | None | UnsetType = UNSET,
         label_ids: Sequence[int] | None = None,
         reminders_enabled: bool | None = None,
         reminders: Sequence[ReminderInput] | None = None,
-        recurrence: TaskRecurrence | None = None,
-        interval_days: int | None = None,
+        repeat: RepeatRule | None | UnsetType = UNSET,
+        now: datetime | None = None,
     ) -> TaskDetail:
         """
-        Update a task, its recurrence mode, or its recurring series.
+        Update a one-off task, a series occurrence, or the whole series.
 
         Purpose:
-            Apply snapshot, label, due-time, reminder, and recurrence changes;
-            a task toggled between one-off and series modes keeps its history
-            while an overdue current instance moves to the next phase slot.
+            Apply ``This task`` and ``All tasks`` rules, including per-field
+            override skips, schedule normalization, reminder rebuilding, and
+            one-off/recurring conversions.
 
         Args:
             user_id: Owner identifier.
             task_id: Task identifier.
+            scope: ``this`` or ``all`` for a series occurrence; ``None`` for a
+                one-off task.
             title: New title; ``None`` keeps the current title.
             description: New description; omit to keep and pass ``None`` to
                 clear it.
             priority: New priority; ``None`` keeps the current priority.
-            due_at: New timezone-aware due instant; ``None`` keeps the current
-                due time.
-            project_id: New optional project; omit to keep and pass ``None`` to
-                clear it.
+            due_date: New local due date; ``None`` keeps the current date.
+            due_time: New naive wall-clock time; omit to keep and pass ``None``
+                for all-day tasks.
+            all_day: New all-day flag; ``None`` keeps the current flag.
+            timezone: New series timezone; only accepted for ``All tasks``.
+            deadline_at: New one-off deadline; forbidden on series tasks.
+            project_id: New project; only accepted for ``All tasks``.
             label_ids: Complete new label selection.
-            reminders_enabled: New master reminder toggle.
+            reminders_enabled: New reminder master toggle.
             reminders: Complete new reminder rules.
-            recurrence: Target recurrence mode; ``None`` keeps the current
-                mode and treats ``interval_days`` as an interval-only edit.
-            interval_days: Number of days between periodic occurrences; daily
-                series accept only ``None`` or ``1``. Defaults to ``None``.
+            repeat: Repeat rule; ``None`` stops repeating, omit to keep.
+            now: Current instant. Defaults to the service clock.
 
         Returns:
-            TaskDetail: The updated task detail with its recurrence mode.
+            TaskDetail: The updated representative task detail.
 
         Raises:
             NotFoundError: If the task, project, label, or series does not
                 exist for this user.
-            BadRequestError: If the title is empty, the due time is naive or
-                outside the supported range, the project is archived, a
-                reminder rule is invalid, or the recurrence/interval pair is
-                incompatible.
+            BadRequestError: If a scope, override, schedule, deadline, project,
+                timezone, reminder, or recurrence rule is invalid.
 
         Notes:
-            - Other fields from the same update are applied before a conversion
-              takes its series snapshot.
-            - Converting to a series, or changing ``due_at`` on an incomplete
-              task whose series is soft-deleted, clears the stale series
-              reference before the edit to avoid the unique-slot conflict.
-              A completed task keeps its historical link when the new slot is
-              free; a slot collision clears it. A field-only edit keeps the
-              historical link.
-            - Disabling recurrence detaches first, physically removes future
-              incomplete siblings, then shifts the current overdue instance by
-              the captured series phase.
-            - An overdue incomplete current instance moves strictly after the
-              current local day while preserving its local time.
-            - An active series instance is edited through the series rule; a
-              soft-deleted series is treated as a one-off task.
-            - For a series instance the series row is locked before the task
-              row; one-off tasks lock only the task row.
-            - Does not commit.
+            - A series occurrence requires ``scope``; a one-off ignores it.
+            - ``This task`` writes only the selected row and records each
+              provided field as an override, including explicit nulls.
+            - ``This task`` rebuilds open reminder slots only for schedule or
+              reminder changes; completed rows only lose active deliveries.
+            - ``All tasks`` content skips each overridden field independently;
+              schedule and timezone changes affect future virtual occurrences
+              only; project changes move every task.
+            - ``repeat=None`` applies content first and then detaches history.
+            - A non-null ``repeat`` on a one-off creates a template and attaches
+              the task as its first occurrence, preserving completion.
+            - Locks the series row before the task row and does not commit.
         """
-        try:
-            validate_recurrence_interval(recurrence, interval_days)
-            task, series = await self._lock_update_target(user_id, task_id)
-
-            if series is None:
-                return await self._update_detached_task(
-                    user_id,
-                    task,
-                    title=title,
-                    description=description,
-                    priority=priority,
-                    due_at=due_at,
-                    project_id=project_id,
-                    label_ids=label_ids,
-                    reminders_enabled=reminders_enabled,
-                    reminders=reminders,
-                    recurrence=recurrence,
-                    interval_days=interval_days,
-                )
-
-            if recurrence is TaskRecurrence.ONE_OFF:
-                anchor = series.starts_on
-                series_interval_days = series.interval_days
-                zone = ZoneInfo(series.timezone)
-                await self._series_operations.detach_task(user_id, task, series)
-                now = self._clock()
-                final_due_at = due_at if due_at is not None else task.due_at
-                will_shift = (
-                    task.completed_at is None
-                    and final_due_at.tzinfo is not None
-                    and final_due_at.utcoffset() is not None
-                    and final_due_at <= now
-                )
-                await self._apply_task_update(
-                    user_id,
-                    task,
-                    title=title,
-                    description=description,
-                    priority=priority,
-                    due_at=due_at,
-                    project_id=project_id,
-                    label_ids=label_ids,
-                    reminders_enabled=reminders_enabled,
-                    reminders=reminders,
-                    defer_reminder_rebuild=will_shift,
-                )
-                if will_shift:
-                    await self._shift_overdue_task(
-                        user_id,
-                        task,
-                        anchor=anchor,
-                        interval_days=series_interval_days,
-                        timezone=zone,
-                        reminders=reminders,
-                    )
-                await self._repository.save_task(task)
-                await self._unit_of_work.flush()
-                return await self._details.detail(user_id, task)
-
-            if (
-                recurrence is None
-                and interval_days is not None
-                and series.frequency != SeriesFrequency.PERIODIC.value
-            ):
-                raise BadRequestError(_INVALID_RECURRENCE_INTERVAL)
-            frequency: SeriesFrequency | None = None
-            resolved_interval_days = interval_days
-            if recurrence is TaskRecurrence.REGULAR:
-                frequency = SeriesFrequency.DAILY
-                resolved_interval_days = 1
-            elif recurrence is TaskRecurrence.PERIODIC:
-                frequency = SeriesFrequency.PERIODIC
-            return await self._update_series_task(
-                user_id,
-                task,
-                series,
-                title=title,
-                description=description,
-                priority=priority,
-                due_at=due_at,
-                project_id=project_id,
-                label_ids=label_ids,
-                reminders_enabled=reminders_enabled,
-                reminders=reminders,
-                frequency=frequency,
-                interval_days=resolved_interval_days,
-            )
-        except ReminderConfigurationError as error:
-            raise BadRequestError(str(error)) from error
-
-    async def _update_detached_task(
-        self,
-        user_id: int,
-        task: Task,
-        *,
-        title: str | None,
-        description: str | None | UnsetType,
-        priority: Priority | None,
-        due_at: datetime | None,
-        project_id: int | None | UnsetType,
-        label_ids: Sequence[int] | None,
-        reminders_enabled: bool | None,
-        reminders: Sequence[ReminderInput] | None,
-        recurrence: TaskRecurrence | None,
-        interval_days: int | None,
-    ) -> TaskDetail:
-        """
-        Update a task without an active series, including one-off conversions.
-
-        Purpose:
-            Apply the one-off update and, when requested, convert the task into
-            a daily or periodic series with a phase-preserving overdue shift.
-
-        Args:
-            user_id: Owner identifier.
-            task: Task without an active series; a stale soft-deleted series
-                reference is cleared before conversion or an explicit
-                ``one_off`` toggle.
-            title: New title, or ``None`` when unchanged.
-            description: New description sentinel or value.
-            priority: New priority, or ``None`` when unchanged.
-            due_at: New due instant, or ``None`` when unchanged.
-            project_id: New project sentinel or value.
-            label_ids: New label selection, or ``None`` when unchanged.
-            reminders_enabled: New master toggle, or ``None`` when unchanged.
-            reminders: New reminder rules, or ``None`` when unchanged.
-            recurrence: Target recurrence mode, or ``None`` when unchanged.
-            interval_days: Requested periodic interval, or ``None`` when
-                unchanged.
-
-        Returns:
-            TaskDetail: The updated task detail with its recurrence mode.
-
-        Raises:
-            BadRequestError: If an updated field is invalid or the
-                recurrence/interval pair is incompatible.
-            NotFoundError: If the project or a label does not exist for this
-                user.
-
-        Notes:
-            - Other fields are applied before the series snapshot is taken.
-            - A changed due time on an incomplete task clears a stale
-              soft-deleted series reference before the edit, so the update
-              cannot collide with the unique ``(series_id, due_at)`` slot of a
-              historical sibling.
-            - A completed task of a soft-deleted series keeps its historical
-              ``series_id`` on a due-time change without explicit
-              ``recurrence`` when no other non-deleted task of the series
-              occupies the new slot; a slot collision clears the reference.
-            - An explicit ``recurrence`` clears the stale reference as before,
-              and a field-only edit keeps the historical link.
-            - Regular conversion accepts only ``None`` or ``1`` and stores
-              ``interval_days=1``; periodic conversion requires ``interval_days
-              >= 2``.
-            - The overdue shift uses the user's timezone and the final due local
-              date as the anchor.
-            - Persists the mutated task with ``save_task`` and flushes through
-              the unit of work; does not commit.
-        """
-        if recurrence is None and interval_days is not None:
-            raise BadRequestError(_INVALID_RECURRENCE_INTERVAL)
-
-        if (
-            recurrence is None
-            and task.series_id is not None
-            and due_at is not None
-            and due_at != task.due_at
-            and (
-                task.completed_at is None
-                or await self._series_repository.series_due_slot_exists(
-                    task.series_id,
-                    user_id,
-                    due_at,
-                    exclude_task_id=task.id,
-                )
-            )
-        ):
-            task.series_id = None
-
-        if recurrence is TaskRecurrence.ONE_OFF and task.series_id is not None:
-            task.series_id = None
-
-        if recurrence in (TaskRecurrence.REGULAR, TaskRecurrence.PERIODIC):
-            if recurrence is TaskRecurrence.REGULAR:
-                frequency = SeriesFrequency.DAILY
-                resolved_interval_days = 1
-            else:
-                if interval_days is None:
-                    raise BadRequestError(_INVALID_RECURRENCE_INTERVAL)
-                frequency = SeriesFrequency.PERIODIC
-                resolved_interval_days = interval_days
-            if task.series_id is not None:
-                task.series_id = None
-            now = self._clock()
-            final_due_at = due_at if due_at is not None else task.due_at
-            will_shift = (
-                task.completed_at is None
-                and final_due_at.tzinfo is not None
-                and final_due_at.utcoffset() is not None
-                and final_due_at <= now
-            )
-            await self._apply_task_update(
+        resolved_now = now if now is not None else self._clock()
+        task, series = await self._lock_update_target(user_id, task_id)
+        if series is None:
+            return await self._update_one_off(
                 user_id,
                 task,
                 title=title,
                 description=description,
                 priority=priority,
-                due_at=due_at,
+                due_date=due_date,
+                due_time=due_time,
+                all_day=all_day,
+                timezone=timezone,
+                deadline_at=deadline_at,
                 project_id=project_id,
                 label_ids=label_ids,
                 reminders_enabled=reminders_enabled,
                 reminders=reminders,
-                defer_reminder_rebuild=will_shift,
+                repeat=repeat,
+                now=resolved_now,
             )
-            if will_shift:
-                zone = await self._references.user_timezone(user_id)
-                await self._shift_overdue_task(
-                    user_id,
-                    task,
-                    anchor=task.due_at.astimezone(zone).date(),
-                    interval_days=resolved_interval_days,
-                    timezone=zone,
-                    reminders=reminders,
-                )
-            await self._repository.save_task(task)
-            await self._series_operations.create_from_task(
+        if scope is None:
+            raise BadRequestError(_EDIT_SCOPE_REQUIRED)
+        resolved_scope = EditScope(scope)
+        if resolved_scope is EditScope.THIS:
+            return await self._update_this_series_task(
                 user_id,
                 task,
-                frequency=frequency,
-                interval_days=resolved_interval_days,
+                title=title,
+                description=description,
+                priority=priority,
+                due_date=due_date,
+                due_time=due_time,
+                all_day=all_day,
+                timezone=timezone,
+                deadline_at=deadline_at,
+                project_id=project_id,
+                label_ids=label_ids,
+                reminders_enabled=reminders_enabled,
+                reminders=reminders,
+                repeat=repeat,
+                now=resolved_now,
             )
-            await self._unit_of_work.flush()
-            return await self._details.detail(user_id, task)
-
-        await self._apply_task_update(
+        return await self._update_all_series_tasks(
             user_id,
             task,
+            series,
             title=title,
             description=description,
             priority=priority,
-            due_at=due_at,
+            due_date=due_date,
+            due_time=due_time,
+            all_day=all_day,
+            timezone=timezone,
+            deadline_at=deadline_at,
             project_id=project_id,
             label_ids=label_ids,
             reminders_enabled=reminders_enabled,
             reminders=reminders,
+            repeat=repeat,
+            now=resolved_now,
         )
-        await self._repository.save_task(task)
-        await self._unit_of_work.flush()
-        return await self._details.detail(user_id, task)
 
-    async def _apply_task_update(
+    async def _update_one_off(
         self,
         user_id: int,
         task: Task,
@@ -423,66 +246,71 @@ class TaskMutationService:
         title: str | None,
         description: str | None | UnsetType,
         priority: Priority | None,
-        due_at: datetime | None,
+        due_date: date | None,
+        due_time: time | None | UnsetType,
+        all_day: bool | None,
+        timezone: str | None,
+        deadline_at: datetime | None | UnsetType,
         project_id: int | None | UnsetType,
         label_ids: Sequence[int] | None,
         reminders_enabled: bool | None,
         reminders: Sequence[ReminderInput] | None,
-        defer_reminder_rebuild: bool = False,
-    ) -> None:
+        repeat: RepeatRule | None | UnsetType,
+        now: datetime,
+    ) -> TaskDetail:
         """
-        Apply a one-off task update to the current instance.
+        Update a one-off task or convert it into a recurring series.
 
         Purpose:
-            Share field validation, label replacement, and reminder rebuilding
-            between plain edits and recurrence conversions.
+            Apply content, schedule, deadline, label, and reminder changes and
+            attach the task as the first occurrence when a repeat rule arrives.
 
         Args:
             user_id: Owner identifier.
-            task: Task to update in place.
+            task: One-off or historical task to update.
             title: New title, or ``None`` when unchanged.
             description: New description sentinel or value.
             priority: New priority, or ``None`` when unchanged.
-            due_at: New due instant, or ``None`` when unchanged.
+            due_date: New local due date, or ``None`` when unchanged.
+            due_time: New wall time sentinel or value.
+            all_day: New all-day flag, or ``None`` when unchanged.
+            timezone: New timezone; not accepted for one-off tasks.
+            deadline_at: New deadline sentinel or value.
             project_id: New project sentinel or value.
             label_ids: New label selection, or ``None`` when unchanged.
             reminders_enabled: New master toggle, or ``None`` when unchanged.
             reminders: New reminder rules, or ``None`` when unchanged.
-            defer_reminder_rebuild: Whether the caller shifts the due time
-                afterwards and will rebuild reminders from the final due.
-                Defaults to ``False``.
+            repeat: Repeat rule sentinel/value; ``None`` keeps one-off mode.
+            now: Current instant.
 
         Returns:
-            None: The changes stay in the current unit of work.
+            TaskDetail: The updated task detail.
 
         Raises:
-            BadRequestError: If the title, due time, project, or a reminder rule
-                is invalid. When ``defer_reminder_rebuild`` is true, reminder
-                validation moves to the caller's overdue shift and this method
-                does not validate the supplied rules.
+            BadRequestError: If the timezone, schedule, deadline, reminder, or
+                recurrence conversion is invalid.
             NotFoundError: If the project or a label does not exist for this
                 user.
-
-        Notes:
-            - Due-time, reminder, or re-enabled master-toggle changes rebuild
-              the affected reminder rows from the current time.
-            - Disabling the master toggle persists any supplied rules first,
-              then cancels deliveries and clears slots.
-            - A deferred rebuild skips reminder row deletion so supplied or
-              previous rules survive until the overdue shift completes.
-            - Does not save, flush, or commit; the caller owns persistence and
-              the transaction flush.
         """
-        if title is not None:
-            task.title = normalize_task_title(title)
-        if not isinstance(description, UnsetType):
-            task.description = description
-        if priority is not None:
-            task.priority = priority.value
-        due_changed = due_at is not None and due_at != task.due_at
-        if due_at is not None:
-            validate_task_due_at(due_at)
-            task.due_at = due_at
+        if timezone is not None:
+            raise BadRequestError(_TIMEZONE_ALL_ONLY)
+        if repeat is not UNSET and repeat is not None and task.recurrence_locked:
+            raise BadRequestError(_RECURRENCE_LOCKED)
+
+        changes = self._this_changes(
+            title=title,
+            description=description,
+            priority=priority,
+            due_date=due_date,
+            due_time=due_time,
+            all_day=all_day,
+            label_ids=label_ids,
+            reminders_enabled=reminders_enabled,
+            reminders=reminders,
+        )
+        recorded = apply_this_task_changes(task, changes, now=now)
+        if not isinstance(deadline_at, UnsetType):
+            task.deadline_at = deadline_at
         if not isinstance(project_id, UnsetType):
             await self._references.validate_project(user_id, project_id)
             task.project_id = project_id
@@ -493,81 +321,275 @@ class TaskMutationService:
                 user_id,
                 owned_label_ids,
             )
-        toggle_changed = (
-            reminders_enabled is not None and reminders_enabled != task.reminders_enabled
+        self._validate_deadline(
+            task.deadline_at,
+            task.due_date,
+            task.due_at,
+            task.timezone,
+            all_day=task.all_day,
         )
-        if reminders_enabled is not None:
-            task.reminders_enabled = reminders_enabled
 
-        rebuild_reminders = (
-            due_changed or reminders is not None or (toggle_changed and reminders_enabled)
-        ) and not defer_reminder_rebuild
-        if rebuild_reminders:
+        if isinstance(repeat, RepeatRule):
+            if task.deadline_at is not None:
+                raise BadRequestError(_RECURRING_WITH_DEADLINE)
             await self._rebuild_task_reminders(
                 user_id,
                 task,
                 reminders=reminders,
+                now=now,
             )
-        if toggle_changed and not reminders_enabled:
-            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+            await self._repository.save_task(task)
+            await self._series_operations.create_from_task(
+                user_id,
+                task,
+                repeat=repeat,
+                now=now,
+            )
+            await self._unit_of_work.flush()
+            return await self._details.detail(user_id, task)
 
-    async def uncomplete(self, user_id: int, task_id: int) -> TaskDetail:
+        if reminder_slots_must_rebuild(recorded):
+            await self._rebuild_task_reminders(
+                user_id,
+                task,
+                reminders=reminders,
+                now=now,
+            )
+        await self._repository.save_task(task)
+        await self._unit_of_work.flush()
+        return await self._details.detail(user_id, task)
+
+    async def _update_this_series_task(
+        self,
+        user_id: int,
+        task: Task,
+        *,
+        title: str | None,
+        description: str | None | UnsetType,
+        priority: Priority | None,
+        due_date: date | None,
+        due_time: time | None | UnsetType,
+        all_day: bool | None,
+        timezone: str | None,
+        deadline_at: datetime | None | UnsetType,
+        project_id: int | None | UnsetType,
+        label_ids: Sequence[int] | None,
+        reminders_enabled: bool | None,
+        reminders: Sequence[ReminderInput] | None,
+        repeat: RepeatRule | None | UnsetType,
+        now: datetime,
+    ) -> TaskDetail:
         """
-        Reopen a task, rebuild its reminders, and restore a deleted series.
+        Apply a local ``This task`` edit to one materialized occurrence.
 
         Purpose:
-            Restore delivery after accidental or reversed completion without
-            backfilling missed slots, while rejecting a completed task whose
-            due moment has already arrived, regardless of its series.
-            A completed task of a soft-deleted series gets a new active series
-            with the same schedule.
+            Change only the selected row, record per-field overrides, and
+            rebuild open reminder slots when the schedule or reminders change.
+
+        Args:
+            user_id: Owner identifier.
+            task: Materialized series occurrence.
+            title: New title, or ``None`` when unchanged.
+            description: New description sentinel or value.
+            priority: New priority, or ``None`` when unchanged.
+            due_date: New local due date, or ``None`` when unchanged.
+            due_time: New wall time sentinel or value.
+            all_day: New all-day flag, or ``None`` when unchanged.
+            timezone: Rejected for this scope.
+            deadline_at: Rejected on recurring tasks.
+            project_id: Rejected for this scope.
+            label_ids: New label selection, or ``None`` when unchanged.
+            reminders_enabled: New master toggle, or ``None`` when unchanged.
+            reminders: New reminder rules, or ``None`` when unchanged.
+            repeat: Rejected for this scope.
+            now: Current instant.
+
+        Returns:
+            TaskDetail: The updated occurrence detail.
+
+        Raises:
+            BadRequestError: If a series-only field is supplied, the schedule
+                is invalid, or a reminder rule is invalid.
+            NotFoundError: If a label does not exist for this user.
+        """
+        if repeat is not UNSET:
+            raise BadRequestError(_RECURRENCE_ALL_ONLY)
+        if not isinstance(project_id, UnsetType):
+            raise BadRequestError(_PROJECT_ALL_ONLY)
+        if timezone is not None:
+            raise BadRequestError(_TIMEZONE_ALL_ONLY)
+        if not isinstance(deadline_at, UnsetType):
+            raise BadRequestError(_RECURRING_WITH_DEADLINE)
+
+        changes = self._this_changes(
+            title=title,
+            description=description,
+            priority=priority,
+            due_date=due_date,
+            due_time=due_time,
+            all_day=all_day,
+            label_ids=label_ids,
+            reminders_enabled=reminders_enabled,
+            reminders=reminders,
+        )
+        recorded = apply_this_task_changes(task, changes, now=now)
+        if recorded:
+            task.overridden_fields = merge_overridden_fields(
+                task.overridden_fields,
+                recorded,
+            )
+        if label_ids is not None:
+            owned_label_ids = await self._references.validate_labels(user_id, label_ids)
+            await self._repository.replace_task_labels(
+                task.id,
+                user_id,
+                owned_label_ids,
+            )
+        if task.completed_at is not None:
+            if recorded and reminders is not None:
+                await self._reminder_repository.delete_task_reminders(user_id, task.id)
+            if recorded:
+                await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+        elif reminder_slots_must_rebuild(recorded):
+            await self._rebuild_task_reminders(
+                user_id,
+                task,
+                reminders=reminders,
+                now=now,
+            )
+        await self._repository.save_task(task)
+        await self._unit_of_work.flush()
+        return await self._details.detail(user_id, task)
+
+    async def _update_all_series_tasks(
+        self,
+        user_id: int,
+        task: Task,
+        series: TaskSeries,
+        *,
+        title: str | None,
+        description: str | None | UnsetType,
+        priority: Priority | None,
+        due_date: date | None,
+        due_time: time | None | UnsetType,
+        all_day: bool | None,
+        timezone: str | None,
+        deadline_at: datetime | None | UnsetType,
+        project_id: int | None | UnsetType,
+        label_ids: Sequence[int] | None,
+        reminders_enabled: bool | None,
+        reminders: Sequence[ReminderInput] | None,
+        repeat: RepeatRule | None | UnsetType,
+        now: datetime,
+    ) -> TaskDetail:
+        """
+        Apply an ``All tasks`` edit to the template and its materialized history.
+
+        Purpose:
+            Update content with per-field override skips, move the template
+            schedule for future virtual occurrences, propagate projects, and
+            stop repeating when ``repeat=None``.
+
+        Args:
+            user_id: Owner identifier.
+            task: Selected occurrence returned in the response.
+            series: Locked active series template.
+            title: New title, or ``None`` when unchanged.
+            description: New description sentinel or value.
+            priority: New priority, or ``None`` when unchanged.
+            due_date: New template anchor, or ``None`` when unchanged.
+            due_time: New template wall time sentinel or value.
+            all_day: New template all-day flag, or ``None`` when unchanged.
+            timezone: New template timezone, or ``None`` when unchanged.
+            deadline_at: Rejected on recurring tasks.
+            project_id: New project sentinel or value.
+            label_ids: New template label selection, or ``None`` when unchanged.
+            reminders_enabled: New template master toggle, or ``None``.
+            reminders: New template reminder rules, or ``None``.
+            repeat: Repeat rule sentinel/value; ``None`` stops repeating.
+            now: Current instant used to reset the watermark.
+
+        Returns:
+            TaskDetail: The selected occurrence after the series edit.
+
+        Raises:
+            BadRequestError: If the deadline, schedule, project, or reminder
+                configuration is invalid.
+            NotFoundError: If the project, label, or series does not exist for
+                this user.
+        """
+        if not isinstance(deadline_at, UnsetType):
+            raise BadRequestError(_RECURRING_WITH_DEADLINE)
+        if (
+            isinstance(due_time, time)
+            and due_time.tzinfo is not None
+            and due_time.utcoffset() is not None
+        ):
+            raise BadRequestError("Time of day must be timezone-naive")
+        resolved_all_day = all_day if all_day is not None else series.all_day
+        if due_time is None and not resolved_all_day:
+            raise BadRequestError(_TIMED_WITHOUT_TIME)
+        await self._series_operations.update(
+            user_id,
+            series.id,
+            title=title,
+            description=description,
+            priority=priority,
+            starts_on=due_date,
+            time_of_day=due_time if isinstance(due_time, time) else None,
+            all_day=all_day,
+            timezone=timezone,
+            repeat=repeat if isinstance(repeat, RepeatRule) else None,
+            project_id=project_id,
+            label_ids=label_ids,
+            reminders_enabled=reminders_enabled,
+            reminders=reminders,
+            now=now,
+        )
+        if repeat is None:
+            await self._series_operations.detach_all(user_id, series.id, now)
+        refreshed = await self._repository.get_task(user_id, task.id)
+        if refreshed is None:
+            refreshed = task
+        await self._unit_of_work.flush()
+        return await self._details.detail(user_id, refreshed)
+
+    async def uncomplete(
+        self,
+        user_id: int,
+        task_id: int,
+        now: datetime | None = None,
+    ) -> TaskDetail:
+        """
+        Reopen a task and rebuild its reminder slots from the current state.
+
+        Purpose:
+            Clear completion and restore delivery without recreating a
+            soft-deleted series or reviving a detached locked task.
 
         Args:
             user_id: Owner identifier.
             task_id: Task identifier.
+            now: Current instant. Defaults to the service clock.
 
         Returns:
             TaskDetail: The reopened task detail.
 
         Raises:
-            BadRequestError: If the task was completed and its ``due_at`` is
-                at or before the current instant; or, when a soft-deleted
-                series is recreated, if its schedule is invalid, its start
-                date or generation range is unsupported, the stored user
-                timezone is invalid, or the task project is archived.
-            NotFoundError: If the task does not exist for this user, its
-                referenced series does not exist, or the recreated series
-                project or label does not exist for this user.
+            BadRequestError: If the task was completed and its ``due_at`` is at
+                or before the current instant.
+            NotFoundError: If the task does not exist for this user.
 
         Notes:
-            - Clears ``completed_at``, persists it with ``save_task``, and
-              recomputes each reminder's next slot.
-            - The guard compares ``due_at`` with the current instant: a due
-              moment at or before now is rejected for every completed task,
-              including instances of an active series; only a future due
-              moment is reopened.
-            - A completed task of a soft-deleted series is reattached through
-              ``SeriesOperations.create_from_task`` to a new series that copies
-              the old ``frequency`` and ``interval_days``; the new series has
-              ``ends_on`` set to ``None``, does not duplicate the current due
-              slot, and generates future instances by the normal series rules.
-              The old soft-deleted series row remains deleted as history.
-            - Series recreation still requires a future due moment.
-            - A before-due moment already in the past stays disabled.
-            - A task that was not completed skips the due-moment guard and
-              series recreation.
-            - For a series task the series row is locked before the task row;
-              one-off tasks lock only the task row.
-            - Does not commit.
+            - A completed task of a soft-deleted series stays historical; no
+              replacement template is created.
+            - Missed slots are not backfilled.
+            - Locks the task row and does not commit.
         """
-        task, series = await self._lock_update_target(
-            user_id,
-            task_id,
-            include_deleted_series=True,
-        )
-        now = self._clock()
+        resolved_now = now if now is not None else self._clock()
+        task, _series = await self._lock_update_target(user_id, task_id)
         was_completed = task.completed_at is not None
-        if was_completed and task.due_at <= now:
+        if was_completed and task.due_at <= resolved_now:
             raise BadRequestError(
                 _PAST_DUE_DATE,
                 description=_PAST_DUE_DATE_DESCRIPTION,
@@ -575,7 +597,11 @@ class TaskMutationService:
         task.completed_at = None
         for reminder in await self._reminder_repository.list_task_reminders(user_id, task.id):
             try:
-                next_run_at = rebuild_reminder_slot(reminder, due_at=task.due_at, now=now)
+                next_run_at = rebuild_reminder_slot(
+                    reminder,
+                    due_at=task.due_at,
+                    now=resolved_now,
+                )
             except ReminderConfigurationError as error:
                 raise BadRequestError(str(error)) from error
             await self._reminder_repository.update_reminder_next_run_at(
@@ -583,67 +609,87 @@ class TaskMutationService:
                 next_run_at,
             )
         await self._repository.save_task(task)
-        if was_completed and series is not None and series.deleted_at is not None:
-            await self._series_operations.create_from_task(
-                user_id,
-                task,
-                frequency=SeriesFrequency(series.frequency),
-                interval_days=series.interval_days,
-            )
         await self._unit_of_work.flush()
         return await self._details.detail(user_id, task)
 
-    async def delete(self, user_id: int, task_id: int) -> None:
+    async def delete(
+        self,
+        user_id: int,
+        task_id: int,
+        *,
+        scope: DeletionScope | None = None,
+        now: datetime | None = None,
+    ) -> None:
         """
-        Delete a task according to the recurrence-aware deletion matrix.
+        Delete a task according to its recurrence and deletion scope.
 
         Purpose:
-            Remove the requested task while preserving history and, for an
-            active series, stopping the whole schedule.
+            Remove a one-off row, hide one series occurrence, truncate a series
+            permanently, or delete all materialized history.
 
         Args:
             user_id: Owner identifier.
             task_id: Task identifier.
+            scope: ``this``, ``this_and_following``, or ``all`` for a series
+                occurrence; ``None`` for a one-off.
+            now: Current instant. Defaults to the service clock.
 
         Returns:
             None: The deletion stays in the current unit of work.
 
         Raises:
-            NotFoundError: If the task or its referenced series does not exist
-                for this user.
+            NotFoundError: If the task or its series does not exist for this
+                user.
+            BadRequestError: If a series occurrence lacks a scope, or a
+                truncation date is off the recurrence grid and not retained
+                history after a repeat-end narrowing.
 
         Notes:
-            - Any task of an active series delegates to
-              ``SeriesOperations.delete`` with this task as the target,
-              regardless of the task's completion state.
-            - That call soft-deletes the series, physically deletes all future
-              incomplete instances, and soft-deletes the selected completed or
-              overdue task when it survives hard deletion.
-            - A one-off task or a task whose series is soft-deleted is
-              soft-deleted individually with its deliveries cancelled.
-            - For a series task the series row is locked before the task row;
-              one-off tasks lock only the task row.
-            - Does not commit.
+            - ``this`` uses ``original_occurrence_on`` and adds an exclusion so
+              the virtual occurrence never returns.
+            - Deleting a moved occurrence never hides the normal occurrence on
+              its new due date.
+            - ``this_and_following`` delegates to series truncation; the first
+              occurrence is equivalent to ``all``.
+            - ``all`` ignores grid and exclusion state.
+            - Cancels reminder slots and deliveries for affected rows.
+            - Locks the series row before the task row and does not commit.
         """
+        resolved_now = now if now is not None else self._clock()
         task, series = await self._lock_update_target(user_id, task_id)
-        if series is not None:
-            await self._series_operations.delete(
+        if series is None:
+            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+            await self._repository.soft_delete_task(task, resolved_now, uuid4())
+            await self._unit_of_work.flush()
+            return
+        if scope is None:
+            raise BadRequestError(_DELETION_SCOPE_REQUIRED)
+        resolved_scope = DeletionScope(scope)
+        occurrence_on = task.original_occurrence_on or task.due_date
+        if resolved_scope is DeletionScope.THIS:
+            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+            await self._repository.soft_delete_task(task, resolved_now, uuid4())
+            await self._series_repository.add_exclusion(
                 user_id,
                 series.id,
-                target_task_id=task.id,
+                occurrence_on,
+            )
+            await self._unit_of_work.flush()
+            return
+        if resolved_scope is DeletionScope.THIS_AND_FOLLOWING:
+            await self._series_operations.truncate(
+                user_id,
+                series.id,
+                occurrence_on,
+                resolved_now,
             )
             return
-        now = self._clock()
-        await self._reminder_repository.cancel_task_reminders(user_id, task.id)
-        await self._repository.soft_delete_task(task, now, uuid4())
-        await self._unit_of_work.flush()
+        await self._series_operations.delete(user_id, series.id, resolved_now)
 
     async def _lock_update_target(
         self,
         user_id: int,
         task_id: int,
-        *,
-        include_deleted_series: bool = False,
     ) -> tuple[Task, TaskSeries | None]:
         """
         Lock the update targets in the canonical series-before-task order.
@@ -656,14 +702,11 @@ class TaskMutationService:
         Args:
             user_id: Owner identifier.
             task_id: Task identifier.
-            include_deleted_series: When ``True``, return a soft-deleted series
-                instead of collapsing it to ``None``, so the caller can recreate
-                its schedule. Defaults to ``False``.
 
         Returns:
             tuple[Task, TaskSeries | None]: The locked task and its locked
-                series, or ``None`` when the task is one-off or its soft-deleted
-                series is omitted by ``include_deleted_series``.
+                active series, or ``None`` when the task is one-off or its
+                series is soft-deleted.
 
         Raises:
             NotFoundError: If the task or a referenced series does not exist
@@ -672,11 +715,8 @@ class TaskMutationService:
         Notes:
             - Reads the task without a lock to discover its series, locks the
               series row even when soft-deleted, then locks the task row.
-            - By default a soft-deleted series is returned as ``None`` so
-              callers treat the task as one-off while its history keeps the
-              series reference.
-            - A missing series (integrity violation) still raises not-found.
-            - One-off tasks lock only the task row.
+            - A soft-deleted series is returned as ``None`` so history behaves
+              like a one-off task.
             - Does not commit.
         """
         initial = await self._repository.get_task(user_id, task_id)
@@ -692,156 +732,118 @@ class TaskMutationService:
             )
             if series is None:
                 raise NotFoundError("Series not found")
-            if series.deleted_at is not None and not include_deleted_series:
+            if series.deleted_at is not None:
                 series = None
         task = await self._repository.get_task(user_id, task_id, for_update=True)
         if task is None:
             raise NotFoundError(_TASK_NOT_FOUND)
         return task, series
 
-    async def _update_series_task(
+    def _this_changes(
         self,
-        user_id: int,
-        task: Task,
-        series: TaskSeries,
         *,
         title: str | None,
         description: str | None | UnsetType,
         priority: Priority | None,
-        due_at: datetime | None,
-        project_id: int | None | UnsetType,
+        due_date: date | None,
+        due_time: time | None | UnsetType,
+        all_day: bool | None,
         label_ids: Sequence[int] | None,
         reminders_enabled: bool | None,
         reminders: Sequence[ReminderInput] | None,
-        frequency: SeriesFrequency | None = None,
-        interval_days: int | None = None,
-    ) -> TaskDetail:
+    ) -> dict[str, object]:
         """
-        Apply a task-card edit through the series rule.
+        Build the present-field mapping for ``This task``.
 
         Purpose:
-            Keep series semantics intact when the user edits any instance,
-            including changing its frequency or periodic interval.
+            Preserve the distinction between omitted fields and explicit null
+            values before override application.
 
         Args:
-            user_id: Owner identifier.
-            task: Series instance being edited.
-            series: Series row already locked by the caller.
-            title: New title, or ``None`` when unchanged.
-            description: New description sentinel or value.
-            priority: New priority, or ``None`` when unchanged.
-            due_at: New due instant used to derive a series wall-clock time.
-            project_id: New project sentinel or value.
-            label_ids: New label selection, or ``None`` when unchanged.
-            reminders_enabled: New master toggle, or ``None`` when unchanged.
-            reminders: New reminder rules, or ``None`` when unchanged.
-            frequency: New series frequency, or ``None`` to keep it. Defaults
-                to ``None``.
-            interval_days: New number of days between periodic occurrences, or
-                ``None`` to keep the current interval. Defaults to ``None``.
+            title: New title, or ``None`` when omitted.
+            description: Description sentinel or value.
+            priority: New priority, or ``None`` when omitted.
+            due_date: New local due date, or ``None`` when omitted.
+            due_time: Wall time sentinel or value.
+            all_day: New all-day flag, or ``None`` when omitted.
+            label_ids: New label selection, or ``None`` when omitted.
+            reminders_enabled: New master toggle, or ``None`` when omitted.
+            reminders: New reminder rules, or ``None`` when omitted.
 
         Returns:
-            TaskDetail: The updated representative instance detail.
-
-        Raises:
-            NotFoundError: If the series does not exist for this user.
-            BadRequestError: If an updated field or the frequency/interval pair
-                is invalid.
+            dict[str, object]: Present fields in caller order.
 
         Notes:
-            - A changed due time moves the series ``time_of_day`` in the series
-              timezone; individual detached instances are not supported.
-            - A frequency or interval change regenerates future instances
-              through the series operations.
-            - The series row is locked before the instance row by the caller.
-            - Does not commit.
+            - ``label_ids`` and ``reminders`` are recorded for override
+              bookkeeping but persisted by dedicated repository calls.
         """
-        time_of_day: time | None = None
-        if due_at is not None:
-            validate_task_due_at(due_at)
-            local_due = due_at.astimezone(ZoneInfo(series.timezone))
-            candidate = local_due.timetz().replace(tzinfo=None)
-            if candidate != series.time_of_day:
-                time_of_day = candidate
-        await self._series_operations.update(
-            user_id,
-            series.id,
-            title=title,
-            description=description,
-            priority=priority,
-            frequency=frequency,
-            interval_days=interval_days,
-            time_of_day=time_of_day,
-            project_id=project_id,
-            label_ids=label_ids,
-            reminders_enabled=reminders_enabled,
-            reminders=reminders,
-        )
-        refreshed = await self._repository.get_task(user_id, task.id)
-        if refreshed is None:
-            future_tasks = await self._repository.list_future_series_tasks(
-                series.id,
-                user_id,
-                self._clock(),
-            )
-            refreshed = future_tasks[0] if future_tasks else task
-        return await self._details.detail(user_id, refreshed)
+        changes: dict[str, object] = {}
+        if title is not None:
+            changes["title"] = title
+        if not isinstance(description, UnsetType):
+            changes["description"] = description
+        if priority is not None:
+            changes["priority"] = priority
+        if due_date is not None:
+            changes["due_date"] = due_date
+        if not isinstance(due_time, UnsetType):
+            changes["due_time"] = due_time
+        if all_day is not None:
+            changes["all_day"] = all_day
+        if label_ids is not None:
+            changes["label_ids"] = tuple(label_ids)
+        if reminders_enabled is not None:
+            changes["reminders_enabled"] = reminders_enabled
+        if reminders is not None:
+            changes["reminders"] = tuple(reminders)
+        return changes
 
-    async def _shift_overdue_task(
+    def _validate_deadline(
         self,
-        user_id: int,
-        task: Task,
+        deadline_at: datetime | None,
+        due_date: date,
+        due_at: datetime,
+        timezone: str,
         *,
-        anchor: date,
-        interval_days: int,
-        timezone: ZoneInfo,
-        reminders: Sequence[ReminderInput] | None = None,
+        all_day: bool,
     ) -> None:
         """
-        Move an overdue incomplete task to the next phase-aligned slot.
+        Validate an optional one-off deadline against the final schedule.
 
         Purpose:
-            Keep an overdue task actionable after a recurrence toggle without
-            losing the original local time or series phase.
+            Reject deadlines earlier than the task due moment after all
+            schedule fields have been normalized.
 
         Args:
-            user_id: Owner identifier.
-            task: Task to shift in place.
-            anchor: First phase date used to align the next occurrence.
-            interval_days: Number of local days between occurrences.
-            timezone: Timezone used to derive the local date and time.
-            reminders: Reminder rules from the same update, or ``None`` to
-                rebuild from the task's previous rules. Defaults to ``None``.
+            deadline_at: Optional aware deadline.
+            due_date: Final local due date.
+            due_at: Final aware due instant; end-of-day for all-day tasks.
+            timezone: Task IANA timezone.
+            all_day: Whether the task spans the whole local day.
 
         Returns:
-            None: The changes stay in the current unit of work.
+            None: The deadline is valid or absent.
 
         Raises:
-            BadRequestError: If rebuilding the task reminders fails validation.
+            BadRequestError: If the deadline is naive, out of range, or earlier
+                than the due anchor.
 
         Notes:
-            - No-op when the task is completed or its due time is still in the
-              future.
-            - Preserves the current local wall-clock time in ``timezone``.
-            - Rebuilds the task reminder slots from the new due time, using the
-              supplied rules when present.
-            - Clears reminder slots again when the master toggle is disabled.
-            - Does not commit.
+            - The anchor is ``due_at`` for timed tasks and the start of the
+              local day for all-day tasks.
+            - Performs no writes.
         """
-        now = self._clock()
-        if task.completed_at is not None or task.due_at > now:
+        if deadline_at is None:
             return
-        time_of_day = task.due_at.astimezone(timezone).timetz().replace(tzinfo=None)
-        task.due_at = next_occurrence_after_date(
-            anchor=anchor,
-            interval_days=interval_days,
-            time_of_day=time_of_day,
-            timezone=timezone,
-            now=now,
+        try:
+            require_supported_datetime(deadline_at)
+        except ValueError as error:
+            raise BadRequestError(str(error)) from error
+        anchor = (
+            due_at if not all_day else localize_wall_time(due_date, time.min, ZoneInfo(timezone))
         )
-        await self._rebuild_task_reminders(user_id, task, reminders=reminders)
-        if not task.reminders_enabled:
-            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+        if deadline_at < anchor:
+            raise BadRequestError(_DEADLINE_BEFORE_DUE)
 
     async def _rebuild_task_reminders(
         self,
@@ -849,19 +851,21 @@ class TaskMutationService:
         task: Task,
         *,
         reminders: Sequence[ReminderInput] | None,
+        now: datetime,
     ) -> None:
         """
-        Cancel, delete, and recreate task reminders from the current state.
+        Rebuild task reminder rows and slots from the current state.
 
         Purpose:
-            Apply due-time and reminder-configuration changes without leaving
-            stale slots or duplicate reminder kinds.
+            Apply due-time and reminder-configuration changes using the task's
+            own timezone without leaving stale or duplicate reminder kinds.
 
         Args:
             user_id: Owner identifier.
             task: Task whose reminders change.
             reminders: New reminder rules, or ``None`` to reuse persisted
                 configurations.
+            now: Current instant used as the slot lower bound.
 
         Returns:
             None: The changes stay in the current unit of work.
@@ -870,8 +874,10 @@ class TaskMutationService:
             BadRequestError: If a reminder rule is invalid.
 
         Notes:
-            - Active deliveries are cancelled before the reminder rows are
-              replaced.
+            - Completed tasks and disabled reminder toggles keep rows without
+              active slots.
+            - Active deliveries are cancelled before rows are replaced.
+            - Series-instance reminders are marked single-shot.
             - Does not commit.
         """
         existing = await self._reminder_repository.list_task_reminders(user_id, task.id)
@@ -882,9 +888,9 @@ class TaskMutationService:
                 raise BadRequestError(str(error)) from error
         else:
             configs = tuple(reminder_input_from_row(reminder) for reminder in existing)
-        zone = await self._references.user_timezone(user_id)
-        now = self._clock()
         await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+        if not task.reminders_enabled:
+            return
         await self._reminder_repository.delete_task_reminders(user_id, task.id)
         for config in configs:
             try:
@@ -893,10 +899,14 @@ class TaskMutationService:
                     user_id=user_id,
                     task_id=task.id,
                     due_at=task.due_at,
-                    timezone_name=zone.key,
+                    timezone_name=task.timezone,
                     now=now,
                 )
             except ReminderConfigurationError as error:
                 raise BadRequestError(str(error)) from error
-            if row is not None:
-                await self._reminder_repository.add_reminder(row)
+            if row is None:
+                continue
+            row.single_shot = task.series_id is not None
+            if task.completed_at is not None:
+                row.next_run_at = None
+            await self._reminder_repository.add_reminder(row)

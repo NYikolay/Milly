@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from backend.application.ports.collaborators import ProjectReader
 from backend.application.ports.task_management import (
+    ProjectRepository,
     ReminderRepository,
     SeriesRepository,
     TaskRepository,
@@ -15,6 +16,9 @@ from backend.application.ports.unit_of_work import UnitOfWork
 from backend.application.task_management.occurrence_catalog import (
     OCCURRENCE_READ_HORIZON_DAYS,
     OccurrenceCatalog,
+)
+from backend.application.task_management.occurrence_materializer import (
+    OccurrenceMaterializer,
 )
 from backend.application.task_management.series import SeriesService
 from backend.application.task_management.task_details import TaskDetails
@@ -72,6 +76,7 @@ class TaskService:
         *,
         series_repository: SeriesRepository | None = None,
         series_service: SeriesService | None = None,
+        occurrence_materializer: OccurrenceMaterializer | None = None,
     ) -> None:
         """
         Initialize the service with persistence, collaborators, and time ports.
@@ -93,6 +98,9 @@ class TaskService:
                 the aggregate task repository for compatibility with test
                 doubles.
             series_service: Series template creation for recurring tasks.
+            occurrence_materializer: Completion primitive for materialized
+                series occurrences; defaults to a materializer over the supplied
+                ports.
 
         Notes:
             - The service never commits; the request unit of work owns the
@@ -117,6 +125,16 @@ class TaskService:
             details,
         )
         self._series_service = series_service
+        self._materializer = (
+            occurrence_materializer
+            if occurrence_materializer is not None
+            else OccurrenceMaterializer(
+                resolved_series_repository,
+                repository,
+                reminder_repository,
+                cast(ProjectRepository, project_reader),
+            )
+        )
 
     async def list(
         self,
@@ -433,16 +451,31 @@ class TaskService:
             NotFoundError: If the task does not exist for this user.
 
         Notes:
-            - Sets ``completed_at`` to the current instant and persists it with
-              ``save_task``.
+            - A materialized series occurrence is completed through
+              ``OccurrenceMaterializer`` so the series row is locked before the
+              occurrence row and repeated calls are idempotent.
+            - A one-off task is already completed idempotently in place.
             - Clears reminder slots and cancels pending, failed, and sending
               deliveries for this task only.
             - Locks the task row and does not commit.
         """
+        task = await self._require_task(user_id, task_id)
+        now = self._clock()
+        if task.series_id is not None and task.original_occurrence_on is not None:
+            completed = await self._materializer.materialize_occurrence(
+                user_id,
+                task.series_id,
+                task.original_occurrence_on,
+                completed=True,
+                reminder_mode="none",
+                now=now,
+            )
+            return await self._details.detail(user_id, completed)
         task = await self._require_task(user_id, task_id, for_update=True)
-        task.completed_at = self._clock()
-        await self._reminder_repository.cancel_task_reminders(user_id, task.id)
-        await self._repository.save_task(task)
+        if task.completed_at is None:
+            task.completed_at = now
+            await self._reminder_repository.cancel_task_reminders(user_id, task.id)
+            await self._repository.save_task(task)
         await self._unit_of_work.flush()
         return await self._details.detail(user_id, task)
 

@@ -6,8 +6,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from backend.application.task_management.occurrence_materializer import (
+    OccurrenceMaterializer,
+)
 from backend.application.task_management.series import SeriesService
 from backend.application.task_management.task_details import TaskDetails
+from backend.application.task_management.task_mutations import TaskMutationService
 from backend.application.task_management.task_references import TaskReferences
 from backend.application.task_management.tasks import (
     TaskFilters,
@@ -15,8 +19,14 @@ from backend.application.task_management.tasks import (
     TaskService,
 )
 from backend.core.errors import BadRequestError, ErrorCode, NotFoundError
-from backend.domain.entities import TaskSeriesExclusion
-from backend.domain.enums import Priority, ReminderKind, RepeatEndType, RepeatPeriod
+from backend.domain.entities import Task, TaskSeries, TaskSeriesExclusion
+from backend.domain.enums import (
+    EditScope,
+    Priority,
+    ReminderKind,
+    RepeatEndType,
+    RepeatPeriod,
+)
 from backend.domain.task_management.models import (
     ReminderInput,
     RepeatEnd,
@@ -49,6 +59,8 @@ def make_references(repository: FakeTaskManagementRepository) -> TaskReferences:
 
 def make_series_service(
     repository: FakeTaskManagementRepository,
+    *,
+    clock: Callable[[], datetime] = fixed_now,
 ) -> SeriesService:
     """Build the real series service over the fake repository ports."""
     references = make_references(repository)
@@ -58,7 +70,7 @@ def make_series_service(
         repository,
         references,
         repository,
-        clock=fixed_now,
+        clock=clock,
     )
 
 
@@ -66,6 +78,7 @@ def make_service(
     repository: FakeTaskManagementRepository,
     *,
     clock: Callable[[], datetime] = fixed_now,
+    materializer: OccurrenceMaterializer | None = None,
 ) -> TaskService:
     """Build the task service with the real series service over fake ports."""
     references = make_references(repository)
@@ -78,7 +91,69 @@ def make_service(
         details,
         repository,
         series_service=make_series_service(repository),
+        occurrence_materializer=materializer,
         clock=clock,
+    )
+
+
+def make_mutation_service(
+    repository: FakeTaskManagementRepository,
+    *,
+    clock: Callable[[], datetime] = fixed_now,
+) -> TaskMutationService:
+    """Build the task mutation service with the real series service over fakes."""
+    references = make_references(repository)
+    details = TaskDetails(repository, repository, repository, repository)
+    return TaskMutationService(
+        repository,
+        repository,
+        repository,
+        references,
+        details,
+        make_series_service(repository, clock=clock),
+        repository,
+        clock=clock,
+    )
+
+
+def make_occurrence(
+    repository: FakeTaskManagementRepository,
+    series: TaskSeries,
+    occurrence_on: date,
+    *,
+    due_date: date | None = None,
+    **overrides: object,
+) -> Task:
+    """Insert one materialized occurrence for a daily-ish fake series."""
+    series_time = series.time_of_day or time(9, 0)
+    zone = ZoneInfo(series.timezone)
+    resolved_due_date = due_date if due_date is not None else occurrence_on
+    if series.all_day:
+        due_at = localize_wall_time(
+            resolved_due_date,
+            time(23, 59, 59, 999999),
+            zone,
+        )
+        due_time = None
+    else:
+        due_at = localize_wall_time(resolved_due_date, series_time, zone)
+        due_time = series_time
+    return repository.insert_task(
+        make_task(
+            user_id=USER_ID,
+            series_id=series.id,
+            original_occurrence_on=occurrence_on,
+            due_date=resolved_due_date,
+            due_time=due_time,
+            due_at=due_at,
+            all_day=series.all_day,
+            timezone=series.timezone,
+            title=series.title,
+            description=series.description,
+            priority=series.priority,
+            reminders_enabled=series.reminders_enabled,
+            **overrides,
+        )
     )
 
 
@@ -1442,3 +1517,540 @@ async def test_complete_materialized_series_occurrence_cancels_deliveries() -> N
     assert reminder.next_run_at is None
     assert delivery.status == "cancelled"
     assert len(repository.tasks) == 1
+
+
+class RecordingMaterializer:
+    """Occurrence materializer double that records delegated completion calls."""
+
+    def __init__(self, inner: OccurrenceMaterializer) -> None:
+        """Wrap a real materializer and keep call arguments for assertions."""
+        self._inner = inner
+        self.calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
+
+    async def materialize_occurrence(self, *args: object, **kwargs: object) -> object:
+        """Record the delegation and forward to the real materializer."""
+        self.calls.append((args, kwargs))
+        return await self._inner.materialize_occurrence(*args, **kwargs)  # type: ignore[arg-type]
+
+
+async def test_this_task_content_updates_only_selected_task_and_records_overrides() -> None:
+    """A this-task content edit leaves the template and siblings untouched."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            description="Template",
+        )
+    )
+    selected = make_occurrence(repository, series, date(2026, 11, 20))
+    sibling = make_occurrence(repository, series, date(2026, 11, 21))
+    service = make_mutation_service(repository)
+
+    detail = await service.update(
+        USER_ID,
+        selected.id,
+        scope=EditScope.THIS,
+        title="Custom",
+        description="Local only",
+        now=fixed_now(),
+    )
+
+    assert detail.task.title == "Custom"
+    assert detail.task.description == "Local only"
+    assert selected.overridden_fields == ["title", "description"]
+    assert sibling.title == series.title
+    assert sibling.description == series.description
+    assert series.title == "Daily"
+    assert series.description == "Template"
+
+
+async def test_this_task_null_override_survives_all_tasks() -> None:
+    """An explicitly cleared description stays local after an all-task edit."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    selected = make_occurrence(repository, series, date(2026, 11, 20))
+    sibling = make_occurrence(repository, series, date(2026, 11, 21))
+    service = make_mutation_service(repository)
+
+    await service.update(
+        USER_ID,
+        selected.id,
+        scope=EditScope.THIS,
+        description=None,
+        now=fixed_now(),
+    )
+    await service.update(
+        USER_ID,
+        selected.id,
+        scope=EditScope.ALL,
+        description="All description",
+        now=fixed_now(),
+    )
+
+    assert selected.description is None
+    assert "description" in selected.overridden_fields
+    assert sibling.description == "All description"
+    assert series.description == "All description"
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["title", "description", "priority", "label_ids", "reminders_enabled", "reminders"],
+)
+async def test_all_tasks_skips_each_overridden_content_field(field: str) -> None:
+    """Every content field obeys its own per-task override skip."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            reminders_enabled=False,
+        )
+    )
+    selected = make_occurrence(
+        repository,
+        series,
+        date(2026, 11, 20),
+        overridden_fields=[field],
+    )
+    sibling = make_occurrence(repository, series, date(2026, 11, 21))
+    service = make_mutation_service(repository)
+    changes: dict[str, object] = {}
+
+    if field == "title":
+        selected.title = "Local title"
+        changes["title"] = "All title"
+        expected_selected: object = "Local title"
+        expected_sibling: object = "All title"
+    elif field == "description":
+        selected.description = "Local description"
+        changes["description"] = "All description"
+        expected_selected = "Local description"
+        expected_sibling = "All description"
+    elif field == "priority":
+        selected.priority = Priority.URGENT_IMPORTANT.value
+        changes["priority"] = Priority.NEITHER
+        expected_selected = Priority.URGENT_IMPORTANT.value
+        expected_sibling = Priority.NEITHER.value
+    elif field == "label_ids":
+        local_label = repository.insert_label(make_label(label_id=1, name="Local"))
+        all_label = repository.insert_label(make_label(label_id=2, name="All"))
+        repository.series_labels.add((series.id, local_label.id))
+        repository.task_labels.add((selected.id, local_label.id))
+        repository.task_labels.add((sibling.id, local_label.id))
+        changes["label_ids"] = (all_label.id,)
+        expected_selected = [local_label]
+        expected_sibling = [all_label]
+    elif field == "reminders_enabled":
+        selected.reminders_enabled = False
+        changes["reminders_enabled"] = True
+        expected_selected = False
+        expected_sibling = True
+    else:
+        series.reminders_enabled = True
+        selected.reminders_enabled = True
+        sibling.reminders_enabled = True
+        repository.insert_reminder(make_reminder(series_id=series.id, offset_minutes=30))
+        local_reminder = repository.insert_reminder(
+            make_reminder(task_id=selected.id, offset_minutes=5)
+        )
+        repository.insert_reminder(make_reminder(task_id=sibling.id, offset_minutes=5))
+        changes["reminders"] = (ReminderInput(ReminderKind.BEFORE_DUE, offset_minutes=45),)
+        expected_selected = [local_reminder]
+        expected_sibling = 45
+
+    await service.update(
+        USER_ID,
+        selected.id,
+        scope=EditScope.ALL,
+        now=fixed_now(),
+        **changes,
+    )
+
+    if field == "label_ids":
+        assert await repository.list_task_labels(USER_ID, selected.id) == expected_selected
+        assert await repository.list_task_labels(USER_ID, sibling.id) == expected_sibling
+        assert await repository.list_series_labels(USER_ID, series.id) == expected_sibling
+    elif field == "reminders":
+        selected_reminders = await repository.list_task_reminders(USER_ID, selected.id)
+        sibling_reminders = await repository.list_task_reminders(USER_ID, sibling.id)
+        template_reminders = await repository.list_series_reminders(USER_ID, series.id)
+        assert [reminder.offset_minutes for reminder in selected_reminders] == [5]
+        assert [reminder.offset_minutes for reminder in sibling_reminders] == [45]
+        assert [reminder.offset_minutes for reminder in template_reminders] == [45]
+    else:
+        attribute = field
+        assert getattr(selected, attribute) == expected_selected
+        assert getattr(sibling, attribute) == expected_sibling
+        assert getattr(series, attribute) == expected_sibling
+    assert selected.overridden_fields == [field]
+
+
+async def test_all_tasks_updates_completed_and_overdue_content_but_preserves_dates() -> None:
+    """All-task content reaches completed and overdue rows without moving them."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 1),
+            time_of_day=time(9, 0),
+            timezone="Europe/Berlin",
+        )
+    )
+    completed = make_occurrence(
+        repository,
+        series,
+        date(2026, 11, 1),
+        completed_at=fixed_now() - timedelta(days=2),
+    )
+    overdue = make_occurrence(repository, series, date(2026, 11, 2))
+    completed_before = (
+        completed.completed_at,
+        completed.due_date,
+        completed.due_time,
+        completed.due_at,
+        completed.timezone,
+    )
+    overdue_before = (overdue.due_date, overdue.due_time, overdue.due_at, overdue.timezone)
+    service = make_mutation_service(repository)
+
+    await service.update(
+        USER_ID,
+        overdue.id,
+        scope=EditScope.ALL,
+        title="Renamed",
+        now=fixed_now(),
+    )
+
+    assert completed.title == "Renamed"
+    assert overdue.title == "Renamed"
+    assert series.title == "Renamed"
+    assert (
+        completed.completed_at,
+        completed.due_date,
+        completed.due_time,
+        completed.due_at,
+        completed.timezone,
+    ) == completed_before
+    assert (overdue.due_date, overdue.due_time, overdue.due_at, overdue.timezone) == overdue_before
+
+
+async def test_this_task_rejects_repeat_project_and_timezone() -> None:
+    """A this-task edit refuses series-only fields with exact messages."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    selected = make_occurrence(repository, series, date(2026, 11, 20))
+    service = make_mutation_service(repository)
+
+    for kwargs, message in (
+        ({"repeat": daily_repeat()}, "Recurrence can only be changed for all tasks"),
+        ({"project_id": None}, "Project can only be changed for all tasks"),
+        ({"timezone": "UTC"}, "Timezone can only be changed for all tasks"),
+    ):
+        with pytest.raises(BadRequestError) as error:
+            await service.update(
+                USER_ID,
+                selected.id,
+                scope=EditScope.THIS,
+                now=fixed_now(),
+                **kwargs,
+            )
+        assert error.value.message == message
+
+
+async def test_this_task_rejects_deadline_on_recurring() -> None:
+    """A recurring occurrence cannot carry a deadline."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    selected = make_occurrence(repository, series, date(2026, 11, 20))
+    service = make_mutation_service(repository)
+
+    with pytest.raises(BadRequestError) as error:
+        await service.update(
+            USER_ID,
+            selected.id,
+            scope=EditScope.THIS,
+            deadline_at=fixed_now() + timedelta(days=1),
+            now=fixed_now(),
+        )
+
+    assert error.value.message == "Recurring tasks do not accept a deadline"
+
+
+async def test_all_tasks_schedule_changes_future_virtuals_only() -> None:
+    """All-task schedule edits move the template and reset the watermark only."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 1),
+            time_of_day=time(9, 0),
+            timezone="UTC",
+            materialized_through=fixed_now() - timedelta(days=3),
+        )
+    )
+    task = make_occurrence(repository, series, date(2026, 11, 1))
+    original_due = (task.due_date, task.due_time, task.due_at, task.timezone)
+    service = make_mutation_service(repository)
+
+    await service.update(
+        USER_ID,
+        task.id,
+        scope=EditScope.ALL,
+        due_date=date(2026, 11, 20),
+        due_time=time(10, 30),
+        timezone="Europe/Berlin",
+        now=fixed_now(),
+    )
+
+    assert series.starts_on == date(2026, 11, 20)
+    assert series.time_of_day == time(10, 30)
+    assert series.timezone == "Europe/Berlin"
+    assert series.materialized_through == fixed_now()
+    assert (task.due_date, task.due_time, task.due_at, task.timezone) == original_due
+
+
+async def test_all_tasks_project_changes_all_tasks_and_template() -> None:
+    """An all-task project edit moves the template and every instance."""
+    repository = FakeTaskManagementRepository()
+    first = repository.insert_project(make_project(project_id=1, name="First"))
+    second = repository.insert_project(make_project(project_id=2, name="Second"))
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            project_id=first.id,
+        )
+    )
+    task = make_occurrence(repository, series, date(2026, 11, 20))
+    service = make_mutation_service(repository)
+
+    await service.update(
+        USER_ID,
+        task.id,
+        scope=EditScope.ALL,
+        project_id=second.id,
+        now=fixed_now(),
+    )
+
+    assert series.project_id == second.id
+    assert task.project_id == second.id
+
+
+async def test_stop_repeating_detaches_all_and_locks() -> None:
+    """An all-task repeat=null detaches history, locks it, and deletes the template."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    open_task = make_occurrence(repository, series, date(2026, 11, 20))
+    completed_task = make_occurrence(
+        repository,
+        series,
+        date(2026, 11, 21),
+        completed_at=fixed_now() - timedelta(days=1),
+    )
+    service = make_mutation_service(repository)
+
+    detail = await service.update(
+        USER_ID,
+        open_task.id,
+        scope=EditScope.ALL,
+        repeat=None,
+        title="Stopped",
+        now=fixed_now(),
+    )
+
+    for task in (open_task, completed_task):
+        assert task.series_id is None
+        assert task.original_occurrence_on is None
+        assert task.overridden_fields == []
+        assert task.recurrence_locked is True
+    assert open_task.title == "Stopped"
+    assert series.deleted_at == fixed_now()
+    assert detail.task.series_id is None
+    assert detail.repeat is None
+
+
+async def test_one_off_to_recurring_attaches_first_occurrence() -> None:
+    """A repeat rule converts a one-off into a series without losing completion."""
+    repository = FakeTaskManagementRepository()
+    completed_at = fixed_now() - timedelta(days=1)
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            user_id=USER_ID,
+            due_date=date(2026, 11, 20),
+            due_time=time(9, 0),
+            due_at=localize_wall_time(
+                date(2026, 11, 20),
+                time(9, 0),
+                ZoneInfo("UTC"),
+            ),
+            completed_at=completed_at,
+        )
+    )
+    service = make_mutation_service(repository)
+
+    detail = await service.update(
+        USER_ID,
+        task.id,
+        repeat=daily_repeat(),
+        now=fixed_now(),
+    )
+
+    series = repository.series[task.series_id]
+    assert len(repository.series) == 1
+    assert task.series_id is not None
+    assert task.original_occurrence_on == date(2026, 11, 20)
+    assert task.overridden_fields == []
+    assert task.completed_at == completed_at
+    assert series.materialized_through == fixed_now()
+    assert detail.repeat == daily_repeat()
+    assert detail.task.completed_at == completed_at
+
+
+async def test_locked_task_cannot_become_recurring() -> None:
+    """A detached locked task rejects a new repeat rule with the exact message."""
+    repository = FakeTaskManagementRepository()
+    task = repository.insert_task(make_task(task_id=1, user_id=USER_ID, recurrence_locked=True))
+    service = make_mutation_service(repository)
+
+    with pytest.raises(BadRequestError) as error:
+        await service.update(USER_ID, task.id, repeat=daily_repeat(), now=fixed_now())
+
+    assert error.value.message == "This task cannot be made recurring again"
+
+
+async def test_one_off_to_recurring_rejects_remaining_deadline() -> None:
+    """A one-off with a deadline cannot become recurring until it is cleared."""
+    repository = FakeTaskManagementRepository()
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            user_id=USER_ID,
+            deadline_at=fixed_now() + timedelta(days=2),
+        )
+    )
+    service = make_mutation_service(repository)
+
+    with pytest.raises(BadRequestError) as error:
+        await service.update(USER_ID, task.id, repeat=daily_repeat(), now=fixed_now())
+
+    assert error.value.message == "Recurring tasks do not accept a deadline"
+
+
+async def test_uncomplete_does_not_recreate_soft_deleted_series() -> None:
+    """Reopening a historical series task never creates a replacement template."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+            deleted_at=fixed_now() - timedelta(days=1),
+        )
+    )
+    task = make_occurrence(
+        repository,
+        series,
+        date(2026, 11, 20),
+        completed_at=fixed_now() - timedelta(days=1),
+    )
+    service = make_mutation_service(repository)
+
+    detail = await service.uncomplete(USER_ID, task.id, now=fixed_now())
+
+    assert detail.task.completed_at is None
+    assert len(repository.series) == 1
+    assert repository.series[series.id].deleted_at is not None
+
+
+async def test_locked_task_stays_one_off_after_uncomplete() -> None:
+    """A detached locked task reopens without reviving recurrence."""
+    repository = FakeTaskManagementRepository()
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            user_id=USER_ID,
+            due_date=date(2026, 11, 20),
+            due_time=time(9, 0),
+            due_at=localize_wall_time(
+                date(2026, 11, 20),
+                time(9, 0),
+                ZoneInfo("UTC"),
+            ),
+            recurrence_locked=True,
+            completed_at=fixed_now() - timedelta(days=1),
+        )
+    )
+    service = make_mutation_service(repository)
+
+    detail = await service.uncomplete(USER_ID, task.id, now=fixed_now())
+
+    assert detail.task.series_id is None
+    assert detail.task.recurrence_locked is True
+    assert repository.series == {}
+
+
+async def test_complete_open_persisted_row_sets_completed_at() -> None:
+    """Completion delegates an open series row to the materializer and is idempotent."""
+    repository = FakeTaskManagementRepository()
+    series = repository.insert_series(
+        make_series(
+            series_id=1,
+            user_id=USER_ID,
+            starts_on=date(2026, 11, 20),
+            time_of_day=time(9, 0),
+        )
+    )
+    task = make_occurrence(repository, series, date(2026, 11, 20))
+    recording = RecordingMaterializer(
+        OccurrenceMaterializer(repository, repository, repository, repository)
+    )
+    times = iter([fixed_now(), fixed_now() + timedelta(hours=2)])
+    service = make_service(repository, clock=lambda: next(times), materializer=recording)
+
+    first = await service.complete(USER_ID, task.id)
+    second = await service.complete(USER_ID, task.id)
+
+    assert first.task.completed_at == fixed_now()
+    assert second.task.completed_at == fixed_now()
+    assert len(recording.calls) == 2
+    assert recording.calls[0][1]["completed"] is True
