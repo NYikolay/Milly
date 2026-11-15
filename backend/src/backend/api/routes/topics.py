@@ -11,14 +11,13 @@ from backend.core.errors import ErrorCode
 router = StandardizedAPIRouter(prefix="/topics", tags=["topics"])
 
 _LIST_ERRORS = {
-    ErrorCode.UNAUTHORIZED: (
-        "The bearer token or bot signature is missing or invalid, "
-        "or the user has no Telegram profile."
-    ),
+    ErrorCode.UNAUTHORIZED: "The bearer token or bot signature is missing or invalid.",
 }
 _CREATE_ERRORS = {
     **_LIST_ERRORS,
-    ErrorCode.CONFLICT: "A topic with the requested name already exists for the user.",
+    ErrorCode.CONFLICT: (
+        "A topic with the requested name or Telegram thread is already registered for the user."
+    ),
 }
 
 
@@ -85,7 +84,7 @@ async def create_topic(
         UnauthorizedError (HTTP 401): If the request is not authenticated or
             the user has no Telegram profile.
         ConflictError (HTTP 409): If the user already registered this topic
-            name.
+            name or the Telegram thread is already registered.
 
     Notes:
         - ``telegram_profile_id`` is derived from the authenticated user, never

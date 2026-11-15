@@ -91,7 +91,13 @@ class TopicRepository(Protocol):
         Returns:
             UserTopic: The flushed topic with its generated identifier.
 
+        Raises:
+            ConflictError: If the user already registered this topic name or
+                the Telegram thread is already registered.
+
         Notes:
+            - Implementations must translate the name and Telegram-thread
+              unique violations into ``ConflictError``.
             - Flushes but does not commit.
         """
         ...

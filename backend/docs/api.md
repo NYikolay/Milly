@@ -2244,8 +2244,16 @@ Backend не вызывает `createForumTopic`.
 - `POST /api/v1/topics` — сохранить топик; тело содержит `name`
   (`reminder`, `finance`, `support`, `tasks`, `workspaces`), `chat_id`,
   `message_thread_id` и опциональные `icon_color` / `icon_custom_emoji_id`.
-- `GET /api/v1/topics` — вернуть топики текущего пользователя.
-- Повторный `name` для того же пользователя возвращает `409 conflict`.
+- `GET /api/v1/topics` — вернуть топики текущего пользователя,
+  упорядоченные по `(name, id)`.
+- Повторный `name` для того же пользователя или уже зарегистрированный
+  Telegram-тред (`chat_id`, `message_thread_id`) возвращает `409 conflict`.
 - `chat_id` может быть отрицательным для супергрупп; `message_thread_id`
   всегда больше нуля.
+- `icon_color` принимает одно из шести значений Bot API: `7322096` (blue),
+  `16766590` (yellow), `13338331` (purple), `9367192` (green), `16749490`
+  (pink), `16478047` (red).
+- `icon_custom_emoji_id` — строка из ASCII-цифр длиной от 1 до 32 символов.
+- `POST` без Telegram-профиля у пользователя возвращает `401`, некорректные
+  поля — `422`.
 - `telegram_profile_id` определяется сервером по текущему пользователю.

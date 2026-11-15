@@ -5,12 +5,19 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.core.errors import ConflictError
 from backend.domain.entities import UserTopic
 from backend.infrastructure.persistence.sqlalchemy.mappers import topic_to_entity
 from backend.models.telegram_profile import TelegramProfile as TelegramProfileRow
 from backend.models.user_topic import UserTopic as UserTopicRow
+
+_USER_NAME_CONSTRAINT = "uq_user_topics_user_id_name"
+_THREAD_CONSTRAINT = "uq_user_topics_chat_id_message_thread_id"
+_TOPIC_EXISTS = "Topic already exists"
+_THREAD_EXISTS = "Telegram thread already registered"
 
 
 class SqlAlchemyTopicRepository:
@@ -119,14 +126,30 @@ class SqlAlchemyTopicRepository:
         Returns:
             UserTopic: The flushed topic with its generated identifier.
 
+        Raises:
+            ConflictError: If the user already registered this topic name or
+                the Telegram thread is already registered.
+
         Notes:
-            - Inserts a fresh ORM row and never copies the transient domain
-              identifier, so the database identity generates the key.
+            - Inserts a fresh ORM row inside a savepoint and never copies the
+              transient domain identifier, so the database identity generates
+              the key.
+            - Translates the two table unique-constraint violations into
+              conflicts; other integrity errors propagate unchanged.
             - Flushes but does not commit.
         """
         row = _new_topic_row(topic)
-        self._session.add(row)
-        await self._session.flush()
+        try:
+            async with self._session.begin_nested():
+                self._session.add(row)
+                await self._session.flush()
+        except IntegrityError as exc:
+            constraint = getattr(exc.orig, "constraint_name", None)
+            if constraint == _USER_NAME_CONSTRAINT:
+                raise ConflictError(_TOPIC_EXISTS) from exc
+            if constraint == _THREAD_CONSTRAINT:
+                raise ConflictError(_THREAD_EXISTS) from exc
+            raise
         return topic_to_entity(row)
 
 
