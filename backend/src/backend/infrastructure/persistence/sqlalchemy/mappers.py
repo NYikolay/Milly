@@ -15,6 +15,7 @@ from backend.domain.entities import TaskSeries as TaskSeriesEntity
 from backend.domain.entities import TaskSeriesExclusion as TaskSeriesExclusionEntity
 from backend.domain.entities import TelegramProfile as TelegramProfileEntity
 from backend.domain.entities import User as UserEntity
+from backend.domain.entities import UserTopic as UserTopicEntity
 from backend.models.auth_session import AuthSession as AuthSessionRow
 from backend.models.color_palette import ColorPalette as ColorPaletteRow
 from backend.models.label import Label as LabelRow
@@ -30,6 +31,7 @@ from backend.models.task_series_exclusion import (
 )
 from backend.models.telegram_profile import TelegramProfile as TelegramProfileRow
 from backend.models.user import User as UserRow
+from backend.models.user_topic import UserTopic as UserTopicRow
 
 
 def user_to_entity(row: UserRow) -> UserEntity:
@@ -705,3 +707,31 @@ def apply_exclusion(
     row.series_id = entity.series_id
     row.occurrence_on = entity.occurrence_on
     row.created_at = entity.created_at
+
+
+def topic_to_entity(row: UserTopicRow) -> UserTopicEntity:
+    """
+    Map an ORM user-topic row to a domain topic.
+
+    Purpose:
+        Convert a persistence row into the ORM-free entity consumed by the
+        topic service and API mapper.
+
+    Args:
+        row: SQLAlchemy ``UserTopic`` row.
+
+    Returns:
+        UserTopicEntity: Domain topic populated from persisted columns.
+    """
+    return UserTopicEntity(
+        id=row.id,
+        user_id=row.user_id,
+        telegram_profile_id=row.telegram_profile_id,
+        name=row.name,
+        chat_id=row.chat_id,
+        message_thread_id=row.message_thread_id,
+        icon_color=row.icon_color,
+        icon_custom_emoji_id=row.icon_custom_emoji_id,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
