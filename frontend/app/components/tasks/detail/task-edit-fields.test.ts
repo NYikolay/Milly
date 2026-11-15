@@ -39,14 +39,15 @@ describe("TaskEditFields", () => {
     expect(html).toContain('maxLength="120"');
     expect(html).toContain('maxLength="5000"');
     expect(html).toContain("bg-app-track");
-    expect(html).toContain("rounded-[25px]");
+    expect(html).toContain("rounded-[15px]");
+    expect(html).toContain("text-[16px]");
   });
 
   it("wraps the fields in an app card container", () => {
     const html = renderToStaticMarkup(createElement(Harness, {}));
     const containerTag = html.slice(0, html.indexOf(">") + 1);
 
-    expect(containerTag).toContain("rounded-[25px]");
+    expect(containerTag).toContain("rounded-[20px]");
     expect(containerTag).toContain("bg-app-card");
   });
 

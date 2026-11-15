@@ -23,7 +23,7 @@ import { CONTENT_BOTTOM_PADDING_WITH_FAB } from "~/lib/layout";
 import { projectsQueryOptions } from "~/lib/projects/projects-query";
 import {
   getCompletionError,
-  getPendingTaskId,
+  getPendingTaskKey,
 } from "~/lib/tasks/completion-feedback";
 import { formatZonedToday } from "~/lib/tasks/date-time";
 import type { FiltersStep } from "~/lib/tasks/search-filters";
@@ -38,6 +38,7 @@ import {
   searchFiltersReducer,
 } from "~/lib/tasks/search-filters-reducer";
 import { shouldBlockTaskReactivation } from "~/lib/tasks/task-reactivation";
+import { getTaskTarget, taskPath } from "~/lib/tasks/task-target";
 import { showTaskPastDueToast } from "~/lib/tasks/task-toasts";
 import type { TaskListResponse, TaskResponse } from "~/lib/tasks/types";
 import { useAuth } from "~/providers/auth-provider";
@@ -145,7 +146,7 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
     results?.items ?? [],
     appliedFilters,
   );
-  const pendingTaskId = getPendingTaskId(toggleMutation);
+  const pendingTaskKey = getPendingTaskKey(toggleMutation);
   const completionError = getCompletionError(toggleMutation);
   const previewActive = loaderData.activeFilterPreview;
   const activeFilterCount = previewActive
@@ -163,7 +164,12 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
       return;
     }
 
-    toggleMutation.mutate({ taskId: task.id, nextCompleted });
+    const target = getTaskTarget(task);
+
+    if (target === null) return;
+    if (!nextCompleted && task.id === null) return;
+
+    toggleMutation.mutate({ target, nextCompleted });
   }
 
   function handleAddTask() {
@@ -173,7 +179,7 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
 
   function handleOpenTask(task: TaskResponse) {
     haptics.selection();
-    void navigate(`/tasks/${task.id}`);
+    void navigate(taskPath(task));
   }
 
   function openFilters(step: FiltersStep) {
@@ -224,7 +230,7 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
             projects={projectsQuery.data ?? []}
             timeZone={timeZone}
             now={now}
-            pendingTaskId={pendingTaskId}
+            pendingTaskKey={pendingTaskKey}
             completionError={completionError}
             onToggleTask={handleToggleTask}
             onOpenTask={handleOpenTask}

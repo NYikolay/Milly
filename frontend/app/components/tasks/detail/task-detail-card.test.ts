@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { LabelResponse } from "~/lib/labels/types";
 import type { ProjectResponse } from "~/lib/projects/types";
+import { createPresetRepeat } from "~/lib/tasks/repeat";
 import type { TaskResponse } from "~/lib/tasks/types";
 
 import { TaskDetailCard, type TaskDetailCardProps } from "./task-detail-card";
@@ -19,8 +20,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "16:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T13:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: true,
     labels: [],
@@ -120,7 +130,6 @@ describe("TaskDetailCard", () => {
     expect(html).not.toContain("tag.svg");
     expect(html).toContain("tag-raw.svg");
     expect(html).toContain("folder.svg");
-    expect(html).toContain("chevron-right.svg");
     expect(html).toContain("text-app-accent");
     expect(html).toContain("#40DD82");
     expect(html).not.toContain("<button");
@@ -132,6 +141,7 @@ describe("TaskDetailCard", () => {
     expect(html).toContain('aria-label="Изменить срок"');
     expect(html).toMatch(/<button[^>]*aria-label="Изменить срок"[^>]*>/);
     expect(html).toContain("Срок");
+    expect(html).toContain("chevron-right.svg");
   });
 
   it("keeps the due row non-interactive without a handler", () => {
@@ -266,6 +276,107 @@ describe("TaskDetailCard", () => {
 
     expect(html.match(/tag-raw\.svg/g)?.length).toBe(4);
     expect(html).not.toContain("tag.svg");
+  });
+
+  it("shows an all-day due date without a time", () => {
+    const html = render({
+      task: task({
+        due_at: "2026-11-08T00:00:00.000Z",
+        due_date: "2026-11-08",
+        due_time: null,
+        all_day: true,
+      }),
+    });
+    const dueRow = html.slice(
+      html.indexOf("Срок"),
+      html.indexOf("Напоминание"),
+    );
+
+    expect(dueRow).toContain("Сегодня");
+    expect(dueRow).not.toContain("16:00");
+  });
+
+  it("renders the repeat row with a summary after the due row", () => {
+    const html = render({
+      task: task({ repeat: createPresetRepeat("week") }),
+    });
+
+    expect(html).toContain("Повтор");
+    expect(html).toContain("Каждую неделю");
+    expect(html).toContain("repeat.svg");
+    expect(html.indexOf("Срок")).toBeLessThan(html.indexOf("Повтор"));
+    expect(html.indexOf("Повтор")).toBeLessThan(html.indexOf("Напоминание"));
+  });
+
+  it("renders the deadline row with a date and time after the due row", () => {
+    const html = render({
+      task: task({ deadline_at: "2026-11-09T13:00:00.000Z" }),
+    });
+
+    expect(html).toContain("Дедлайн");
+    expect(html).toContain("Завтра, 16:00");
+    expect(html).toContain("deadline.svg");
+    expect(html.indexOf("Срок")).toBeLessThan(html.indexOf("Дедлайн"));
+    expect(html.indexOf("Дедлайн")).toBeLessThan(html.indexOf("Напоминание"));
+  });
+
+  it("orders the repeat row before the deadline row", () => {
+    const html = render({
+      task: task({
+        repeat: createPresetRepeat("day"),
+        deadline_at: "2026-11-09T13:00:00.000Z",
+      }),
+    });
+
+    expect(html.indexOf("Повтор")).toBeLessThan(html.indexOf("Дедлайн"));
+  });
+
+  it("keeps the repeat and deadline rows non-interactive", () => {
+    const html = render({
+      task: task({
+        repeat: createPresetRepeat("day"),
+        deadline_at: "2026-11-09T13:00:00.000Z",
+      }),
+      onDueClick: () => {},
+    });
+    const section = html.slice(
+      html.indexOf("Повтор"),
+      html.indexOf("Напоминание"),
+    );
+
+    expect(section).toContain("Дедлайн");
+    expect(section).not.toContain("<button");
+    expect(section).not.toContain("chevron-right.svg");
+  });
+
+  it("hides the repeat and deadline rows when the task has neither", () => {
+    const html = render();
+
+    expect(html).not.toContain("Повтор");
+    expect(html).not.toContain("Дедлайн");
+    expect(html).not.toContain("repeat.svg");
+    expect(html).not.toContain("deadline.svg");
+  });
+
+  it("recalculates dividers for conditional rows", () => {
+    const withScheduleRows = render({
+      task: task({
+        repeat: createPresetRepeat("day"),
+        deadline_at: "2026-11-09T13:00:00.000Z",
+      }),
+    });
+    const withEditRow = render({
+      task: task({
+        repeat: createPresetRepeat("day"),
+        deadline_at: "2026-11-09T13:00:00.000Z",
+      }),
+      onEditClick: () => undefined,
+    });
+
+    expect(
+      withScheduleRows.match(/border-b border-app-stroke/g),
+    ).toHaveLength(6);
+    expect(withEditRow.match(/border-b border-app-stroke/g)).toHaveLength(7);
   });
 
   it("renders the edit content row with a single divider above it", () => {

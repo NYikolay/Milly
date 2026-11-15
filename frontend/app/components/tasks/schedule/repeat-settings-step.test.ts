@@ -1,0 +1,180 @@
+import { createElement } from "react";
+import type { ButtonHTMLAttributes } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+import { createPresetRepeat } from "~/lib/tasks/repeat";
+import type { TaskRepeat } from "~/lib/tasks/types";
+
+import { RepeatSettingsStep } from "./repeat-settings-step";
+import type { RepeatSettingsStepProps } from "./repeat-settings-step";
+
+const actions = vi.hoisted(() => ({
+  apply: undefined as (() => void) | undefined,
+}));
+
+vi.mock("~/components/ui/bottom-sheet", async (importActual) => {
+  const actual = await importActual<
+    typeof import("~/components/ui/bottom-sheet")
+  >();
+
+  return {
+    ...actual,
+    BottomSheetPrimaryAction: (
+      props: ButtonHTMLAttributes<HTMLButtonElement>,
+    ) => {
+      actions.apply = props.onClick as (() => void) | undefined;
+      return createElement(actual.BottomSheetPrimaryAction, props);
+    },
+  };
+});
+
+function buildRepeat(overrides: Partial<TaskRepeat> = {}): TaskRepeat {
+  return { ...createPresetRepeat("day"), ...overrides };
+}
+
+function render(
+  repeat: TaskRepeat,
+  props: Partial<RepeatSettingsStepProps> = {},
+): string {
+  actions.apply = undefined;
+
+  return renderToStaticMarkup(
+    createElement(RepeatSettingsStep, {
+      repeat,
+      dueDate: "2026-11-05",
+      onChange: () => {},
+      onApply: () => {},
+      ...props,
+    }),
+  );
+}
+
+function isApplyDisabled(html: string): boolean {
+  return /<button(?=[^>]*disabled="")[^>]*>Готово<\/button>/.test(html);
+}
+
+function radioChecked(html: string, label: string): boolean {
+  return new RegExp(
+    `<button(?=[^>]*role="radio")(?=[^>]*aria-label="${label}")(?=[^>]*aria-checked="true")[^>]*>`,
+  ).test(html);
+}
+
+describe("RepeatSettingsStep", () => {
+  it("renders the interval and period controls", () => {
+    const html = render(buildRepeat({ interval: 14 }));
+
+    expect(html).not.toContain("Повтор задачи");
+    expect(html).not.toContain('aria-label="Назад"');
+    expect(html).toContain('value="14"');
+    expect(html).toContain("День");
+    expect(html).toContain("Повторять задачу с интервалом");
+    expect(html).toContain(
+      "Задача будет создана в вашем календаре согласно заданному интервалу",
+    );
+  });
+
+  it("selects the never end option", () => {
+    const html = render(buildRepeat());
+
+    expect(radioChecked(html, "Никогда")).toBe(true);
+    expect(html).toContain(
+      "Задачи будут создаваться каждый день от выбранной даты бесконечно. Вы сможете изменить это свойство в дальнейшем.",
+    );
+  });
+
+  it("renders the after-count option with its count and hint", () => {
+    const html = render(
+      buildRepeat({
+        interval: 14,
+        end: { type: "after_count", count: 10 },
+      }),
+    );
+
+    expect(radioChecked(html, "После")).toBe(true);
+    expect(html).toContain("10 Повторов");
+    expect(html).toContain(
+      "Будет создано ровно 10 задач с шагом в 14 дней, после чего повторение остановится",
+    );
+  });
+
+  it("renders the until option with a calendar", () => {
+    const html = render(
+      buildRepeat({ end: { type: "until", date: "2026-11-13" } }),
+    );
+
+    expect(radioChecked(html, "Дата")).toBe(true);
+    expect(html).toContain("Пятница, 13 нояб. 2026 г.");
+    expect(html).toContain("Ноябрь 2026");
+    expect(html).toMatch(
+      /<button[^>]*aria-label="Предыдущий месяц"[^>]*disabled=""/,
+    );
+    expect(html).toContain(
+      "Задачи будут создаваться каждый день до 13.11.2026 включительно",
+    );
+  });
+
+  it("clamps the until date to the due date", () => {
+    const html = render(
+      buildRepeat({ end: { type: "until", date: "2026-11-13" } }),
+      { dueDate: "2026-11-20" },
+    );
+
+    expect(html).toContain("Пятница, 20 нояб. 2026 г.");
+    expect(html).toContain(
+      "Задачи будут создаваться каждый день до 20.11.2026 включительно",
+    );
+  });
+
+  it("disables apply and explains an invalid interval", () => {
+    const html = render(buildRepeat({ interval: 0 }));
+
+    expect(html).toContain("Укажите интервал от 1 до 99");
+    expect(isApplyDisabled(html)).toBe(true);
+  });
+
+  it("disables apply and explains an invalid count", () => {
+    const html = render(
+      buildRepeat({ end: { type: "after_count", count: 0 } }),
+    );
+
+    expect(html).toContain("Укажите количество от 1 до 99");
+    expect(isApplyDisabled(html)).toBe(true);
+  });
+
+  it("disables apply and explains an until date before the due date", () => {
+    const html = render(
+      buildRepeat({ end: { type: "until", date: "2026-11-01" } }),
+    );
+
+    expect(html).toContain("Дата окончания не может быть раньше даты задачи");
+    expect(isApplyDisabled(html)).toBe(true);
+  });
+
+  it("keeps apply enabled for valid settings", () => {
+    const html = render(buildRepeat({ interval: 14 }));
+
+    expect(isApplyDisabled(html)).toBe(false);
+  });
+
+  it("applies the current repeat", () => {
+    const onApply = vi.fn();
+    const repeat = buildRepeat({ interval: 14 });
+
+    render(repeat, { onApply });
+
+    actions.apply?.();
+
+    expect(onApply).toHaveBeenCalledWith(repeat);
+  });
+
+  it("ignores apply while the repeat is invalid", () => {
+    const onApply = vi.fn();
+
+    render(buildRepeat({ interval: 0 }), { onApply });
+
+    actions.apply?.();
+
+    expect(onApply).not.toHaveBeenCalled();
+  });
+});

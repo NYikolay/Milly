@@ -14,6 +14,12 @@ import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
 import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
 import { projectsQueryOptions } from "~/lib/projects/projects-query";
+import {
+  parseTaskIdTarget,
+  taskTargetPath,
+  type TaskTarget,
+} from "~/lib/tasks/task-target";
+import type { TaskEditScope } from "~/lib/tasks/types";
 import { useTelegram } from "~/providers/telegram-provider";
 import type { Route } from "./+types/task-project";
 
@@ -24,21 +30,32 @@ export function meta({}: Route.MetaArgs) {
   ];
 }
 
-export default function TaskProject() {
+export interface TaskProjectScreenProps {
+  target: TaskTarget | null;
+}
+
+function resolveHookTarget(target: TaskTarget | null): TaskTarget | number {
+  if (target === null) return 0;
+
+  return target.kind === "task" ? target.taskId : target;
+}
+
+export function TaskProjectScreen({
+  target,
+}: TaskProjectScreenProps): ReactNode {
   const { haptics } = useTelegram();
   const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
-  const { id } = useParams<{ id: string }>();
-  const parsedId = Number(id);
-  const isValidId = Number.isSafeInteger(parsedId) && parsedId > 0;
-  const taskId = isValidId ? parsedId : 0;
+  const hookTarget = resolveHookTarget(target);
 
-  const taskQuery = useTaskDetail(taskId, isValidId);
+  const taskQuery = useTaskDetail(hookTarget, target !== null);
   const projectsQuery = useQuery({
     ...projectsQueryOptions,
-    enabled: isValidId,
+    enabled: target !== null,
   });
-  const mutation = useUpdateTaskProject(taskId);
+  const isSeries = taskQuery.data?.series_id != null;
+  const scope: TaskEditScope | undefined = isSeries ? "all" : undefined;
+  const mutation = useUpdateTaskProject(hookTarget, scope);
   useTelegramBackButton(handleBack);
 
   function handleBack() {
@@ -47,7 +64,7 @@ export default function TaskProject() {
       void navigate(-1);
       return;
     }
-    void navigate(isValidId ? `/tasks/${taskId}` : "/tasks");
+    void navigate(target === null ? "/tasks" : taskTargetPath(target));
   }
 
   function handleSelect(projectId: number | null) {
@@ -59,7 +76,7 @@ export default function TaskProject() {
 
   let content: ReactNode;
 
-  if (!isValidId) {
+  if (target === null) {
     content = (
       <TaskDetailError
         kind="not-found"
@@ -81,14 +98,21 @@ export default function TaskProject() {
     );
   } else {
     content = (
-      <TaskProjectView
-        isProjectsError={projectsQuery.isError}
-        isProjectsLoading={projectsQuery.isPending}
-        onRetryProjects={() => void projectsQuery.refetch()}
-        onSelect={handleSelect}
-        projects={projectsQuery.data ?? []}
-        selectedProjectId={taskQuery.data.project_id}
-      />
+      <>
+        {isSeries ? (
+          <p className="px-[15px] pt-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
+            Проект меняется у всех задач серии
+          </p>
+        ) : null}
+        <TaskProjectView
+          isProjectsError={projectsQuery.isError}
+          isProjectsLoading={projectsQuery.isPending}
+          onRetryProjects={() => void projectsQuery.refetch()}
+          onSelect={handleSelect}
+          projects={projectsQuery.data ?? []}
+          selectedProjectId={taskQuery.data.project_id}
+        />
+      </>
     );
   }
 
@@ -105,4 +129,10 @@ export default function TaskProject() {
       <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
     </main>
   );
+}
+
+export default function TaskProject() {
+  const { id } = useParams<{ id: string }>();
+
+  return <TaskProjectScreen target={parseTaskIdTarget(id)} />;
 }

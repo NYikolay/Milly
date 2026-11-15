@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   addDays,
+  formatAllDayChip,
+  formatDeadlineChip,
   formatDueChip,
-  formatDueHint,
   formatMonthTitle,
   formatNumericDate,
+  formatScheduleDate,
   formatZonedDate,
   formatZonedDateTime,
   formatZonedTime,
@@ -154,30 +156,6 @@ describe("date formatting", () => {
     );
   });
 
-  it("formats the recurring and one-off hints", () => {
-    expect(
-      formatDueHint("2026-11-11", "16:00", "Europe/Moscow", now, true),
-    ).toBe("С 11.11.2026, ежедневно в 16:00");
-    expect(
-      formatDueHint("2026-11-05", "16:00", "Europe/Moscow", now, false),
-    ).toBe("Сегодня, 16:00");
-    expect(
-      formatDueHint("2026-11-11", "16:00", "Europe/Moscow", now, false),
-    ).toBe("На 11.11.2026, 16:00");
-  });
-
-  it("uses the numeric date in the one-off hint for tomorrow", () => {
-    const hint = formatDueHint(
-      "2026-11-06",
-      "16:00",
-      "Europe/Moscow",
-      now,
-      false,
-    );
-
-    expect(hint).toBe("На 06.11.2026, 16:00");
-    expect(hint).not.toContain("Завтра");
-  });
 });
 
 describe("formatZonedTimeOfDay", () => {
@@ -270,5 +248,58 @@ describe("isDateInRange with custom bounds", () => {
 describe("formatNumericDate", () => {
   it("formats an ISO date as DD.MM.YYYY", () => {
     expect(formatNumericDate("2026-10-29")).toBe("29.10.2026");
+  });
+});
+
+describe("formatScheduleDate", () => {
+  it("formats the date as a capitalized weekday, day, short month and year", () => {
+    expect(formatScheduleDate("2026-11-13")).toBe(
+      "Пятница, 13 нояб. 2026 г.",
+    );
+  });
+});
+
+describe("formatAllDayChip", () => {
+  it("formats today, tomorrow and other dates without a time", () => {
+    expect(formatAllDayChip("2026-11-05", "Europe/Moscow", now)).toBe(
+      "Сегодня",
+    );
+    expect(formatAllDayChip("2026-11-06", "Europe/Moscow", now)).toBe(
+      "Завтра",
+    );
+    expect(formatAllDayChip("2026-11-13", "Europe/Moscow", now)).toBe(
+      "На 13.11.2026",
+    );
+  });
+
+  it("uses the user timezone across the UTC day boundary", () => {
+    const atBoundary = new Date("2026-11-05T22:30:00Z");
+
+    expect(
+      formatAllDayChip("2026-11-06", "Europe/Moscow", atBoundary),
+    ).toBe("Сегодня");
+    expect(
+      formatAllDayChip("2026-11-07", "Europe/Moscow", atBoundary),
+    ).toBe("Завтра");
+  });
+});
+
+describe("formatDeadlineChip", () => {
+  it("formats today, tomorrow and other deadlines with a time", () => {
+    expect(
+      formatDeadlineChip("2026-11-05T13:00:00.000Z", "Europe/Moscow", now),
+    ).toBe("Сегодня, 16:00");
+    expect(
+      formatDeadlineChip("2026-11-06T13:00:00.000Z", "Europe/Moscow", now),
+    ).toBe("Завтра, 16:00");
+    expect(
+      formatDeadlineChip("2026-11-13T13:00:00.000Z", "Europe/Moscow", now),
+    ).toBe("На 13.11.2026, 16:00");
+  });
+
+  it("uses the user timezone for the date and time", () => {
+    expect(
+      formatDeadlineChip("2026-11-05T21:30:00.000Z", "Europe/Moscow", now),
+    ).toBe("Завтра, 00:30");
   });
 });

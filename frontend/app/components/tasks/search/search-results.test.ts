@@ -19,8 +19,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-10-29",
+    due_time: "11:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-10-29T08:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -56,7 +65,7 @@ function render(
       projects: [],
       timeZone: TIME_ZONE,
       now: NOW,
-      pendingTaskId: null,
+      pendingTaskKey: null,
       completionError: null,
       onToggleTask: () => {},
       onOpenTask: () => {},
@@ -85,7 +94,7 @@ describe("SearchResults", () => {
     expect(html).toContain("запуск сайта");
     expect(html).toContain('role="checkbox"');
     expect(html).toContain("· 11:00");
-    expect(html).toContain("rounded-[25px] bg-app-card px-[15px] py-[15px]");
+    expect(html).toContain("rounded-[20px] bg-app-card px-[15px] py-[15px]");
   });
 
   it("renders the empty card when there are no tasks", () => {
@@ -95,7 +104,7 @@ describe("SearchResults", () => {
     expect(html).toContain("К сожалению задач не найдено");
     expect(html).toContain("😔");
     expect(html).toContain("min-h-[90px]");
-    expect(html).toContain("rounded-[25px] bg-app-card p-[15px]");
+    expect(html).toContain("rounded-[20px] bg-app-card p-[15px]");
     expect(html).toContain(
       "text-center text-[15px] leading-[1.3] text-app-text-secondary",
     );
@@ -138,5 +147,32 @@ describe("SearchResults", () => {
     });
 
     expect(html).toContain('aria-label="Открыть задачу: Открыть меня"');
+  });
+
+  it("marks a virtual occurrence pending by its task key", () => {
+    const html = render({
+      tasks: [
+        task({
+          id: null,
+          series_id: 7,
+          occurrence_on: DATE,
+          title: "Виртуальная",
+        }),
+        task({ id: 2, title: "Обычная" }),
+      ],
+      pendingTaskKey: `occurrence:7:${DATE}`,
+    });
+
+    expect(html.match(/aria-busy="true"/g)?.length).toBe(1);
+    expect(html.match(/role="checkbox"/g)?.length).toBe(2);
+  });
+
+  it("renders an all-day task without a time", () => {
+    const html = render({
+      tasks: [task({ id: 1, all_day: true })],
+    });
+
+    expect(html).toContain("· Весь день");
+    expect(html).not.toContain("· 11:00");
   });
 });

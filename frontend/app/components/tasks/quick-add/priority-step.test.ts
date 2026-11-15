@@ -32,7 +32,7 @@ describe("PriorityStep", () => {
     );
 
     expect(html).toContain("flex flex-1 flex-col");
-    expect(html).toContain("mt-auto pt-[15px]");
+    expect(html).toContain("sticky z-10 mt-auto");
   });
 
   it("uses a 15px gap and draws dividers only under the text", () => {

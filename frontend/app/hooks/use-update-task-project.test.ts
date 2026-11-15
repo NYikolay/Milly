@@ -4,21 +4,30 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "~/lib/api/errors";
 import { taskDetailQueryKey } from "~/lib/tasks/task-detail-cache";
 import { showTaskProjectUpdateErrorToast } from "~/lib/tasks/task-toasts";
-import { updateTask } from "~/lib/tasks/tasks-api";
+import { updateTask, updateTaskOccurrence } from "~/lib/tasks/tasks-api";
 import type { TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 
 import { createUpdateTaskProjectMutationOptions } from "./use-update-task-project";
 
-vi.mock("~/lib/tasks/tasks-api", () => ({ updateTask: vi.fn() }));
+vi.mock("~/lib/tasks/tasks-api", () => ({
+  updateTask: vi.fn(),
+  updateTaskOccurrence: vi.fn(),
+}));
 vi.mock("~/lib/tasks/task-toasts", () => ({
   showTaskProjectUpdateErrorToast: vi.fn(),
 }));
 
 const updateTaskMock = vi.mocked(updateTask);
+const updateTaskOccurrenceMock = vi.mocked(updateTaskOccurrence);
 const toastMock = vi.mocked(showTaskProjectUpdateErrorToast);
 const TASK_ID = 42;
 const queryKey = taskDetailQueryKey(TASK_ID);
+const OCCURRENCE_TARGET = {
+  kind: "occurrence",
+  seriesId: 7,
+  occurrenceOn: "2026-11-06",
+} as const;
 
 function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   return {
@@ -28,8 +37,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "16:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T13:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -47,6 +65,7 @@ beforeEach(() => {
   queryClient = new QueryClient();
   haptics = { impact: vi.fn(), notification: vi.fn(), selection: vi.fn() };
   updateTaskMock.mockReset();
+  updateTaskOccurrenceMock.mockReset();
   toastMock.mockReset();
 });
 
@@ -64,6 +83,24 @@ describe("createUpdateTaskProjectMutationOptions", () => {
     expect(updateTaskMock).toHaveBeenCalledWith(TASK_ID, {
       project_id: 10,
     });
+  });
+
+  it("always sends scope=all for a series project change", async () => {
+    updateTaskMock.mockResolvedValue(task({ project_id: 10 }));
+    const options = createUpdateTaskProjectMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "this",
+    });
+
+    await options.mutationFn(10);
+
+    expect(updateTaskMock).toHaveBeenCalledWith(
+      TASK_ID,
+      { project_id: 10 },
+      "all",
+    );
   });
 
   it("calls PATCH with an explicit null to clear the project", async () => {
@@ -154,7 +191,7 @@ describe("createUpdateTaskProjectMutationOptions", () => {
     expect(queryClient.getQueryData(queryKey)).toEqual(current);
   });
 
-  it("invalidates detail, tasks, series and projects after settling", () => {
+  it("invalidates detail, tasks and projects without the series key after settling", () => {
     const invalidateQueries = vi
       .spyOn(queryClient, "invalidateQueries")
       .mockResolvedValue(undefined);
@@ -168,7 +205,7 @@ describe("createUpdateTaskProjectMutationOptions", () => {
 
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["tasks"] });
-    expect(invalidateQueries).toHaveBeenCalledWith({
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
       queryKey: ["task-series"],
     });
     expect(invalidateQueries).toHaveBeenCalledWith({
@@ -206,5 +243,26 @@ describe("createUpdateTaskProjectMutationOptions", () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: ["projects"],
     });
+  });
+
+  it("uses scope=all on the occurrence endpoint", async () => {
+    updateTaskOccurrenceMock.mockResolvedValue(
+      task({ id: null, series_id: 7, occurrence_on: "2026-11-06" }),
+    );
+    const options = createUpdateTaskProjectMutationOptions({
+      queryClient,
+      haptics,
+      taskId: OCCURRENCE_TARGET,
+    });
+
+    await options.mutationFn(10);
+
+    expect(updateTaskOccurrenceMock).toHaveBeenCalledWith(
+      7,
+      "2026-11-06",
+      { project_id: 10 },
+      "all",
+    );
+    expect(updateTaskMock).not.toHaveBeenCalled();
   });
 });

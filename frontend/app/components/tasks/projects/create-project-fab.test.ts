@@ -11,6 +11,9 @@ describe("CreateProjectFab", () => {
     );
 
     expect(html).toContain('aria-label="Создать проект"');
-    expect(html).toContain("edit.svg");
+    expect(html).toContain("plus.svg");
+    expect(html).toContain("bg-app-accent");
+    expect(html).toContain("text-white");
+    expect(html).toContain("size-6");
   });
 });

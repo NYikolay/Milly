@@ -35,7 +35,7 @@ export function FaqSection({ onAction }: FaqSectionProps) {
       className="flex flex-col gap-2 pt-[15px]"
     >
       <SectionHeading id="faq-title">FAQ</SectionHeading>
-      <div className="rounded-[25px] bg-app-card p-[15px]">
+      <div className="rounded-[20px] bg-app-card p-[15px]">
         {FAQ_ITEMS.map((item, index) => (
           <button
             className="flex h-[67px] w-full items-center gap-3 text-left active:opacity-70"

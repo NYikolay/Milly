@@ -63,7 +63,11 @@ describe("CreateLabelForm", () => {
     expect(html).toContain("Красный");
     expect(html).toContain("#DC2626");
     expect(html).toContain("chevron-right.svg");
+    expect(html).toContain("text-[16px]");
     expect(html).toContain("Готово");
+    expect(html).toMatch(
+      /<form[^>]*>[\s\S]*<button[^>]*type="submit"[^>]*>Готово<\/button>[\s\S]*<\/form>/,
+    );
   });
 
   it("disables submit for an empty name", () => {

@@ -147,9 +147,9 @@ export function Calendar({
                   aria-current={cell.date === today ? "date" : undefined}
                   aria-selected={isSelected}
                   className={cn(
-                    "mx-auto flex h-9 w-12 max-w-full items-center justify-center rounded-[25px] text-[15px] transition-colors active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:cursor-not-allowed",
+                    "mx-auto flex h-9 w-12 max-w-full items-center justify-center rounded-full text-[15px] transition-colors active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:cursor-not-allowed",
                     isSelected
-                      ? "bg-app-accent font-semibold text-white"
+                      ? "font-semibold text-white"
                       : cell.inCurrentMonth
                         ? "text-app-text"
                         : "text-app-stroke",
@@ -161,7 +161,14 @@ export function Calendar({
                   role="gridcell"
                   type="button"
                 >
-                  {cell.day}
+                  <span
+                    className={cn(
+                      "flex size-9 items-center justify-center rounded-full transition-colors",
+                      isSelected && "bg-app-accent",
+                    )}
+                  >
+                    {cell.day}
+                  </span>
                 </button>
               );
             })}

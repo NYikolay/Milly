@@ -9,7 +9,7 @@ export function ProjectsInlineError({
 }: ProjectsInlineErrorProps): ReactElement {
   return (
     <div
-      className="flex flex-col gap-[10px] rounded-[25px] bg-app-card p-[15px]"
+      className="flex flex-col gap-[10px] rounded-[20px] bg-app-card p-[15px]"
       role="alert"
     >
       <p className="text-[13px] leading-[1.4] text-app-text">

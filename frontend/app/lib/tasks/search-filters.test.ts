@@ -10,6 +10,7 @@ import {
   formatProjectsFound,
   normalizeFilterDate,
   pruneMissingIds,
+  RECURRENCE_FILTER_OPTIONS,
   resolveFilterDate,
   searchFiltersFingerprint,
   toggleOptionalValue,
@@ -26,8 +27,17 @@ function task(overrides: Partial<TaskResponse>): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "09:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T09:00:00Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -74,6 +84,30 @@ describe("search filters model", () => {
     });
   });
 
+  it("builds the server query with recurring and one-off recurrence", () => {
+    expect(
+      buildSearchTaskListQuery(
+        { ...createDefaultSearchFilters(), recurrence: "recurring" },
+        TODAY,
+        "",
+      ).recurrence,
+    ).toBe("recurring");
+    expect(
+      buildSearchTaskListQuery(
+        { ...createDefaultSearchFilters(), recurrence: "one_off" },
+        TODAY,
+        "",
+      ).recurrence,
+    ).toBe("one_off");
+  });
+
+  it("exposes only recurring and one-off recurrence options", () => {
+    expect(RECURRENCE_FILTER_OPTIONS).toEqual([
+      { value: "recurring", label: "Повторяющиеся" },
+      { value: "one_off", label: "Разовые" },
+    ]);
+  });
+
   it("counts active groups including date and labels", () => {
     expect(
       countActiveFilterGroups({
@@ -81,7 +115,7 @@ describe("search filters model", () => {
         projectIds: [2],
         priorities: ["neither"],
         status: "open",
-        recurrence: "regular",
+        recurrence: "recurring",
         labelIds: [4],
       }),
     ).toBe(6);
@@ -114,6 +148,24 @@ describe("search filters model", () => {
     expect(searchFiltersFingerprint({ ...base, labelIds: [1, 2] })).toBe(
       searchFiltersFingerprint(base),
     );
+  });
+
+  it("fingerprints recurrence with final values", () => {
+    const base = createDefaultSearchFilters();
+    const recurring = searchFiltersFingerprint({
+      ...base,
+      recurrence: "recurring",
+    });
+    const oneOff = searchFiltersFingerprint({
+      ...base,
+      recurrence: "one_off",
+    });
+
+    expect(recurring).toContain("r:recurring");
+    expect(oneOff).toContain("r:one_off");
+    expect(recurring).not.toBe(oneOff);
+    expect(recurring).not.toContain("regular");
+    expect(recurring).not.toContain("periodic");
   });
 
   it("toggles values and optional single values", () => {

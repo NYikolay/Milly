@@ -2,8 +2,16 @@
 
 - `/tasks` использует `GET /tasks?date=<today>&status=all&limit=100`,
   `GET /tasks/today/progress`, `POST /tasks/{id}/complete`,
-  `POST /tasks/{id}/uncomplete`; данные загружаются React Query после
-  `AuthGate`, не в loader. Нижние вкладки «Главная»/«Задачи» навигируют
-  на `/` и `/tasks`. Кнопка добавления задачи закреплена над нижней
-  навигацией справа (fixed, как navbar) и ведёт на `/` к быстрому
-  созданию; блоков «Голосом»/«Интерактивно» на `/tasks` больше нет.
+  `POST /tasks/{id}/uncomplete`; виртуальные экземпляры завершаются через
+  `POST /task-series/{id}/occurrences/{on}/complete`. Данные загружаются
+  React Query после `AuthGate`, не в loader. Нижние вкладки
+  «Главная»/«Задачи» навигируют на `/` и `/tasks`. Кнопка добавления
+  задачи закреплена над нижней навигацией справа (fixed, как navbar) и
+  ведёт на `/` к быстрому созданию; блоков «Голосом»/«Интерактивно» на
+  `/tasks` больше нет.
+- Строки используют `taskKey` для `key`/`pendingTaskKey`, открываются по
+  `taskPath` (виртуальные — на occurrence-маршрут); all-day показывает
+  «Весь день», иконка `repeat.svg` — у серии или при `repeat !== null`.
+  Завершение оптимистично и после ответа заменяет виртуальную строку
+  persisted-версией; инвалидируются `["tasks"]` и `["projects"]`.
+  Подробности — в `docs/agents/features/task-scheduling.md`.

@@ -12,6 +12,6 @@ describe("TaskRowsSkeleton", () => {
 
     expect(html.match(/min-h-\[67px\]/g)?.length).toBe(3);
     expect(html.match(/border-b border-app-stroke/g)?.length).toBe(2);
-    expect(html).toContain("rounded-[25px] bg-app-card px-[15px] py-[15px]");
+    expect(html).toContain("rounded-[20px] bg-app-card px-[15px] py-[15px]");
   });
 });

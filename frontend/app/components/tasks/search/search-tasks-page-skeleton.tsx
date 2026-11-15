@@ -12,7 +12,7 @@ export function SearchTasksPageSkeleton(): ReactElement {
     <div className="flex flex-1 flex-col gap-2">
       <div aria-hidden="true" className="flex flex-col gap-2">
         <div className="pb-[15px] pt-[15px]">
-          <Skeleton className="h-[50px] rounded-[36px]" />
+          <Skeleton className="h-[50px] rounded-[20px]" />
         </div>
 
         <div className="flex flex-col gap-[5px] px-[15px]">
@@ -20,7 +20,7 @@ export function SearchTasksPageSkeleton(): ReactElement {
           <Skeleton className="h-[18px] w-2/3 rounded-[6px]" />
         </div>
 
-        <Skeleton className="h-[45px] w-full rounded-[25px]" />
+        <Skeleton className="h-[45px] w-full rounded-[15px]" />
 
         <div className="flex shrink-0 gap-[5px] overflow-x-auto pt-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Skeleton className="size-[45px] shrink-0 rounded-[50px]" />

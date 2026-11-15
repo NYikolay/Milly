@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import editIcon from "~/assets/icons/edit.svg?no-inline";
+import plusIcon from "~/assets/icons/plus.svg?no-inline";
 
 import { FloatingActionButton } from "~/components/ui/floating-action-button";
 
@@ -17,7 +17,7 @@ export function AddTaskButton({
     <FloatingActionButton
       ariaLabel="Добавить задачу"
       hidden={hidden}
-      iconSrc={editIcon}
+      iconSrc={plusIcon}
       onClick={onClick}
     />
   );

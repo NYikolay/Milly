@@ -10,9 +10,14 @@ import {
   applyTaskDetailPriority,
   taskDetailQueryKey,
 } from "~/lib/tasks/task-detail-cache";
+import { normalizeTaskTarget, type TaskTarget } from "~/lib/tasks/task-target";
 import { showTaskPriorityUpdateErrorToast } from "~/lib/tasks/task-toasts";
-import { updateTask } from "~/lib/tasks/tasks-api";
-import type { Priority, TaskResponse } from "~/lib/tasks/types";
+import { updateTask, updateTaskOccurrence } from "~/lib/tasks/tasks-api";
+import type {
+  Priority,
+  TaskEditScope,
+  TaskResponse,
+} from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 import { useTelegram } from "~/providers/telegram-provider";
 
@@ -36,15 +41,28 @@ export function createUpdateTaskPriorityMutationOptions({
   queryClient,
   haptics,
   taskId,
+  scope,
 }: {
   queryClient: QueryClient;
   haptics: TelegramHaptics;
-  taskId: number;
+  taskId: TaskTarget | number;
+  scope?: TaskEditScope;
 }): UpdateTaskPriorityMutationOptions {
-  const queryKey = taskDetailQueryKey(taskId);
+  const target = normalizeTaskTarget(taskId);
+  const queryKey = taskDetailQueryKey(target);
 
   return {
-    mutationFn: (priority) => updateTask(taskId, { priority }),
+    mutationFn: (priority) =>
+      target.kind === "occurrence"
+        ? updateTaskOccurrence(
+            target.seriesId,
+            target.occurrenceOn,
+            { priority },
+            scope ?? "this",
+          )
+        : scope === undefined
+          ? updateTask(target.taskId, { priority })
+          : updateTask(target.taskId, { priority }, scope),
     onMutate: async (priority) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<TaskResponse>(queryKey);
@@ -68,7 +86,7 @@ export function createUpdateTaskPriorityMutationOptions({
       }
     },
     onSuccess: (updated) => {
-      if (updated.id === taskId) {
+      if (target.kind === "occurrence" || updated.id === target.taskId) {
         queryClient.setQueryData(queryKey, updated);
       }
       haptics.notification("success");
@@ -76,13 +94,13 @@ export function createUpdateTaskPriorityMutationOptions({
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey });
       void queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      void queryClient.invalidateQueries({ queryKey: ["task-series"] });
     },
   };
 }
 
 export function useUpdateTaskPriority(
-  taskId: number,
+  taskId: TaskTarget | number,
+  scope?: TaskEditScope,
 ): UseMutationResult<TaskResponse, Error, Priority> {
   const queryClient = useQueryClient();
   const { haptics } = useTelegram();
@@ -92,6 +110,7 @@ export function useUpdateTaskPriority(
       queryClient,
       haptics,
       taskId,
+      scope,
     }),
   );
 }

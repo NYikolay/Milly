@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useReducer, useRef, useState } from "react";
 import type {
   ButtonHTMLAttributes,
   FocusEvent,
@@ -7,40 +7,113 @@ import type {
   ReactNode,
   RefObject,
 } from "react";
-import { motion, useDragControls, useReducedMotion } from "motion/react";
+import {
+  animate,
+  motion,
+  useDragControls,
+  useMotionTemplate,
+  useMotionValue,
+  useReducedMotion,
+} from "motion/react";
+import type { MotionStyle, MotionValue } from "motion/react";
 
 import { Modal } from "~/components/ui/modal";
 import { SheetHeader } from "~/components/ui/sheet-header";
 import { useKeyboardViewport } from "~/hooks/use-keyboard-viewport";
 import { cn } from "~/lib/cn";
 import { computeFocusScrollDelta } from "~/lib/ui/focus-scroll";
+import {
+  initialKeyboardMotion,
+  reduceKeyboardMotion,
+} from "~/lib/ui/keyboard-motion";
 
 const EXPANDED_FOOTER_ALLOWANCE_PX = 60;
-const KEYBOARD_SPACER_SPRING = {
+const KEYBOARD_TRANSITION_MS = 450;
+const KEYBOARD_ZERO_CONFIRM_MS = 120;
+const KEYBOARD_PREANNOUNCE_RATIO = 0.33;
+const KEYBOARD_PREANNOUNCE_FALLBACK_PX = 200;
+const KEYBOARD_OFFSET_SPRING = {
   type: "spring",
   stiffness: 500,
   damping: 45,
   mass: 0.8,
 } as const;
+const KEYBOARD_CATCH_UP_SPRING = {
+  type: "spring",
+  stiffness: 1200,
+  damping: 65,
+  mass: 0.5,
+} as const;
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "date",
+  "datetime-local",
+  "file",
+  "hidden",
+  "image",
+  "month",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+  "time",
+  "week",
+]);
 
-export interface KeyboardSpacerProps {
-  height: number;
+let rememberedKeyboardInset = 0;
+
+function isTextEntry(element: Element | null): boolean {
+  if (element instanceof HTMLTextAreaElement) {
+    return true;
+  }
+
+  if (element instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has(element.type);
+  }
+
+  return element instanceof HTMLElement && element.isContentEditable;
 }
 
-export function KeyboardSpacer({ height }: KeyboardSpacerProps): ReactElement {
-  const shouldReduceMotion = useReducedMotion();
+function canPreannounceKeyboard(): boolean {
+  return typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
+}
 
+export interface KeyboardSpacerProps {
+  offset: MotionValue<number>;
+}
+
+export function KeyboardSpacer({ offset }: KeyboardSpacerProps): ReactElement {
   return (
     <motion.div
       aria-hidden="true"
       className="shrink-0"
       data-keyboard-spacer=""
-      initial={false}
-      animate={{ height }}
-      transition={
-        shouldReduceMotion ? { duration: 0 } : KEYBOARD_SPACER_SPRING
-      }
+      style={{ height: offset }}
     />
+  );
+}
+
+export interface BottomSheetFooterProps {
+  children: ReactNode;
+  className?: string;
+}
+
+export function BottomSheetFooter({
+  children,
+  className,
+}: BottomSheetFooterProps): ReactElement {
+  return (
+    <div
+      className={cn(
+        "sticky z-10 mt-auto -mx-[15px] bg-app-card px-[15px] pb-[15px] pt-[15px]",
+        className,
+      )}
+      style={{ bottom: "var(--sheet-footer-offset, 0px)" }}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -124,6 +197,16 @@ export function BottomSheet({
   const dragControls = useDragControls();
   const [bodyScrollable, setBodyScrollable] = useState(false);
   const keyboard = useKeyboardViewport(open);
+  const shouldReduceMotion = useReducedMotion();
+  const [keyboardMotion, dispatchKeyboardMotion] = useReducer(
+    reduceKeyboardMotion,
+    keyboard.keyboardInset,
+    (inset) => ({ ...initialKeyboardMotion, target: inset }),
+  );
+  const keyboardOffset = useMotionValue(keyboard.keyboardInset);
+  const footerOffset = useMotionTemplate`${keyboardOffset}px`;
+  const { target: keyboardTarget, transition: keyboardTransition } =
+    keyboardMotion;
   const keyboardOpen = keyboard.keyboardInset > 0;
   const bottomPadding = expanded
     ? "var(--app-inset-bottom)"
@@ -141,10 +224,77 @@ export function BottomSheet({
   const expandedHeight = `calc(${stableHeight} - ${expandedTopPadding} - var(--app-inset-bottom)${expandedHeightAllowance})`;
   const bodyRef = useRef<HTMLDivElement>(null);
   const focusFrameRef = useRef(0);
+  const blurFrameRef = useRef(0);
 
   useEffect(() => {
-    return () => window.cancelAnimationFrame(focusFrameRef.current);
+    return () => {
+      window.cancelAnimationFrame(focusFrameRef.current);
+      window.cancelAnimationFrame(blurFrameRef.current);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!open) {
+      dispatchKeyboardMotion({ type: "reset" });
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const inset = keyboard.keyboardInset;
+
+    if (inset > 0) {
+      rememberedKeyboardInset = inset;
+    }
+
+    if (!open) {
+      return;
+    }
+
+    if (inset > 0) {
+      dispatchKeyboardMotion({
+        type: "measure",
+        inset,
+        now: performance.now(),
+      });
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      dispatchKeyboardMotion({
+        type: "measure",
+        inset: 0,
+        now: performance.now(),
+      });
+    }, KEYBOARD_ZERO_CONFIRM_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [keyboard.keyboardInset, open]);
+
+  useEffect(() => {
+    if (Math.abs(keyboardOffset.get() - keyboardTarget) < 0.5) {
+      return;
+    }
+
+    if (shouldReduceMotion) {
+      keyboardOffset.set(keyboardTarget);
+      return;
+    }
+
+    const controls = animate(
+      keyboardOffset,
+      keyboardTarget,
+      keyboardTransition === "catch-up"
+        ? KEYBOARD_CATCH_UP_SPRING
+        : KEYBOARD_OFFSET_SPRING,
+    );
+
+    return () => controls.stop();
+  }, [
+    keyboardTarget,
+    keyboardTransition,
+    keyboardOffset,
+    shouldReduceMotion,
+  ]);
 
   useEffect(() => {
     if (!open) {
@@ -208,6 +358,22 @@ export function BottomSheet({
       return;
     }
 
+    if (isTextEntry(target)) {
+      window.cancelAnimationFrame(blurFrameRef.current);
+      dispatchKeyboardMotion({
+        type: "focus",
+        inset: keyboard.keyboardInset,
+        cachedInset: rememberedKeyboardInset,
+        canPreannounce: canPreannounceKeyboard(),
+        preannounceInset:
+          keyboard.baseHeight !== null
+            ? Math.round(keyboard.baseHeight * KEYBOARD_PREANNOUNCE_RATIO)
+            : KEYBOARD_PREANNOUNCE_FALLBACK_PX,
+        transitionMs: KEYBOARD_TRANSITION_MS,
+        now: performance.now(),
+      });
+    }
+
     window.cancelAnimationFrame(focusFrameRef.current);
     focusFrameRef.current = window.requestAnimationFrame(() => {
       const body = bodyRef.current;
@@ -215,6 +381,31 @@ export function BottomSheet({
       if (body && document.activeElement === target) {
         scrollFocusedElementIntoView(body);
       }
+    });
+  }
+
+  function handleBodyBlur(event: FocusEvent<HTMLDivElement>) {
+    const target = event.target;
+
+    if (!(target instanceof HTMLElement) || !isTextEntry(target)) {
+      return;
+    }
+
+    window.cancelAnimationFrame(blurFrameRef.current);
+    blurFrameRef.current = window.requestAnimationFrame(() => {
+      const body = bodyRef.current;
+      const active = document.activeElement;
+
+      if (
+        body &&
+        active instanceof HTMLElement &&
+        body.contains(active) &&
+        isTextEntry(active)
+      ) {
+        return;
+      }
+
+      dispatchKeyboardMotion({ type: "blur" });
     });
   }
 
@@ -255,7 +446,7 @@ export function BottomSheet({
       }}
     >
       <motion.div
-        layout={panelAnimateLayout && !keyboardOpen}
+        layout={panelAnimateLayout && !expanded && !keyboardOpen}
         drag={swipeToClose ? "y" : false}
         dragConstraints={{ top: 0, bottom: 0 }}
         dragControls={dragControls}
@@ -291,19 +482,23 @@ export function BottomSheet({
               : undefined
           }
         />
-        <div
+        <motion.div
           ref={bodyRef}
+          onBlur={handleBodyBlur}
           onFocus={handleBodyFocus}
           className={cn(
             "flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain",
             bodyClassName,
           )}
+          style={
+            {
+              "--sheet-footer-offset": expanded ? footerOffset : "0px",
+            } as MotionStyle
+          }
         >
           {children}
-          {expanded ? (
-            <KeyboardSpacer height={keyboard.keyboardInset} />
-          ) : null}
-        </div>
+          {expanded ? <KeyboardSpacer offset={keyboardOffset} /> : null}
+        </motion.div>
       </motion.div>
       {footer != null ? <div className="shrink-0">{footer}</div> : null}
     </Modal>

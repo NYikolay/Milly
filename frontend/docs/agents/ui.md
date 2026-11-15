@@ -2,8 +2,32 @@
 
 - Только Tailwind CSS 4 через `@tailwindcss/vite`; без CSS-модулей и styled-components.
 - Семантические токены: `tg-bg`, `tg-secondary-bg`, `tg-text`, `tg-hint`, `tg-link`, `tg-button`, `tg-button-text`, `tg-accent`, `tg-section-bg`, `tg-destructive`, `tg-separator`, `tg-bottom-bar`.
-- Палитра `app-*` — основа UI главного экрана (`docs/specs/2026-11-02-home-dashboard/spec.md`), быстрого создания задачи (форма, шаги, общие шторки и примитивы), деталей, поиска и экранов проектов, light/dark через `data-app-theme`. `tg-*` остаются для Telegram chrome и будущих Telegram-native поверхностей; не переводить главный экран и шторки быстрого создания обратно на `tg-*` без пересмотра спек.
+- `app-text-secondary` — `#AAAAAA`; `app-input-hint` — `#707579` и используется
+  только для placeholder/hint внутри инпутов.
+- Радиусы: карточки и строки-карточки — `20px`; модалки/шиты/поповеры и
+  кнопки действия высотой `50px` — `25px`; поиск, инпуты и плашки ввода
+  времени — `15px`. `OptionChip` (`50px`) и ячейки календаря (`25px`) не
+  меняются.
+- Кольцо фокуса текстовых инпутов (поиск, быстрый ввод на главной,
+  название/описание задачи и проекта, название метки, поля времени) —
+  `outline-2`, `-outline-offset-2`, `outline-app-accent/45`. У кнопок и
+  остальных интерактивных элементов остаётся полный `outline-app-accent`.
+- Текст в текстовых инпутах — `16px`: при меньшем размере iOS/WKWebView
+  (Telegram) автоматически зумит страницу при фокусе и не возвращает
+  масштаб после потери фокуса. Не уменьшать ниже `16px`.
+- Палитра `app-*` — основа UI главного экрана (`docs/specs/2026-11-02-home-dashboard/spec.md`), быстрого создания задачи (форма, шаги, общие шторки и примитивы), деталей, поиска и экранов проектов. Тема всегда тёмная: `data-app-theme` принудительно `dark` (`FORCED_APP_THEME` в `app/lib/theme.ts`), light-палитра в `:root` сохранена, но не применяется. `tg-*` остаются для Telegram chrome и будущих Telegram-native поверхностей; не переводить главный экран и шторки быстрого создания обратно на `tg-*` без пересмотра спек.
 - Переиспользуемые примитивы — в `app/components/ui/`; композицию классов делать через `cn()`.
+- Кнопки подтверждения внутри `BottomSheet` (шаги, формы, фильтры)
+  рендерятся через `BottomSheetFooter`: `sticky`-слой у нижнего края тела,
+  `mt-auto`, фон `bg-app-card`; тела шторок задают
+  `px-[15px] pt-[15px]`, а нижний отступ `15px` даёт футер. Контент
+  прокручивается под кнопкой. В expanded-шторках футер поднимается
+  над клавиатурой через `--sheet-footer-offset`; спейсер и смещение
+  футера анимируются от одного `MotionValue`, а старт движения привязан
+  к `focus`/`blur` текстового поля, поэтому кнопка движется синхронно
+  с клавиатурой; поздние частичные измерения не дают кнопке кратко
+  провалиться вниз — они игнорируются до конца окна перехода, а
+  нулевая высота подтверждается.
 - `ProjectIconBadge` — единственное место круглого бейджа проекта (шторка
   «Проект», чип под инпутом, `/tasks/:id/project` и предпросмотр
   `/tasks/projects/new`); фон — `project.color.hex` из backend, иконка
@@ -22,48 +46,48 @@
   `18×18`, фон `app-card`, радиус `25px`, высота `50px`, текст
   `app-accent`, открывает `CreateLabelSheet`.
 - Шторка создания метки: шаг формы — поле «Название метки» высотой
-  `52px` и радиусом `25px` (фон `app-card`, граница `app-stroke`),
+  `52px` и радиусом `15px` (фон `app-card`, граница `app-stroke`),
   строка «Цвет» высотой `52px` с кружком `18×18` цвета `color.hex`,
   названием цвета и `chevron-right.svg` `24×24` в состоянии `ready`;
-  шаг цвета — expanded-шторка со списком `radiogroup` (`role="radio"`,
-  `aria-checked`): строки `52px`, `check.svg` `24×24` `app-accent`,
+  оба шага открываются в expanded-шторке на всю высоту; шаг цвета — список
+  `radiogroup` (`role="radio"`, `aria-checked`): строки `52px`,
+  `check.svg` `24×24` `app-accent`,
   кружок `18×18`, разделители `app-stroke`; кнопки шагов —
   `BottomSheetPrimaryAction`.
 - `/tasks/projects` и `/tasks/projects/archive`: сетка карточек в две
   колонки, `gap-x-[10px] gap-y-2`; карточка `min-h-[165px]`,
-  `rounded-[25px] bg-app-card p-[15px]`. Иконка проекта `26×26` в inline
+  `rounded-[20px] bg-app-card p-[15px]`. Иконка проекта `26×26` в inline
   `project.color.hex`, кнопка «⋯» `18×18` с областью нажатия не меньше
   `36×36`. Название `15px` SemiBold/`18px`, подпись `12px`, прогресс —
   трек `h-1 bg-app-track` и заполнение цвета проекта (при `total === 0` —
   `4px`), подпись `10px`. Секция карточек непустого списка — `pt-4`,
   заголовок `15px` SemiBold `app-text-secondary`, «Посмотреть все (N)»
   `13px` `app-accent`.
-- Карточка статистики проектов: `rounded-[25px] bg-app-card p-[15px]`,
+- Карточка статистики проектов: `rounded-[20px] bg-app-card p-[15px]`,
   контент `min-h-[51px]` (высота блока `81px`), разделитель
   `1px bg-app-stroke`; числа `24px` Bold/`29px` tracking `-0.8px`
   (`app-text` и `app-accent`), подписи `12px` `app-text-secondary`.
 - Заголовок экрана проектов — `24px` Bold/`29px` tracking `-0.8px`,
   подпись `13px`; блок заголовка `px-[15px]` с gap `5px`; сегменты
-  `py-[15px]`. Строка «Архив проектов» — `50px`, `px-4`, радиус `25px`,
+  `py-[15px]`. Строка «Архив проектов» — `50px`, `px-4`, радиус `20px`,
   иконка `21×21`, текст `14px`, счётчик `13px`. Создание проекта —
   общий `FloatingActionButton` (`CreateProjectFab`): кнопка `50×50`,
-  `rounded-full`,
-  `border border-app-fab-stroke bg-app-card text-app-accent`, иконка
-  `edit.svg`, `shadow-[0_0_20px_rgba(0,0,0,0.25)]`,
+  `rounded-full`, `bg-app-accent text-white`, иконка `plus.svg` `24×24`,
+  `shadow-[0_0_20px_rgba(0,0,0,0.25)]`,
   `active:opacity-70`; правый край в пределах `max-w-md` с `px-4`,
   `bottom: calc(max(30px, var(--app-inset-bottom)) + 80px)`, safe-area
   слева/справа; контент списка — `CONTENT_BOTTOM_PADDING_WITH_FAB`.
   Полноширинной кнопки «Создать проект» и подсказки больше нет; на
   архиве FAB не показывается.
-- `/tasks/projects/new`: карточка предпросмотра `rounded-[25px]
+- `/tasks/projects/new`: карточка предпросмотра `rounded-[20px]
   bg-app-card` высотой `279px` без сообщений об ошибках, padding `15px` по
   горизонтали и `12px` по вертикали, gap `15px`; бейдж —
   `ProjectIconBadge size="large"` (`75×75`, глиф `50×50`). Поле названия
   `50px` с горизонтальным padding `15px` (вертикальное центрирование из
   высоты), описание `100px` с padding `15px` по горизонтали и вертикали;
-  оба — радиус `25px`, фон `app-track`, текст и placeholder `15px`
-  (`app-text`/`app-text-secondary`).
-  Карточки цветов и иконок — `rounded-[25px] bg-app-card p-[10px]`,
+  оба — радиус `15px`, фон `app-track`, текст и placeholder `16px`
+  (`app-text`/`app-input-hint`).
+  Карточки цветов и иконок — `rounded-[20px] bg-app-card p-[10px]`,
   gap `5px`; ячейка цвета `40×40`
   с кругом `35×35`, кольцо выбранного цвета `1px app-stroke`; ячейка
   иконки `35×35` с глифом `24×24` `app-text` на `app-track`, рамка

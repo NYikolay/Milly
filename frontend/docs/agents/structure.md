@@ -7,10 +7,14 @@ app/
     errors/                   # ErrorScreen, AppErrorPage, AppErrorBoundary
     home/                     # секции главного экрана
     layout/app-shell.tsx      # каркас с safe-area и max-w-md
-    tasks/detail/             # экран деталей и редактирования, карточка, модалка удаления
-      task-detail-screen.tsx  # оболочка /tasks/:id и /tasks/:id/edit: данные, удаление, навигация
+    tasks/detail/             # экран деталей и редактирования, карточка, удаление
+      task-detail-screen.tsx  # оболочка /tasks/:id и /tasks/:id/edit (включая occurrence)
       task-edit-screen.tsx    # форма редактирования названия/описания и сохранение
-      task-due-sheet.tsx      # шторка «Дата и время задачи»
+      task-due-sheet.tsx      # шторка «Дата и время задачи»: ScheduleStep, scope
+      delete-task-scope-sheet.tsx  # выбор области удаления серии
+      stop-repeating-modal.tsx     # подтверждение остановки повторения
+    tasks/schedule/           # общее расписание: ScheduleStep, RepeatMenu,
+                              #   RepeatSettingsStep, SeriesScopeSelector
     tasks/labels/             # экран «Выбор меток задачи»
       create-label-sheet.tsx  # шторка создания метки: шаги формы и цвета
       create-label-form.tsx   # шаг формы: название и строка цвета
@@ -28,6 +32,7 @@ app/
     tasks/quick-add/          # быстрое создание: форма, шаги, календарь, отправка
       quick-add-store.ts      # per-composer vanilla Zustand store черновика
       quick-add-store-provider.tsx  # context, QuickAddStoreProvider, useQuickAddStore
+      use-create-quick-task.ts  # POST /tasks, инвалидация ["tasks"]/["projects"]
       project-icon-badge.tsx  # круглый бейдж проекта 28×28 с белой иконкой
     tasks/reminders/          # экран «Автоматические напоминания»
     tasks/search/             # экран «Поиск задач»
@@ -53,12 +58,12 @@ app/
     use-telegram-back-button.ts  # Telegram BackButton 6.1+ с колбэком возврата
     use-today-tasks.ts        # данные и завершение задач на сегодня
     use-update-project.ts     # PATCH /projects/{id}, кэш детали и списков, haptics и toast
-    use-update-task-content.ts  # PATCH названия/описания задачи, кэш, haptics
-    use-update-task-due.ts    # PATCH срока, кэш, haptics
+    use-update-task-content.ts  # PATCH названия/описания задачи, scope, кэш, haptics
+    use-update-task-due.ts    # PATCH расписания/повтора, scope, кэш, haptics
     use-update-task-labels.ts  # PATCH меток, оптимистичный кэш, scope
-    use-update-task-priority.ts  # PATCH приоритета, оптимистичный кэш, haptics
-    use-update-task-project.ts  # PATCH проекта, оптимистичный кэш, haptics
-    use-update-task-reminders.ts  # автосохранение PATCH напоминаний
+    use-update-task-priority.ts  # PATCH приоритета, оптимистичный кэш, scope
+    use-update-task-project.ts  # PATCH проекта (scope=all для серии), haptics
+    use-update-task-reminders.ts  # автосохранение PATCH напоминаний, scope
     use-voice-recorder.ts
   lib/
     api/                      # config, http, auth-aware client, errors, types
@@ -86,10 +91,12 @@ app/
                               #   priority и временный источник данных главного экрана
       today-tasks.ts          # состояние экрана «Задачи на сегодня»
       today-tasks-cache.ts    # кэш и оптимистичное завершение задач
-      task-detail.ts          # форматирование деталей: срок, создание, напоминания, метки
-      task-detail-cache.ts    # ключ ["tasks","detail",id], оптимистичное завершение, приоритет, проект и метки
+      task-detail.ts          # форматирование деталей: срок, повтор, дедлайн, напоминания, метки
+      task-detail-cache.ts    # ключи ["tasks","detail",...], оптимистичное завершение, приоритет, проект и метки
+      task-target.ts          # TaskTarget, taskKey, taskPath, occurrence-ключи и парсинг
       task-edit.ts            # схема формы, payload и ошибки редактирования названия/описания
-      task-due.ts             # начальный черновик и payload срока
+      repeat.ts               # TaskRepeat, пресеты, summary, подсказки, until
+      schedule.ts             # ScheduleDraft, валидация, payload создания и PATCH расписания
       reminders.ts            # модель, payload и опции правил напоминаний
       search-tasks-cache.ts   # кэш и оптимистичное завершение задач поиска
       search-filters.ts       # модель фильтров поиска, query и чистые помощники
@@ -109,12 +116,18 @@ app/
     _app.tsx                  # pathless layout: AppShell > AuthGate > Outlet
     home.tsx                  # главный экран на /
     tasks.tsx                 # экран «Задачи на сегодня» на /tasks
-    task-detail.tsx           # экран деталей на /tasks/:id
+    task-detail.tsx           # экран деталей на /tasks/:id (persisted)
     task-edit.tsx             # экран редактирования задачи на /tasks/:id/edit
     task-labels.tsx           # экран «Выбор меток задачи» на /tasks/:id/labels
     task-reminders.tsx        # экран «Автоматические напоминания» на /tasks/:id/reminders
     task-priority.tsx         # экран «Приоритет задачи» на /tasks/:id/priority
     task-project.tsx          # экран «Выбор проекта» на /tasks/:id/project
+    task-occurrence-detail.tsx    # виртуальный экземпляр: /tasks/series/:seriesId/occurrences/:occurrenceOn
+    task-occurrence-edit.tsx      # его редактирование (…/edit)
+    task-occurrence-labels.tsx    # …/labels
+    task-occurrence-reminders.tsx # …/reminders
+    task-occurrence-priority.tsx  # …/priority
+    task-occurrence-project.tsx   # …/project
     task-project-create.tsx   # экран «Создание проекта» на /tasks/projects/new
     task-project-edit.tsx     # экран «Редактирование проекта» на /tasks/projects/:id/edit
     task-projects.tsx         # экран «Проекты» на /tasks/projects
@@ -126,7 +139,7 @@ app/
   routes.ts                   # ручная конфигурация маршрутов
 ```
 
-- Маршруты добавлять в `app/routes.ts`. Новые экраны по умолчанию вкладывать в `layout("routes/_app.tsx", [...])`, чтобы сохранить общий каркас.
+- Маршруты добавлять в `app/routes.ts`. Новые экраны по умолчанию вкладывать в `layout("routes/_app.tsx", [...])`, чтобы сохранить общий каркас. Occurrence-маршруты регистрируются до `tasks/:id`, чтобы путь `/tasks/series/...` не перехватывался как `id`.
 - Route-модули используют типы из `./+types/<route>`; файлы в `.react-router/types/` не редактировать.
 - Файлы — `kebab-case`, экспортируемые компоненты — `PascalCase`.
 - Алиас `~/*` указывает на `app/*`; использовать его вместо относительных `../../`.

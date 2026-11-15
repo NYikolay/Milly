@@ -1,7 +1,10 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
 
-import { BottomSheetPrimaryAction } from "~/components/ui/bottom-sheet";
+import {
+  BottomSheetFooter,
+  BottomSheetPrimaryAction,
+} from "~/components/ui/bottom-sheet";
 import type { FilterChoiceOption } from "~/lib/tasks/search-filters";
 
 import { FilterOptionRow } from "./filter-option-row";
@@ -39,11 +42,11 @@ export function SingleSelectFilterStep<T extends string>({
           />
         ))}
       </div>
-      <div className="mt-auto pt-[15px]">
+      <BottomSheetFooter>
         <BottomSheetPrimaryAction onClick={() => onApply(value)}>
           Применить
         </BottomSheetPrimaryAction>
-      </div>
+      </BottomSheetFooter>
     </div>
   );
 }

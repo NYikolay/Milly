@@ -12,7 +12,7 @@ export function ProjectStatsCard({
   secondaryLabel,
 }: ProjectStatsCardProps): ReactElement {
   return (
-    <div className="rounded-[25px] bg-app-card p-[15px]">
+    <div className="rounded-[20px] bg-app-card p-[15px]">
       <div className="flex min-h-[51px] items-center gap-[15px]">
         <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
           <span className="text-[24px] font-bold leading-[29px] tracking-[-0.8px] text-app-text">

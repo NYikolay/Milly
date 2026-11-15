@@ -46,7 +46,7 @@ describe("boot watchdog", () => {
     expect(script).toContain("line-height:29px");
     expect(script).toContain("letter-spacing:-0.8px");
     expect(script).toContain("line-height:1.3");
-    expect(script).toContain("#7a7d83");
+    expect(script).toContain("#aaaaaa");
     expect(script).toContain("tabindex");
   });
 

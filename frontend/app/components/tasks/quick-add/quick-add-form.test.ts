@@ -50,6 +50,7 @@ describe("QuickAddForm", () => {
     expect(html).not.toContain(">Название<");
     expect(html).toContain("h-[104px]");
     expect(html).toContain("focus-within:outline-2");
+    expect(html).toContain("text-[16px]");
   });
 
   it("renders the title and counter from the draft", () => {

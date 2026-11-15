@@ -42,6 +42,11 @@ export function TodayTaskRow({
   const showFlag = !completed && task.priority === "urgent_important";
   const showAccentTime = showFlag;
   const overdue = isTaskOverdue(task, now);
+  const showRepeat = task.series_id !== null || task.repeat != null;
+  const timeLabel =
+    task.all_day === true
+      ? "Весь день"
+      : formatZonedTime(task.due_at, timeZone);
   const timeClassName = overdue
     ? "text-app-destructive"
     : showAccentTime
@@ -67,9 +72,9 @@ export function TodayTaskRow({
           />
           <span className="truncate">{project?.name ?? "Без проекта"}</span>
           <span className={cn("shrink-0", timeClassName)}>
-            · {formatZonedTime(task.due_at, timeZone)}
+            · {timeLabel}
           </span>
-          {task.series_id !== null ? (
+          {showRepeat ? (
             <>
               <span aria-hidden="true" className="shrink-0">
                 ·

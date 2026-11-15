@@ -53,6 +53,8 @@ vi.mock("~/components/ui/bottom-sheet", () => ({
       children,
     ),
   BottomSheetAction: ({ children, ...props }: ActionMockProps) => createElement("button", props, children),
+  BottomSheetFooter: ({ children }: { children?: ReactNode }) =>
+    createElement("div", null, children),
   BottomSheetPrimaryAction: ({ children, ...props }: ActionMockProps) => createElement("button", props, children),
 }));
 
@@ -97,7 +99,7 @@ describe("SearchFiltersSheet", () => {
     expect(all).toContain('data-show-close-button="true"');
     expect(all).toContain('data-swipe-to-close="true"');
     expect(all).toContain('data-panel-animate-layout="true"');
-    expect(all).toContain('data-body-class-name="p-[15px]"');
+    expect(all).toContain('data-body-class-name="px-[15px] pt-[15px]"');
     expect(date).not.toContain("Сбросить фильтры");
     expect(date).toContain("Фильтр по дате");
     expect(date).toContain('data-back="true"');

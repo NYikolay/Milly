@@ -11,7 +11,7 @@ export function TaskRowsSkeleton({
   rows,
 }: TaskRowsSkeletonProps): ReactElement {
   return (
-    <div className="flex flex-col rounded-[25px] bg-app-card px-[15px] py-[15px]">
+    <div className="flex flex-col rounded-[20px] bg-app-card px-[15px] py-[15px]">
       {Array.from({ length: rows }, (_, index) => (
         <div className="flex min-h-[67px] items-center gap-[12px]" key={index}>
           <Skeleton className="size-[35px] shrink-0 rounded-full" />

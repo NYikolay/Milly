@@ -1,12 +1,17 @@
+import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 
+import {
+  ScheduleStep,
+  type ScheduleStepView,
+} from "~/components/tasks/schedule/schedule-step";
 import { BottomSheet } from "~/components/ui/bottom-sheet";
 import type { LabelResponse } from "~/lib/labels/types";
 import type { ProjectResponse } from "~/lib/projects/types";
 import type { QuickTaskDraft } from "~/lib/tasks/quick-task-schema";
+import type { ScheduleDraft } from "~/lib/tasks/schedule";
 import { useTelegram } from "~/providers/telegram-provider";
 
-import { DueStep } from "./due-step";
 import { LabelsStep } from "./labels-step";
 import { PriorityStep } from "./priority-step";
 import { getQuickAddHeader } from "./quick-add-step";
@@ -34,6 +39,54 @@ export interface QuickAddDetailSheetProps {
   onApply: (patch: Partial<QuickTaskDraft>) => void;
 }
 
+function toScheduleDraft(values: QuickTaskDraft): ScheduleDraft {
+  return {
+    dueDate: values.dueDate,
+    dueTime: values.dueTime,
+    allDay: values.allDay,
+    repeat: values.repeat,
+    deadlineEnabled: values.deadlineEnabled,
+    deadlineDate: values.deadlineDate,
+    deadlineTime: values.deadlineTime,
+  };
+}
+
+function toQuickTaskPatch(
+  patch: Partial<ScheduleDraft>,
+): Partial<QuickTaskDraft> {
+  const next: Partial<QuickTaskDraft> = {};
+
+  if (patch.dueDate !== undefined) next.dueDate = patch.dueDate;
+  if (patch.dueTime !== undefined) next.dueTime = patch.dueTime;
+  if (patch.allDay !== undefined) next.allDay = patch.allDay;
+  if (patch.repeat !== undefined) next.repeat = patch.repeat;
+  if (patch.deadlineEnabled !== undefined) {
+    next.deadlineEnabled = patch.deadlineEnabled;
+  }
+  if (patch.deadlineDate !== undefined) {
+    next.deadlineDate = patch.deadlineDate;
+  }
+  if (patch.deadlineTime !== undefined) {
+    next.deadlineTime = patch.deadlineTime;
+  }
+
+  return next;
+}
+
+function toQuickTaskScheduleFields(
+  value: ScheduleDraft,
+): Partial<QuickTaskDraft> {
+  return {
+    dueDate: value.dueDate,
+    dueTime: value.dueTime,
+    allDay: value.allDay,
+    repeat: value.repeat,
+    deadlineEnabled: value.deadlineEnabled,
+    deadlineDate: value.deadlineDate,
+    deadlineTime: value.deadlineTime,
+  };
+}
+
 export function QuickAddDetailSheet({
   step,
   values,
@@ -54,11 +107,21 @@ export function QuickAddDetailSheet({
   onApply,
 }: QuickAddDetailSheetProps): ReactElement {
   const { haptics } = useTelegram();
+  const [scheduleStep, setScheduleStep] =
+    useState<ScheduleStepView>("date");
+  const isRepeatStep = step === "due" && scheduleStep === "repeat";
+
+  useEffect(() => {
+    if (step !== "due") {
+      setScheduleStep("date");
+    }
+  }, [step]);
 
   return (
     <BottomSheet
-      bodyClassName="p-[15px]"
+      bodyClassName="px-[15px] pt-[15px]"
       expanded
+      onBack={isRepeatStep ? () => setScheduleStep("date") : undefined}
       onOpenChange={(open) => {
         if (!open) {
           onClose();
@@ -68,7 +131,13 @@ export function QuickAddDetailSheet({
       panelAnimateLayout
       showCloseButton
       swipeToClose
-      title={step ? getQuickAddHeader(step).title : ""}
+      title={
+        isRepeatStep
+          ? "Повтор задачи"
+          : step
+            ? getQuickAddHeader(step).title
+            : ""
+      }
     >
       {step === "labels" ? (
         <LabelsStep
@@ -100,31 +169,16 @@ export function QuickAddDetailSheet({
         />
       ) : null}
       {step === "due" ? (
-        <DueStep
+        <ScheduleStep
+          allowDeadline
           now={now}
-          onChange={(patch) =>
-            onPatch({
-              ...(patch.date !== undefined ? { dueDate: patch.date } : {}),
-              ...(patch.time !== undefined ? { dueTime: patch.time } : {}),
-              ...(patch.isRecurring !== undefined
-                ? { isRecurring: patch.isRecurring }
-                : {}),
-            })
-          }
-          onApply={(next) =>
-            onApply({
-              dueDate: next.date,
-              dueTime: next.time,
-              isRecurring: next.isRecurring,
-            })
-          }
+          onChange={(patch) => onPatch(toQuickTaskPatch(patch))}
+          onApply={(next) => onApply(toQuickTaskScheduleFields(next))}
+          onStepChange={setScheduleStep}
           onToggleHaptic={() => haptics.selection()}
+          step={scheduleStep}
           timeZone={timeZone}
-          value={{
-            date: values.dueDate,
-            time: values.dueTime,
-            isRecurring: values.isRecurring,
-          }}
+          value={toScheduleDraft(values)}
         />
       ) : null}
       {step === "reminders" ? (

@@ -32,7 +32,7 @@ export function SearchField({
   return (
     <div
       className={cn(
-        "flex h-[45px] w-full items-center gap-[10px] rounded-[25px] px-[15px] focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-app-accent",
+        "flex h-[45px] w-full items-center gap-[10px] rounded-[15px] px-[15px] focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-app-accent/45",
         surfaceClassName,
         className,
       )}
@@ -43,7 +43,7 @@ export function SearchField({
       />
       <input
         aria-label={ariaLabel}
-        className="min-w-0 flex-1 appearance-none bg-transparent text-[15px] leading-[1.3] text-app-text outline-none placeholder:text-app-text-secondary [&::-webkit-search-cancel-button]:appearance-none"
+        className="min-w-0 flex-1 appearance-none bg-transparent text-[16px] leading-[1.3] text-app-text outline-none placeholder:text-app-input-hint [&::-webkit-search-cancel-button]:appearance-none"
         onBlur={onBlur}
         onChange={(event: ChangeEvent<HTMLInputElement>) =>
           onChange(event.target.value)

@@ -3,9 +3,11 @@ import type { ReactElement, ReactNode } from "react";
 import bellIcon from "~/assets/icons/bell.svg?no-inline";
 import calendarIcon from "~/assets/icons/calendar.svg?no-inline";
 import chevronRightIcon from "~/assets/icons/chevron-right.svg?no-inline";
+import deadlineIcon from "~/assets/icons/deadline.svg?no-inline";
 import editIcon from "~/assets/icons/edit.svg?no-inline";
 import flagIcon from "~/assets/icons/flag.svg?no-inline";
 import folderIcon from "~/assets/icons/folder.svg?no-inline";
+import repeatIcon from "~/assets/icons/repeat.svg?no-inline";
 import tagRawIcon from "~/assets/icons/tag-raw.svg?no-inline";
 
 import { AssetIcon } from "~/components/ui/asset-icon";
@@ -14,10 +16,12 @@ import type { LabelResponse } from "~/lib/labels/types";
 import type { ProjectResponse } from "~/lib/projects/types";
 import {
   findTaskLabelColor,
+  formatTaskDeadlineValue,
   formatTaskDueValue,
   formatTaskLabelsSummary,
   formatTaskPriority,
   formatTaskReminderSummary,
+  formatTaskRepeatSummary,
 } from "~/lib/tasks/task-detail";
 import { isTaskOverdue } from "~/lib/tasks/task-overdue";
 import type { TaskResponse } from "~/lib/tasks/types";
@@ -86,10 +90,12 @@ function DetailRow({
           value
         )}
       </span>
-      <AssetIcon
-        className="size-6 shrink-0 text-app-text-secondary"
-        src={chevronRightIcon}
-      />
+      {onClick ? (
+        <AssetIcon
+          className="size-6 shrink-0 text-app-text-secondary"
+          src={chevronRightIcon}
+        />
+      ) : null}
     </>
   );
 
@@ -140,7 +146,7 @@ export function TaskDetailCard({
     );
 
   return (
-    <div className="flex flex-col rounded-[25px] bg-app-card px-[15px] py-[15px]">
+    <div className="flex flex-col rounded-[20px] bg-app-card px-[15px] py-[15px]">
       <DetailRow
         ariaLabel="Изменить срок"
         iconSrc={calendarIcon}
@@ -154,6 +160,24 @@ export function TaskDetailCard({
             : "text-app-accent"
         }
       />
+      {task.repeat != null ? (
+        <DetailRow
+          iconSrc={repeatIcon}
+          isLast={false}
+          label="Повтор"
+          value={formatTaskRepeatSummary(task.repeat)}
+          valueClassName="text-app-text-secondary"
+        />
+      ) : null}
+      {task.deadline_at != null ? (
+        <DetailRow
+          iconSrc={deadlineIcon}
+          isLast={false}
+          label="Дедлайн"
+          value={formatTaskDeadlineValue(task.deadline_at, timeZone, now)}
+          valueClassName="text-app-text-secondary"
+        />
+      ) : null}
       <DetailRow
         ariaLabel="Изменить напоминание"
         iconSrc={bellIcon}

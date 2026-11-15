@@ -20,8 +20,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-05",
+    due_time: "11:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-05T08:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -82,7 +91,7 @@ function renderView(
       projects: [],
       expanded: { planned: false, completed: false },
       onToggleExpanded: () => {},
-      pendingTaskId: null,
+      pendingTaskKey: null,
       completionError: null,
       onToggleTask: () => {},
       onOpenTask: () => {},
@@ -195,6 +204,23 @@ describe("TodayTasksView", () => {
 
     expect(html).toContain('aria-label="Открыть задачу: Открыть меня"');
   });
+
+  it("marks a virtual occurrence row pending by its task key", () => {
+    const html = renderView({
+      tasks: [
+        task({
+          id: null,
+          series_id: 7,
+          occurrence_on: "2026-11-05",
+          title: "Виртуальная",
+        }),
+      ],
+      progress: progress(1, 0),
+      pendingTaskKey: "occurrence:7:2026-11-05",
+    });
+
+    expect(html.match(/aria-busy="true"/g)?.length).toBe(1);
+  });
 });
 
 describe("TodayTasksSkeleton", () => {
@@ -204,13 +230,13 @@ describe("TodayTasksSkeleton", () => {
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('aria-label="Загружаем задачи"');
     expect(html).toContain("skeleton-shimmer");
-    expect(html).toContain("h-[50px] rounded-[36px]");
+    expect(html).toContain("h-[50px] rounded-[20px]");
     expect(html).toContain("h-[29px]");
     expect(html).toContain("h-[18px]");
     expect(html).toContain("h-[24px]");
     expect(html).toContain("min-h-[67px]");
     expect(html).not.toContain("min-h-[165px]");
-    expect(html).toContain("rounded-[25px] bg-app-card p-[15px]");
+    expect(html).toContain("rounded-[20px] bg-app-card p-[15px]");
   });
 
   it("does not expose any task data", () => {
@@ -241,7 +267,7 @@ describe("TodayTasksError", () => {
     expect(html).toContain("Не удалось загрузить задачи");
     expect(html).toContain('role="alert"');
     expect(html).toContain("Повторить");
-    expect(html).toContain("rounded-[25px] bg-app-card p-[15px]");
+    expect(html).toContain("rounded-[20px] bg-app-card p-[15px]");
     expect(html).toContain("text-[15px] font-semibold text-app-accent");
     expect(html).toContain("focus-visible:outline-app-accent");
   });

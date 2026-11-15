@@ -20,7 +20,7 @@ export function TodayProgressCard({
   const { title, description } = getTodayProgressCopy(total, completed);
 
   return (
-    <div className="flex w-full flex-col gap-[10px] rounded-[25px] bg-app-card p-[15px]">
+    <div className="flex w-full flex-col gap-[10px] rounded-[20px] bg-app-card p-[15px]">
       <div className="flex items-start gap-[10px]">
         <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
           <p className="text-[17px] font-semibold leading-[1.4] text-app-text">

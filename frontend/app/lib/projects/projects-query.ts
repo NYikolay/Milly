@@ -33,5 +33,4 @@ export const projectsOverviewQueryOptions = queryOptions({
 export function invalidateProjectsSideEffects(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
   void queryClient.invalidateQueries({ queryKey: ["tasks"] });
-  void queryClient.invalidateQueries({ queryKey: ["task-series"] });
 }

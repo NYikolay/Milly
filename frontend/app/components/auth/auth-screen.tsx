@@ -8,7 +8,7 @@ import { useTelegram } from "~/providers/telegram-provider";
 const CONTAINER_CLASSES =
   "flex min-h-full w-full flex-1 flex-col items-center justify-center px-[25px] py-[24px]";
 const CARD_CLASSES =
-  "flex w-full max-w-[362px] flex-col items-center gap-[20px] rounded-[25px] bg-app-card px-[15px] py-[30px] text-center";
+  "flex w-full max-w-[362px] flex-col items-center gap-[20px] rounded-[20px] bg-app-card px-[15px] py-[30px] text-center";
 const TEXT_BLOCK_CLASSES = "flex w-full flex-col items-center gap-[15px]";
 const ACTIONS_CLASSES = "flex w-full flex-col gap-[15px]";
 const TITLE_CLASSES =

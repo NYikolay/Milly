@@ -16,7 +16,7 @@ describe("AddTaskButton", () => {
 
     expect(html).toContain('aria-label="Добавить задачу"');
     expect(html).toContain('type="button"');
-    expect(html).toContain("edit.svg");
+    expect(html).toContain("plus.svg");
   });
 
   it("stays fixed above the bottom navigation and aligned to the app frame", () => {
@@ -28,15 +28,22 @@ describe("AddTaskButton", () => {
     expect(html).toContain("calc(max(30px, var(--app-inset-bottom)) + 80px)");
   });
 
-  it("uses the 50px circular card style", () => {
+  it("uses the 50px circular accent style", () => {
     const html = render();
 
     expect(html).toContain("size-[50px]");
     expect(html).toContain("rounded-full");
-    expect(html).toContain("bg-app-card");
-    expect(html).toContain("border-app-fab-stroke");
-    expect(html).toContain("text-app-accent");
+    expect(html).toContain("bg-app-accent");
+    expect(html).toContain("text-white");
+    expect(html).not.toContain("bg-app-card");
     expect(html).toContain("shadow-[0_0_20px_rgba(0,0,0,0.25)]");
+  });
+
+  it("renders the plus icon at 24px", () => {
+    const html = render();
+
+    expect(html).toContain("plus.svg");
+    expect(html).toContain("size-6");
   });
 
   it("fades out and becomes inert when hidden", () => {

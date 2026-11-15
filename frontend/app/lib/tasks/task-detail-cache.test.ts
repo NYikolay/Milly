@@ -17,8 +17,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "11:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T08:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -32,6 +41,21 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
 describe("taskDetailQueryKey", () => {
   it("keeps the detail key under the tasks prefix", () => {
     expect(taskDetailQueryKey(42)).toEqual(["tasks", "detail", 42]);
+    expect(taskDetailQueryKey({ kind: "task", taskId: 42 })).toEqual([
+      "tasks",
+      "detail",
+      42,
+    ]);
+  });
+
+  it("uses the occurrence detail key for virtual tasks", () => {
+    expect(
+      taskDetailQueryKey({
+        kind: "occurrence",
+        seriesId: 7,
+        occurrenceOn: "2026-11-06",
+      }),
+    ).toEqual(["tasks", "detail", "occurrence", 7, "2026-11-06"]);
   });
 });
 

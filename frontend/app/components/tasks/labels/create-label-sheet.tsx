@@ -153,8 +153,8 @@ export function CreateLabelSheet({
 
   return (
     <BottomSheet
-      bodyClassName="p-[15px]"
-      expanded={isColorStep}
+      bodyClassName="px-[15px] pt-[15px]"
+      expanded
       onBack={isColorStep ? handleCancelColor : undefined}
       onOpenChange={handleOpenChange}
       open={open}

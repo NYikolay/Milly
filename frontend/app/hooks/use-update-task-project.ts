@@ -11,9 +11,10 @@ import {
   applyTaskDetailProject,
   taskDetailQueryKey,
 } from "~/lib/tasks/task-detail-cache";
+import { normalizeTaskTarget, type TaskTarget } from "~/lib/tasks/task-target";
 import { showTaskProjectUpdateErrorToast } from "~/lib/tasks/task-toasts";
-import { updateTask } from "~/lib/tasks/tasks-api";
-import type { TaskResponse } from "~/lib/tasks/types";
+import { updateTask, updateTaskOccurrence } from "~/lib/tasks/tasks-api";
+import type { TaskEditScope, TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 import { useTelegram } from "~/providers/telegram-provider";
 
@@ -39,15 +40,38 @@ export function createUpdateTaskProjectMutationOptions({
   queryClient,
   haptics,
   taskId,
+  scope,
 }: {
   queryClient: QueryClient;
   haptics: TelegramHaptics;
-  taskId: number;
+  taskId: TaskTarget | number;
+  scope?: TaskEditScope;
 }): UpdateTaskProjectMutationOptions {
-  const queryKey = taskDetailQueryKey(taskId);
+  const target = normalizeTaskTarget(taskId);
+  const queryKey = taskDetailQueryKey(target);
+  const effectiveScope =
+    target.kind === "occurrence"
+      ? "all"
+      : scope === undefined
+        ? undefined
+        : "all";
 
   return {
-    mutationFn: (projectId) => updateTask(taskId, { project_id: projectId }),
+    mutationFn: (projectId) =>
+      target.kind === "occurrence"
+        ? updateTaskOccurrence(
+            target.seriesId,
+            target.occurrenceOn,
+            { project_id: projectId },
+            "all",
+          )
+        : effectiveScope === undefined
+          ? updateTask(target.taskId, { project_id: projectId })
+          : updateTask(
+              target.taskId,
+              { project_id: projectId },
+              effectiveScope,
+            ),
     onMutate: async (projectId) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<TaskResponse>(queryKey);
@@ -71,7 +95,7 @@ export function createUpdateTaskProjectMutationOptions({
       }
     },
     onSuccess: (updated) => {
-      if (updated.id === taskId) {
+      if (target.kind === "occurrence" || updated.id === target.taskId) {
         queryClient.setQueryData(queryKey, updated);
       }
       haptics.notification("success");
@@ -79,14 +103,14 @@ export function createUpdateTaskProjectMutationOptions({
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey });
       void queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      void queryClient.invalidateQueries({ queryKey: ["task-series"] });
       void queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
     },
   };
 }
 
 export function useUpdateTaskProject(
-  taskId: number,
+  taskId: TaskTarget | number,
+  scope?: TaskEditScope,
 ): UseMutationResult<TaskResponse, Error, number | null> {
   const queryClient = useQueryClient();
   const { haptics } = useTelegram();
@@ -96,6 +120,7 @@ export function useUpdateTaskProject(
       queryClient,
       haptics,
       taskId,
+      scope,
     }),
   );
 }

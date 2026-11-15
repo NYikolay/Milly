@@ -5,29 +5,43 @@ import { ApiError } from "~/lib/api/errors";
 import {
   TASK_COMPLETION_ERROR,
   getCompletionError,
-  getPendingTaskId,
+  getPendingTaskKey,
 } from "./completion-feedback";
 import { TASK_PAST_DUE_MESSAGE } from "./task-reactivation";
 
-describe("getPendingTaskId", () => {
-  it("returns the task id only while pending", () => {
+describe("getPendingTaskKey", () => {
+  it("returns the target key only while pending", () => {
     expect(
-      getPendingTaskId({
+      getPendingTaskKey({
         isPending: true,
         isError: false,
-        variables: { taskId: 7 },
+        variables: { target: { kind: "task", taskId: 7 } },
       }),
-    ).toBe(7);
+    ).toBe("task:7");
     expect(
-      getPendingTaskId({
+      getPendingTaskKey({
+        isPending: true,
+        isError: false,
+        variables: {
+          target: {
+            kind: "occurrence",
+            seriesId: 7,
+            occurrenceOn: "2026-11-06",
+          },
+        },
+      }),
+    ).toBe("occurrence:7:2026-11-06");
+  });
+
+  it("returns null when not pending or without variables", () => {
+    expect(
+      getPendingTaskKey({
         isPending: false,
         isError: false,
-        variables: { taskId: 7 },
+        variables: { target: { kind: "task", taskId: 7 } },
       }),
     ).toBeNull();
-    expect(
-      getPendingTaskId({ isPending: true, isError: false }),
-    ).toBeNull();
+    expect(getPendingTaskKey({ isPending: true, isError: false })).toBeNull();
   });
 });
 

@@ -20,11 +20,12 @@ vi.mock("~/components/ui/modal", () => ({
 }));
 
 function render(props: Partial<DeleteTaskModalProps> = {}): string {
+  modal.props = undefined;
+
   return renderToStaticMarkup(
     createElement(DeleteTaskModal, {
       open: true,
       onOpenChange: () => {},
-      showSeriesWarning: false,
       isPending: false,
       error: null,
       onConfirm: () => {},
@@ -34,21 +35,13 @@ function render(props: Partial<DeleteTaskModalProps> = {}): string {
 }
 
 describe("DeleteTaskModal", () => {
-  it("renders the question, series warning and actions", () => {
-    const html = render({ open: true, showSeriesWarning: true });
+  it("renders the question and actions", () => {
+    const html = render({ open: true });
     expect(html).toContain("Вы точно хотите удалить задачу?");
-    expect(html).toContain(
-      "При удалении регулярной задачи также удаляются и будущие задачи этой серии",
-    );
     expect(html).toContain("Удалить задачу");
     expect(html).toContain("Отмена");
     expect(html).not.toContain("Удалить проект");
-    expect(modal.props?.describedBy).toBe("delete-task-description");
-  });
-
-  it("hides the series warning for a one-off task", () => {
-    const html = render({ open: true, showSeriesWarning: false });
-    expect(html).not.toContain("При удалении регулярной задачи");
+    expect(modal.props?.labelledBy).toBe("delete-task-title");
     expect(modal.props?.describedBy).toBeUndefined();
   });
 

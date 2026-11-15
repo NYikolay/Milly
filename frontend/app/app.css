@@ -10,6 +10,7 @@
   --color-app-text: var(--app-text);
   --color-app-text-secondary: var(--app-text-secondary);
   --color-app-hint: var(--app-hint);
+  --color-app-input-hint: var(--app-input-hint);
   --color-app-accent: var(--app-accent);
   --color-app-accent-soft: var(--app-accent-soft);
   --color-app-stroke: var(--app-stroke);
@@ -24,7 +25,6 @@
   --color-app-tab-accent: var(--app-tab-accent);
   --color-app-icon-button: var(--app-icon-button);
   --color-app-icon-button-stroke: var(--app-icon-button-stroke);
-  --color-app-fab-stroke: var(--app-fab-stroke);
   --color-app-avatar-ring: var(--app-avatar-ring);
   --color-app-divider: var(--app-divider);
   --color-app-skeleton: var(--app-skeleton-base);
@@ -70,8 +70,9 @@
   --app-bg: #f2f2f7;
   --app-card: #ffffff;
   --app-text: #303033;
-  --app-text-secondary: #7a7d83;
+  --app-text-secondary: #aaaaaa;
   --app-hint: #a2acb0;
+  --app-input-hint: #707579;
   --app-stroke: #e9e9ee;
   --app-accent: #007aff;
   --app-accent-soft: #eaf3ff;
@@ -87,7 +88,6 @@
   --app-tab-active-shadow: rgba(0, 0, 0, 0.06);
   --app-icon-button: #ffffff;
   --app-icon-button-stroke: transparent;
-  --app-fab-stroke: transparent;
   --app-avatar-ring: #ffffff;
   --app-divider: rgba(0, 0, 0, 0.15);
   --app-skeleton-base: #e6e6ec;
@@ -126,8 +126,9 @@
   --app-bg: #171717;
   --app-card: #212121;
   --app-text: #ffffff;
-  --app-text-secondary: #7a7d83;
+  --app-text-secondary: #aaaaaa;
   --app-hint: #a2acb0;
+  --app-input-hint: #707579;
   --app-stroke: #303033;
   --app-accent: #007aff;
   --app-accent-soft: #31373f;
@@ -143,7 +144,6 @@
   --app-tab-active-shadow: rgba(0, 0, 0, 0.18);
   --app-icon-button: #303033;
   --app-icon-button-stroke: rgba(255, 255, 255, 0.06);
-  --app-fab-stroke: #303033;
   --app-avatar-ring: transparent;
   --app-divider: rgba(255, 255, 255, 0.05);
   --app-skeleton-base: #2a2a2c;

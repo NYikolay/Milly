@@ -10,6 +10,7 @@ import { useNavigate } from "react-router";
 
 import { BottomNavigationDock } from "~/components/home/bottom-navigation-dock";
 import { DeleteTaskModal } from "~/components/tasks/detail/delete-task-modal";
+import { DeleteTaskScopeSheet } from "~/components/tasks/detail/delete-task-scope-sheet";
 import { TaskDetailError } from "~/components/tasks/detail/task-detail-error";
 import { TaskDetailSkeleton } from "~/components/tasks/detail/task-detail-skeleton";
 import { TaskDetailView } from "~/components/tasks/detail/task-detail-view";
@@ -34,19 +35,55 @@ import {
   isPastDueUncompleteError,
   shouldBlockTaskReactivation,
 } from "~/lib/tasks/task-reactivation";
-import type { TaskResponse, TaskUpdateInput } from "~/lib/tasks/types";
+import {
+  isDetachedTask,
+  taskKey,
+  taskTargetPath,
+  type TaskTarget,
+} from "~/lib/tasks/task-target";
+import type {
+  TaskDeleteScope,
+  TaskEditScope,
+  TaskResponse,
+  TaskUpdateInput,
+} from "~/lib/tasks/types";
 import { useAuth } from "~/providers/auth-provider";
 import { useTelegram } from "~/providers/telegram-provider";
 
 export interface TaskDetailScreenProps {
-  taskId: number;
-  isValidId: boolean;
+  target: TaskTarget | null;
   mode: "view" | "edit";
 }
 
+export const DELETE_TASK_ERROR =
+  "Не удалось удалить задачу. Попробуйте ещё раз.";
+export const DELETE_TASKS_ERROR =
+  "Не удалось удалить задачи. Попробуйте ещё раз.";
+
+export function getDeleteTaskError(
+  error: unknown,
+  isSeries: boolean,
+): string | null {
+  if (error instanceof ApiError && error.status === 404) {
+    return null;
+  }
+
+  if (!isSeries) {
+    return DELETE_TASK_ERROR;
+  }
+
+  const description =
+    error instanceof ApiError &&
+    error.status === 400 &&
+    error.message === "Series occurrence date is not on the recurrence grid"
+      ? error.description
+      : "";
+
+  return description ? `${DELETE_TASKS_ERROR} ${description}` : DELETE_TASKS_ERROR;
+}
+
 export function TaskDetailScreen({
-  taskId,
-  isValidId,
+  target,
   mode,
 }: TaskDetailScreenProps): ReactElement {
   const { user } = useAuth();
@@ -56,8 +93,11 @@ export function TaskDetailScreen({
   const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
 
-  const taskQuery = useTaskDetail(taskId, isValidId);
+  const taskQuery = useTaskDetail(target ?? 0, target !== null);
   const task = taskQuery.data;
+  const isOccurrence = target?.kind === "occurrence";
+  const isSeries =
+    isOccurrence || (task !== undefined && task.series_id !== null);
   const isTaskNotFound =
     taskQuery.error instanceof ApiError && taskQuery.error.status === 404;
   const projectsQuery = useQuery({
@@ -68,14 +108,26 @@ export function TaskDetailScreen({
     ...labelsQueryOptions,
     enabled: task !== undefined && task.labels.length > 0,
   });
-  const toggleMutation = useToggleTaskDetailCompletion(taskId);
+  const toggleMutation = useToggleTaskDetailCompletion(target ?? 0);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDueOpen, setIsDueOpen] = useState(false);
   const [isPastDueWarning, setIsPastDueWarning] = useState(false);
   const textEntryFocus = useTextEntryFocus();
+  const [editScope, setEditScope] = useState<TaskEditScope>("this");
+  const dueScopeRef = useRef<TaskEditScope>("this");
   const isMountedRef = useRef(true);
-  const deleteMutation = useDeleteTask(taskId, handleDeleted);
-  const dueMutation = useUpdateTaskDue(taskId, () => setIsDueOpen(false));
+  const deleteMutation = useDeleteTask(target ?? 0, handleDeleted, {
+    isSeries,
+  });
+  const dueScope =
+    task !== undefined && task.series_id !== null
+      ? () => dueScopeRef.current
+      : undefined;
+  const dueMutation = useUpdateTaskDue(
+    target ?? 0,
+    handleDueUpdated,
+    dueScope,
+  );
   useTelegramBackButton(handleBack);
 
   useEffect(() => {
@@ -85,6 +137,13 @@ export function TaskDetailScreen({
       isMountedRef.current = false;
     };
   }, []);
+
+  const editScopeKey = task === undefined ? null : taskKey(task);
+
+  useEffect(() => {
+    dueScopeRef.current = "this";
+    setEditScope("this");
+  }, [editScopeKey]);
 
   const dueAt = task?.due_at;
 
@@ -99,7 +158,7 @@ export function TaskDetailScreen({
       return;
     }
     void navigate(
-      mode === "edit" && isValidId ? `/tasks/${taskId}` : "/tasks",
+      mode === "edit" && target !== null ? taskTargetPath(target) : "/tasks",
     );
   }
 
@@ -123,14 +182,16 @@ export function TaskDetailScreen({
       void navigate(-1);
       return;
     }
-    void navigate(`/tasks/${taskId}`, { replace: true });
+    void navigate(target === null ? "/tasks" : taskTargetPath(target), {
+      replace: true,
+    });
   }
 
   function handleEditClick() {
-    if (!task) return;
+    if (!task || target === null) return;
 
     haptics.selection();
-    void navigate(`/tasks/${task.id}/edit`);
+    void navigate(`${taskTargetPath(target)}/edit`);
   }
 
   function handleToggleCompleted() {
@@ -145,7 +206,9 @@ export function TaskDetailScreen({
     }
 
     setIsPastDueWarning(false);
-    toggleMutation.mutate({ taskId: task.id, nextCompleted });
+    if (target === null) return;
+
+    toggleMutation.mutate({ target, nextCompleted });
   }
 
   function handleDeleteOpenChange(open: boolean) {
@@ -160,67 +223,80 @@ export function TaskDetailScreen({
     if (open) haptics.selection();
   }
 
-  function handleDueSave(input: TaskUpdateInput) {
+  function handleEditScopeChange(scope: TaskEditScope) {
+    dueScopeRef.current = scope;
+    setEditScope(scope);
+  }
+
+  function handleDueUpdated(updated: TaskResponse) {
+    if (!isMountedRef.current) return;
+
+    setIsDueOpen(false);
+
+    if (
+      isOccurrence &&
+      isDetachedTask(updated) &&
+      updated.id !== null
+    ) {
+      void navigate(`/tasks/${updated.id}`, { replace: true });
+    }
+  }
+
+  function handleDueSave(input: TaskUpdateInput, scope?: TaskEditScope) {
+    if (scope !== undefined) {
+      dueScopeRef.current = scope;
+      setEditScope(scope);
+    }
     dueMutation.mutate(input);
   }
 
   function handleReminderClick() {
-    if (!task) return;
+    if (!task || target === null) return;
 
     haptics.selection();
-    void navigate(`/tasks/${task.id}/reminders`);
+    void navigate(`${taskTargetPath(target)}/reminders`);
   }
 
   function handleLabelsClick() {
-    if (!task) return;
+    if (!task || target === null) return;
 
     haptics.selection();
-    void navigate(`/tasks/${task.id}/labels`);
+    void navigate(`${taskTargetPath(target)}/labels`);
   }
 
   function handlePriorityClick() {
-    if (!task) return;
+    if (!task || target === null) return;
 
     haptics.selection();
-    void navigate(`/tasks/${task.id}/priority`);
+    void navigate(`${taskTargetPath(target)}/priority`);
   }
 
   function handleProjectClick() {
-    if (!task) return;
+    if (!task || target === null) return;
 
     haptics.selection();
-    void navigate(`/tasks/${task.id}/project`);
+    void navigate(`${taskTargetPath(target)}/project`);
   }
 
   const project =
     task?.project_id != null
       ? projectsQuery.data?.find((item) => item.id === task.project_id)
       : undefined;
-  const showSeriesWarning =
-    task !== undefined &&
-    task.series_id !== null &&
-    task.completed_at === null &&
-    new Date(task.due_at) > now;
   const completionError = getCompletionError(toggleMutation);
   const showPastDueWarning =
     task !== undefined &&
     task.completed_at !== null &&
     (isPastDueWarning || isPastDueUncompleteError(toggleMutation.error));
-  const deleteError =
-    deleteMutation.isError &&
-    !(
-      deleteMutation.error instanceof ApiError &&
-      deleteMutation.error.status === 404
-    )
-      ? "Не удалось удалить задачу. Попробуйте ещё раз."
-      : null;
+  const deleteError = deleteMutation.isError
+    ? getDeleteTaskError(deleteMutation.error, isSeries)
+    : null;
   const dueError = dueMutation.isError
     ? "Не удалось изменить срок. Попробуйте ещё раз."
     : null;
 
   let content: ReactNode;
 
-  if (!isValidId) {
+  if (target === null) {
     content = (
       <TaskDetailError
         kind="not-found"
@@ -251,6 +327,7 @@ export function TaskDetailScreen({
   } else if (mode === "edit") {
     content = (
       <TaskEditScreen
+        target={target ?? undefined}
         completionError={completionError}
         isCompletionPending={toggleMutation.isPending}
         isPastDueWarning={showPastDueWarning}
@@ -263,8 +340,10 @@ export function TaskDetailScreen({
         onProjectClick={handleProjectClick}
         onReminderClick={handleReminderClick}
         onSaved={handleSaved}
+        onScopeChange={handleEditScopeChange}
         onToggleCompleted={handleToggleCompleted}
         project={project}
+        scope={editScope}
         task={task}
         timeZone={timeZone}
       />
@@ -310,14 +389,25 @@ export function TaskDetailScreen({
         onSelect={onSelectTab}
       />
       {task && !isTaskNotFound ? (
-        <DeleteTaskModal
-          error={deleteError}
-          isPending={deleteMutation.isPending}
-          onConfirm={() => deleteMutation.mutate()}
-          onOpenChange={handleDeleteOpenChange}
-          open={isDeleteOpen}
-          showSeriesWarning={showSeriesWarning}
-        />
+        isSeries ? (
+          <DeleteTaskScopeSheet
+            error={deleteError}
+            isPending={deleteMutation.isPending}
+            onConfirm={(scope: TaskDeleteScope) =>
+              deleteMutation.mutate(scope)
+            }
+            onOpenChange={handleDeleteOpenChange}
+            open={isDeleteOpen}
+          />
+        ) : (
+          <DeleteTaskModal
+            error={deleteError}
+            isPending={deleteMutation.isPending}
+            onConfirm={() => deleteMutation.mutate()}
+            onOpenChange={handleDeleteOpenChange}
+            open={isDeleteOpen}
+          />
+        )
       ) : null}
       {task && !isTaskNotFound ? (
         <TaskDueSheet
@@ -326,8 +416,10 @@ export function TaskDetailScreen({
           now={now}
           onOpenChange={handleDueOpenChange}
           onSave={handleDueSave}
+          onScopeChange={handleEditScopeChange}
           onToggleHaptic={() => haptics.selection()}
           open={isDueOpen}
+          scope={editScope}
           task={task}
           timeZone={timeZone}
         />

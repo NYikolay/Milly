@@ -16,6 +16,6 @@ describe("TaskProjectSkeleton", () => {
     const html = renderToStaticMarkup(createElement(TaskProjectSkeleton));
     expect(html).toContain("h-[29px]");
     expect(html).toContain("h-[265px]");
-    expect(html).toContain("rounded-[25px]");
+    expect(html).toContain("rounded-[20px]");
   });
 });

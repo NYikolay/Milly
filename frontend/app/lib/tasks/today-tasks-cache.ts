@@ -1,4 +1,9 @@
-import { applyCompletionFields, hasCompletionChanged } from "./completion-cache";
+import {
+  applyCompletionFields,
+  hasCompletionChanged,
+  sameTaskTarget,
+} from "./completion-cache";
+import type { TaskTarget } from "./task-target";
 import { normalizeCompleted } from "./today-tasks";
 import type { TaskResponse, TodayProgressResponse } from "./types";
 
@@ -17,19 +22,19 @@ export function todayProgressQueryKey(timeZone: string, date: string) {
 
 export function applyTaskCompletion(
   data: TodayTasksData | undefined,
-  taskId: number,
+  target: TaskTarget,
   completedAt: string | null,
 ): TodayTasksData | undefined {
   if (!data) return data;
 
-  const current = data.tasks.find((task) => task.id === taskId);
+  const current = data.tasks.find((task) => sameTaskTarget(task, target));
 
   if (!current) return data;
 
   if (!hasCompletionChanged(current, completedAt)) return data;
 
   const tasks = data.tasks.map((task) =>
-    task.id === taskId ? applyCompletionFields(task, completedAt) : task,
+    sameTaskTarget(task, target) ? applyCompletionFields(task, completedAt) : task,
   );
   const completed = normalizeCompleted(
     data.progress.total,

@@ -6,10 +6,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectResponse } from "~/lib/projects/types";
 import { createQuickTaskDefaults } from "~/lib/tasks/quick-task-schema";
 import type { QuickTaskDraft } from "~/lib/tasks/quick-task-schema";
+import { createPresetRepeat } from "~/lib/tasks/repeat";
+import type { ScheduleStepProps } from "~/components/tasks/schedule/schedule-step";
 
 import { QuickAddDetailSheet } from "./quick-add-detail-sheet";
 import type { QuickAddStep } from "./quick-add-step";
-import type { DueStepProps } from "./due-step";
 import type { LabelsStepProps } from "./labels-step";
 import type { PriorityStepProps } from "./priority-step";
 import type { ProjectStepProps } from "./project-step";
@@ -33,7 +34,10 @@ type CapturedPriority = Pick<
   PriorityStepProps,
   "value" | "onChange" | "onApply"
 >;
-type CapturedDue = Pick<DueStepProps, "value" | "onChange" | "onApply">;
+type CapturedSchedule = Pick<
+  ScheduleStepProps,
+  "value" | "onChange" | "onApply" | "step" | "onStepChange"
+>;
 type CapturedReminders = Pick<
   RemindersStepProps,
   "value" | "amountInput" | "onChange" | "onAmountInputChange" | "onApply"
@@ -43,7 +47,7 @@ const captured = vi.hoisted(() => ({
   labels: null as CapturedLabels | null,
   project: null as CapturedProject | null,
   priority: null as CapturedPriority | null,
-  due: null as CapturedDue | null,
+  schedule: null as CapturedSchedule | null,
   reminders: null as CapturedReminders | null,
 }));
 
@@ -81,9 +85,9 @@ vi.mock("./priority-step", () => ({
   },
 }));
 
-vi.mock("./due-step", () => ({
-  DueStep: (props: DueStepProps) => {
-    captured.due = props;
+vi.mock("~/components/tasks/schedule/schedule-step", () => ({
+  ScheduleStep: (props: ScheduleStepProps) => {
+    captured.schedule = props;
     return null;
   },
 }));
@@ -152,7 +156,7 @@ beforeEach(() => {
   captured.labels = null;
   captured.project = null;
   captured.priority = null;
-  captured.due = null;
+  captured.schedule = null;
   captured.reminders = null;
 });
 
@@ -244,50 +248,81 @@ describe("QuickAddDetailSheet step mapping", () => {
     });
   });
 
-  it("maps due step props and partial changes without undefined keys", () => {
+  it("maps the schedule step draft and partial changes without undefined keys", () => {
+    const weekly = createPresetRepeat("week");
     const { onPatch, onApply } = renderSheet(
       "due",
       createValues({
         dueDate: "2026-11-07",
         dueTime: "09:30",
-        isRecurring: true,
+        allDay: true,
+        repeat: weekly,
+        deadlineEnabled: true,
+        deadlineDate: "2026-11-08",
+        deadlineTime: "12:00",
       }),
     );
-    const due = capturedStep(captured.due);
+    const schedule = capturedStep(captured.schedule);
 
-    expect(due.value).toEqual({
-      date: "2026-11-07",
-      time: "09:30",
-      isRecurring: true,
+    expect(schedule.value).toEqual({
+      dueDate: "2026-11-07",
+      dueTime: "09:30",
+      allDay: true,
+      repeat: weekly,
+      deadlineEnabled: true,
+      deadlineDate: "2026-11-08",
+      deadlineTime: "12:00",
     });
+    expect(schedule.step).toBe("date");
+    expect(schedule.onStepChange).toBeTypeOf("function");
 
-    due.onChange({ time: "10:00" });
+    schedule.onChange({ dueTime: "10:00" });
     expect(onPatch).toHaveBeenLastCalledWith({ dueTime: "10:00" });
     expect(Object.keys(onPatch.mock.calls.at(-1)?.[0] ?? {})).toEqual([
       "dueTime",
     ]);
 
-    due.onChange({ date: "2026-11-08" });
+    schedule.onChange({ dueDate: "2026-11-08" });
     expect(onPatch).toHaveBeenLastCalledWith({ dueDate: "2026-11-08" });
     expect(Object.keys(onPatch.mock.calls.at(-1)?.[0] ?? {})).toEqual([
       "dueDate",
     ]);
 
-    due.onChange({ isRecurring: false });
-    expect(onPatch).toHaveBeenLastCalledWith({ isRecurring: false });
+    schedule.onChange({ allDay: false });
+    expect(onPatch).toHaveBeenLastCalledWith({ allDay: false });
     expect(Object.keys(onPatch.mock.calls.at(-1)?.[0] ?? {})).toEqual([
-      "isRecurring",
+      "allDay",
     ]);
 
-    due.onApply({
-      date: "2026-11-09",
-      time: "11:00",
-      isRecurring: false,
+    schedule.onChange({ repeat: null });
+    expect(onPatch).toHaveBeenLastCalledWith({ repeat: null });
+    expect(Object.keys(onPatch.mock.calls.at(-1)?.[0] ?? {})).toEqual([
+      "repeat",
+    ]);
+
+    schedule.onChange({ deadlineEnabled: false });
+    expect(onPatch).toHaveBeenLastCalledWith({ deadlineEnabled: false });
+    expect(Object.keys(onPatch.mock.calls.at(-1)?.[0] ?? {})).toEqual([
+      "deadlineEnabled",
+    ]);
+
+    schedule.onApply({
+      dueDate: "2026-11-09",
+      dueTime: "11:00",
+      allDay: false,
+      repeat: null,
+      deadlineEnabled: false,
+      deadlineDate: "2026-11-09",
+      deadlineTime: "11:00",
     });
     expect(onApply).toHaveBeenLastCalledWith({
       dueDate: "2026-11-09",
       dueTime: "11:00",
-      isRecurring: false,
+      allDay: false,
+      repeat: null,
+      deadlineEnabled: false,
+      deadlineDate: "2026-11-09",
+      deadlineTime: "11:00",
     });
   });
 

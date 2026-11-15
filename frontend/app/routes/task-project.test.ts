@@ -40,6 +40,7 @@ const routeState = vi.hoisted(() => ({
   projectsEnabled: undefined as boolean | undefined,
   projects: undefined as ProjectsQueryState | undefined,
   mutationArgs: undefined as number | undefined,
+  mutationScope: undefined as string | undefined,
   mutation: {
     mutate: (_projectId: number | null): void => {},
   } as ProjectMutationState,
@@ -75,8 +76,9 @@ vi.mock("~/hooks/use-task-detail", () => ({
 }));
 
 vi.mock("~/hooks/use-update-task-project", () => ({
-  useUpdateTaskProject: (taskId: number) => {
+  useUpdateTaskProject: (taskId: number, scope?: string) => {
     routeState.mutationArgs = taskId;
+    routeState.mutationScope = scope;
 
     return routeState.mutation;
   },
@@ -153,8 +155,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Записаться к доктору",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "15:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T12:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -202,6 +213,7 @@ describe("TaskProject route", () => {
       refetch: vi.fn(),
     };
     routeState.mutationArgs = undefined;
+    routeState.mutationScope = undefined;
     routeState.mutation = {
       mutate: vi.fn(),
     };
@@ -435,6 +447,28 @@ describe("TaskProject route", () => {
 
     expect(routeState.navigate).toHaveBeenCalledWith(-1);
     expect(routeState.selection).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends scope=all and explains the series scope instead of a selector", () => {
+    routeState.task = {
+      isPending: false,
+      data: task({ series_id: 7, project_id: 10 }),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const html = renderRoute();
+
+    expect(routeState.mutationScope).toBe("all");
+    expect(html).toContain("Проект меняется у всех задач серии");
+    expect(html).not.toContain("Эта задача");
+  });
+
+  it("sends no scope for a one-off task", () => {
+    const html = renderRoute();
+
+    expect(routeState.mutationScope).toBeUndefined();
+    expect(html).not.toContain("Проект меняется у всех задач серии");
   });
 
   it("returns the public meta title and description", () => {

@@ -16,7 +16,7 @@ export function ProjectIconGrid({
   onSelect,
 }: ProjectIconGridProps): ReactElement {
   return (
-    <div className="rounded-[25px] bg-app-card p-[10px]">
+    <div className="rounded-[20px] bg-app-card p-[10px]">
       <ul
         aria-label="Иконка проекта"
         className="grid grid-cols-[repeat(auto-fit,minmax(40px,1fr))] gap-[5px]"

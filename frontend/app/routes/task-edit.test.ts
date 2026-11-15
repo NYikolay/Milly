@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "~/lib/api/errors";
+import type { TaskTarget } from "~/lib/tasks/task-target";
 import type { TaskResponse, TaskUpdateInput } from "~/lib/tasks/types";
 
 interface TaskQueryState {
@@ -43,7 +44,7 @@ interface TaskDueSheetState {
 
 const routeState = vi.hoisted(() => ({
   params: { id: "42" } as Record<string, string | undefined>,
-  taskArgs: undefined as [number, boolean] | undefined,
+  taskArgs: undefined as [TaskTarget | number, boolean] | undefined,
   task: undefined as TaskQueryState | undefined,
   toggle: {
     isPending: false,
@@ -125,12 +126,12 @@ vi.mock("react-router", () => ({
 }));
 
 vi.mock("~/hooks/use-task-detail", () => ({
-  useTaskDetail: (taskId: number, enabled: boolean) => {
-    routeState.taskArgs = [taskId, enabled];
+  useTaskDetail: (target: TaskTarget | number, enabled: boolean) => {
+    routeState.taskArgs = [target, enabled];
     return routeState.task;
   },
   useToggleTaskDetailCompletion: () => routeState.toggle,
-  useDeleteTask: (_taskId: number, onDeleted: () => void) => {
+  useDeleteTask: (_target: TaskTarget | number, onDeleted: () => void) => {
     routeState.onDeleted = onDeleted;
 
     return {
@@ -144,7 +145,7 @@ vi.mock("~/hooks/use-task-detail", () => ({
 }));
 
 vi.mock("~/hooks/use-update-task-due", () => ({
-  useUpdateTaskDue: (_taskId: number, onUpdated: () => void) => {
+  useUpdateTaskDue: (_target: TaskTarget | number, onUpdated: () => void) => {
     routeState.onUpdated = onUpdated;
 
     return {
@@ -257,6 +258,7 @@ vi.mock("~/components/tasks/detail/delete-task-modal", () => ({
 }));
 
 import TaskEdit from "./task-edit";
+import TaskOccurrenceEdit from "./task-occurrence-edit";
 
 function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   return {
@@ -266,8 +268,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Записаться к доктору",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "15:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T12:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -393,6 +404,10 @@ describe("TaskEdit route", () => {
 
     expect(html).toContain("EDIT_VIEW");
     expect(routeState.editProps?.task.id).toBe(42);
+    expect(routeState.taskArgs).toEqual([
+      { kind: "task", taskId: 42 },
+      true,
+    ]);
     expect(routeState.viewProps).toBeUndefined();
     expect(routeState.bottomNavActive).toBe("tasks");
     expect(routeState.bottomNavHidden).toBe(false);
@@ -434,5 +449,37 @@ describe("TaskEdit route", () => {
     routeState.editProps?.onSaved(task({ title: "Новое название" }));
 
     expect(routeState.navigate).not.toHaveBeenCalled();
+  });
+
+  it("edits a virtual occurrence through the occurrence target", () => {
+    vi.stubGlobal("window", { history: { state: {} } });
+    routeState.params = { seriesId: "7", occurrenceOn: "2026-11-06" };
+    const virtualTask = task({
+      id: null,
+      series_id: 7,
+      occurrence_on: "2026-11-06",
+      is_virtual: true,
+    });
+    routeState.task = {
+      isPending: false,
+      data: virtualTask,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const html = renderToStaticMarkup(createElement(TaskOccurrenceEdit));
+
+    expect(html).toContain("EDIT_VIEW");
+    expect(routeState.taskArgs).toEqual([
+      { kind: "occurrence", seriesId: 7, occurrenceOn: "2026-11-06" },
+      true,
+    ]);
+
+    routeState.editProps?.onSaved(task({ title: "Новое" }));
+
+    expect(routeState.navigate).toHaveBeenCalledWith(
+      "/tasks/series/7/occurrences/2026-11-06",
+      { replace: true },
+    );
   });
 });

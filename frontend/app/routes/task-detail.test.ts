@@ -3,7 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "~/lib/api/errors";
-import type { TaskResponse, TaskUpdateInput } from "~/lib/tasks/types";
+import type { TaskTarget } from "~/lib/tasks/task-target";
+import type {
+  TaskDeleteScope,
+  TaskResponse,
+  TaskUpdateInput,
+} from "~/lib/tasks/types";
 
 interface TaskQueryState {
   isPending: boolean;
@@ -16,7 +21,10 @@ interface ToggleState {
   isPending: boolean;
   isError: boolean;
   error: unknown;
-  mutate: (variables: { taskId: number; nextCompleted: boolean }) => void;
+  mutate: (variables: {
+    target: TaskTarget;
+    nextCompleted: boolean;
+  }) => void;
   reset: () => void;
 }
 
@@ -41,16 +49,24 @@ interface TaskDueSheetState {
   onOpenChange: (open: boolean) => void;
 }
 
+interface DeleteTaskScopeSheetState {
+  open: boolean;
+  isPending: boolean;
+  error: string | null;
+  onConfirm: (scope: TaskDeleteScope) => void;
+  onOpenChange: (open: boolean) => void;
+}
+
 const routeState = vi.hoisted(() => ({
   params: { id: "42" } as Record<string, string | undefined>,
-  taskArgs: undefined as [number, boolean] | undefined,
+  taskArgs: undefined as [TaskTarget | number, boolean] | undefined,
   task: undefined as TaskQueryState | undefined,
   toggle: {
     isPending: false,
     isError: false,
     error: null,
     mutate: (_variables: {
-      taskId: number;
+      target: TaskTarget;
       nextCompleted: boolean;
     }): void => {},
     reset: (): void => {},
@@ -63,7 +79,7 @@ const routeState = vi.hoisted(() => ({
   dueReset: (): void => {},
   duePending: false,
   dueError: false,
-  onUpdated: undefined as (() => void) | undefined,
+  onUpdated: undefined as ((updated: TaskResponse) => void) | undefined,
   viewProps: undefined as TaskDetailViewState | undefined,
   navigate: vi.fn(),
   bottomNavActive: undefined as string | undefined,
@@ -71,7 +87,13 @@ const routeState = vi.hoisted(() => ({
   onConfirmDelete: undefined as (() => void) | undefined,
   onBack: undefined as (() => void) | undefined,
   onRetry: undefined as (() => void) | undefined,
-  showSeriesWarning: undefined as boolean | undefined,
+  deleteIsSeries: undefined as boolean | undefined,
+  deleteTarget: undefined as TaskTarget | number | undefined,
+  deleteScope: undefined as TaskDeleteScope | undefined,
+  deletePending: false,
+  deleteError: null as Error | null,
+  deleteModalError: undefined as string | null | undefined,
+  scopeProps: undefined as DeleteTaskScopeSheetState | undefined,
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -85,26 +107,38 @@ vi.mock("react-router", () => ({
 }));
 
 vi.mock("~/hooks/use-task-detail", () => ({
-  useTaskDetail: (taskId: number, enabled: boolean) => {
-    routeState.taskArgs = [taskId, enabled];
+  useTaskDetail: (target: TaskTarget | number, enabled: boolean) => {
+    routeState.taskArgs = [target, enabled];
     return routeState.task;
   },
   useToggleTaskDetailCompletion: () => routeState.toggle,
-  useDeleteTask: (_taskId: number, onDeleted: () => void) => {
+  useDeleteTask: (
+    target: TaskTarget | number,
+    onDeleted: () => void,
+    options?: { isSeries: boolean },
+  ) => {
     routeState.onDeleted = onDeleted;
+    routeState.deleteTarget = target;
+    routeState.deleteIsSeries = options?.isSeries;
 
     return {
-      mutate: () => onDeleted(),
-      isPending: false,
-      isError: false,
-      error: null,
+      mutate: (scope?: TaskDeleteScope) => {
+        routeState.deleteScope = scope;
+        onDeleted();
+      },
+      isPending: routeState.deletePending,
+      isError: routeState.deleteError !== null,
+      error: routeState.deleteError,
       reset: vi.fn(),
     };
   },
 }));
 
 vi.mock("~/hooks/use-update-task-due", () => ({
-  useUpdateTaskDue: (_taskId: number, onUpdated: () => void) => {
+  useUpdateTaskDue: (
+    _target: TaskTarget | number,
+    onUpdated: (updated: TaskResponse) => void,
+  ) => {
     routeState.onUpdated = onUpdated;
 
     return {
@@ -190,19 +224,29 @@ vi.mock("~/components/tasks/detail/task-detail-skeleton", () => ({
 vi.mock("~/components/tasks/detail/delete-task-modal", () => ({
   DeleteTaskModal: ({
     onConfirm,
-    showSeriesWarning,
+    error,
   }: {
     onConfirm: () => void;
-    showSeriesWarning: boolean;
+    error: string | null;
   }) => {
     routeState.onConfirmDelete = onConfirm;
-    routeState.showSeriesWarning = showSeriesWarning;
+    routeState.deleteModalError = error;
+
+    return null;
+  },
+}));
+
+vi.mock("~/components/tasks/detail/delete-task-scope-sheet", () => ({
+  DeleteTaskScopeSheet: (props: DeleteTaskScopeSheetState) => {
+    routeState.scopeProps = props;
 
     return null;
   },
 }));
 
 import TaskDetail from "./task-detail";
+import TaskEdit from "./task-edit";
+import TaskOccurrenceDetail from "./task-occurrence-detail";
 
 function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   return {
@@ -212,8 +256,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Записаться к доктору",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "15:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T12:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -259,7 +312,13 @@ describe("TaskDetail route", () => {
     routeState.onConfirmDelete = undefined;
     routeState.onBack = undefined;
     routeState.onRetry = undefined;
-    routeState.showSeriesWarning = undefined;
+    routeState.deleteIsSeries = undefined;
+    routeState.deleteTarget = undefined;
+    routeState.deleteScope = undefined;
+    routeState.deletePending = false;
+    routeState.deleteError = null;
+    routeState.deleteModalError = undefined;
+    routeState.scopeProps = undefined;
   });
 
   afterEach(() => {
@@ -288,6 +347,10 @@ describe("TaskDetail route", () => {
 
     expect(renderRoute()).toContain("VIEW");
     expect(routeState.bottomNavActive).toBe("tasks");
+    expect(routeState.taskArgs).toEqual([
+      { kind: "task", taskId: 42 },
+      true,
+    ]);
   });
 
   it("shows not found for a 404", () => {
@@ -424,61 +487,141 @@ describe("TaskDetail route", () => {
     expect(routeState.navigate).toHaveBeenCalledWith("/tasks");
   });
 
-  it("warns about cascade deletion for an upcoming incomplete series task", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-11-08T10:00:00Z"));
-    routeState.task = {
-      isPending: false,
-      data: task({
-        series_id: 5,
-        completed_at: null,
-        due_at: "2026-11-09T10:00:00.000Z",
-      }),
-      error: null,
-      refetch: vi.fn(),
-    };
-
+  it("uses the delete modal for a one-off task", () => {
     renderRoute();
 
-    expect(routeState.showSeriesWarning).toBe(true);
+    expect(routeState.onConfirmDelete).toBeDefined();
+    expect(routeState.scopeProps).toBeUndefined();
+    expect(routeState.deleteIsSeries).toBe(false);
+    expect(routeState.deleteTarget).toEqual({ kind: "task", taskId: 42 });
   });
 
-  it("does not warn about cascade deletion for a completed series task", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-11-08T10:00:00Z"));
+  it("uses the scope sheet for a series task", () => {
     routeState.task = {
       isPending: false,
-      data: task({
-        series_id: 5,
-        completed_at: "2026-11-08T09:00:00.000Z",
-        due_at: "2026-11-09T10:00:00.000Z",
-      }),
+      data: task({ series_id: 5 }),
       error: null,
       refetch: vi.fn(),
     };
 
     renderRoute();
 
-    expect(routeState.showSeriesWarning).toBe(false);
+    expect(routeState.scopeProps).toBeDefined();
+    expect(routeState.onConfirmDelete).toBeUndefined();
+    expect(routeState.deleteIsSeries).toBe(true);
+    expect(routeState.deleteTarget).toEqual({ kind: "task", taskId: 42 });
   });
 
-  it("does not warn about cascade deletion for an overdue series task", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-11-08T10:00:00Z"));
+  it("deletes a series task with the selected scope", () => {
+    vi.stubGlobal("window", { history: { state: { idx: 1 } } });
     routeState.task = {
       isPending: false,
-      data: task({
-        series_id: 5,
-        completed_at: null,
-        due_at: "2026-11-07T10:00:00.000Z",
-      }),
+      data: task({ series_id: 5 }),
       error: null,
       refetch: vi.fn(),
     };
 
     renderRoute();
+    routeState.scopeProps?.onConfirm("this_and_following");
 
-    expect(routeState.showSeriesWarning).toBe(false);
+    expect(routeState.deleteScope).toBe("this_and_following");
+    expect(routeState.navigate).toHaveBeenCalledWith(-1);
+  });
+
+  it("passes the off-grid error to the scope sheet without closing it", () => {
+    routeState.task = {
+      isPending: false,
+      data: task({ series_id: 5 }),
+      error: null,
+      refetch: vi.fn(),
+    };
+    routeState.deleteError = new ApiError(
+      "Series occurrence date is not on the recurrence grid",
+      {
+        status: 400,
+        code: "bad_request",
+        requestId: "test",
+        description: "Эту дату нельзя использовать для усечения серии.",
+      },
+    );
+
+    renderRoute();
+
+    expect(routeState.scopeProps?.error).toBe(
+      "Не удалось удалить задачи. Попробуйте ещё раз. Эту дату нельзя использовать для усечения серии.",
+    );
+    expect(routeState.onDeleted).toBeDefined();
+  });
+
+  it("does not append the raw description for other series failures", () => {
+    for (const error of [
+      new ApiError("Bad request", {
+        status: 400,
+        code: "bad_request",
+        requestId: "test",
+        description: "Bad request details",
+      }),
+      new ApiError("Server error", {
+        status: 500,
+        code: "internal_error",
+        requestId: "test",
+        description: "Internal",
+      }),
+    ]) {
+      routeState.task = {
+        isPending: false,
+        data: task({ series_id: 5 }),
+        error: null,
+        refetch: vi.fn(),
+      };
+      routeState.deleteError = error;
+
+      renderRoute();
+
+      expect(routeState.scopeProps?.error).toBe(
+        "Не удалось удалить задачи. Попробуйте ещё раз.",
+      );
+    }
+  });
+
+  it("keeps the singular delete error for a one-off task", () => {
+    routeState.deleteError = new ApiError("Server error", {
+      status: 500,
+      code: "internal_error",
+      requestId: "test",
+      description: "Internal",
+    });
+
+    renderRoute();
+
+    expect(routeState.deleteModalError).toBe(
+      "Не удалось удалить задачу. Попробуйте ещё раз.",
+    );
+  });
+
+  it("does not pass the delete error to the modal on a 404", () => {
+    routeState.deleteError = new ApiError("Not found", {
+      status: 404,
+      code: "not_found",
+      requestId: "test",
+    });
+
+    renderRoute();
+
+    expect(routeState.scopeProps).toBeUndefined();
+    expect(routeState.onConfirmDelete).toBeDefined();
+    expect(routeState.deleteModalError).toBeNull();
+  });
+
+  it("replaces with /tasks after deleting from edit mode", () => {
+    vi.stubGlobal("window", { history: { state: { idx: 1 } } });
+
+    renderToStaticMarkup(createElement(TaskEdit));
+    routeState.onConfirmDelete?.();
+
+    expect(routeState.navigate).toHaveBeenCalledWith("/tasks", {
+      replace: true,
+    });
   });
 
   it("blocks reactivation of a completed one-off task due yesterday", () => {
@@ -581,7 +724,7 @@ describe("TaskDetail route", () => {
     routeState.viewProps?.onToggleCompleted();
 
     expect(routeState.toggle.mutate).toHaveBeenCalledWith({
-      taskId: 42,
+      target: { kind: "task", taskId: 42 },
       nextCompleted: false,
     });
   });
@@ -662,12 +805,131 @@ describe("TaskDetail route", () => {
   it("saves due changes through the mutation", () => {
     renderRoute();
     routeState.dueProps?.onSave({
-      due_at: "2026-11-09T13:00:00.000Z",
-      recurrence: "regular",
+      due_date: "2026-11-09",
+      due_time: "16:00:00",
+      all_day: false,
     });
     expect(routeState.dueMutate).toHaveBeenCalledWith({
-      due_at: "2026-11-09T13:00:00.000Z",
-      recurrence: "regular",
+      due_date: "2026-11-09",
+      due_time: "16:00:00",
+      all_day: false,
     });
+  });
+
+  function occurrenceTask(overrides: Partial<TaskResponse> = {}): TaskResponse {
+    return task({
+      id: null,
+      series_id: 7,
+      occurrence_on: "2026-11-06",
+      is_virtual: true,
+      ...overrides,
+    });
+  }
+
+  function renderOccurrenceRoute(): string {
+    routeState.params = { seriesId: "7", occurrenceOn: "2026-11-06" };
+
+    return renderToStaticMarkup(createElement(TaskOccurrenceDetail));
+  }
+
+  it("loads a virtual occurrence by its occurrence target", () => {
+    routeState.task = {
+      isPending: false,
+      data: occurrenceTask(),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    expect(renderOccurrenceRoute()).toContain("VIEW");
+    expect(routeState.taskArgs).toEqual([
+      { kind: "occurrence", seriesId: 7, occurrenceOn: "2026-11-06" },
+      true,
+    ]);
+    expect(routeState.deleteTarget).toEqual({
+      kind: "occurrence",
+      seriesId: 7,
+      occurrenceOn: "2026-11-06",
+    });
+    expect(routeState.deleteIsSeries).toBe(true);
+  });
+
+  it("shows not found for invalid occurrence params without a request", () => {
+    routeState.params = { seriesId: "abc", occurrenceOn: "2026-11-06" };
+
+    expect(renderToStaticMarkup(createElement(TaskOccurrenceDetail))).toContain(
+      "ERROR:not-found",
+    );
+    expect(routeState.taskArgs).toEqual([0, false]);
+  });
+
+  it("navigates occurrence detail rows within the occurrence path", () => {
+    routeState.task = {
+      isPending: false,
+      data: occurrenceTask(),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderOccurrenceRoute();
+    routeState.viewProps?.onEditClick?.();
+    routeState.viewProps?.onPriorityClick?.();
+    routeState.viewProps?.onProjectClick?.();
+    routeState.viewProps?.onReminderClick?.();
+    routeState.viewProps?.onLabelsClick?.();
+
+    const base = "/tasks/series/7/occurrences/2026-11-06";
+
+    expect(routeState.navigate).toHaveBeenCalledWith(`${base}/edit`);
+    expect(routeState.navigate).toHaveBeenCalledWith(`${base}/priority`);
+    expect(routeState.navigate).toHaveBeenCalledWith(`${base}/project`);
+    expect(routeState.navigate).toHaveBeenCalledWith(`${base}/reminders`);
+    expect(routeState.navigate).toHaveBeenCalledWith(`${base}/labels`);
+  });
+
+  it("toggles a virtual occurrence by its occurrence target", () => {
+    routeState.task = {
+      isPending: false,
+      data: occurrenceTask(),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderOccurrenceRoute();
+    routeState.viewProps?.onToggleCompleted();
+
+    expect(routeState.toggle.mutate).toHaveBeenCalledWith({
+      target: { kind: "occurrence", seriesId: 7, occurrenceOn: "2026-11-06" },
+      nextCompleted: true,
+    });
+  });
+
+  it("navigates to the detached task after stopping repetition from an occurrence", () => {
+    routeState.task = {
+      isPending: false,
+      data: occurrenceTask(),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderOccurrenceRoute();
+    routeState.onUpdated?.(task({ id: 99, series_id: null }));
+
+    expect(routeState.navigate).toHaveBeenCalledWith("/tasks/99", {
+      replace: true,
+    });
+  });
+
+  it("keeps the occurrence route for an update that stays in the series", () => {
+    routeState.task = {
+      isPending: false,
+      data: occurrenceTask(),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderOccurrenceRoute();
+    routeState.onUpdated?.(task({ id: 42, series_id: 7 }));
+
+    expect(routeState.navigate).not.toHaveBeenCalled();
   });
 });

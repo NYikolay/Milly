@@ -24,7 +24,7 @@ export interface TodayTasksViewProps {
   projects: ProjectResponse[];
   expanded: { planned: boolean; completed: boolean };
   onToggleExpanded: (group: "planned" | "completed") => void;
-  pendingTaskId: number | null;
+  pendingTaskKey: string | null;
   completionError: string | null;
   onToggleTask: (task: TaskResponse, nextCompleted: boolean) => void;
   onOpenTask: (task: TaskResponse) => void;
@@ -39,7 +39,7 @@ export function TodayTasksView({
   projects,
   expanded,
   onToggleExpanded,
-  pendingTaskId,
+  pendingTaskKey,
   completionError,
   onToggleTask,
   onOpenTask,
@@ -85,7 +85,7 @@ export function TodayTasksView({
           onOpenTask={onOpenTask}
           onToggleExpanded={() => onToggleExpanded("planned")}
           onToggleTask={onToggleTask}
-          pendingTaskId={pendingTaskId}
+          pendingTaskKey={pendingTaskKey}
           previewLimit={PLANNED_PREVIEW_LIMIT}
           projectsById={projectsById}
           tasks={planned}
@@ -101,7 +101,7 @@ export function TodayTasksView({
           onOpenTask={onOpenTask}
           onToggleExpanded={() => onToggleExpanded("completed")}
           onToggleTask={onToggleTask}
-          pendingTaskId={pendingTaskId}
+          pendingTaskKey={pendingTaskKey}
           previewLimit={COMPLETED_PREVIEW_LIMIT}
           projectsById={projectsById}
           tasks={completed}

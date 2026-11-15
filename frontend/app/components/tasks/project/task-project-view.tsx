@@ -69,7 +69,7 @@ export function TaskProjectView({
 
       <div
         aria-label="Проект"
-        className="flex flex-col rounded-[25px] bg-app-card px-[15px] py-[15px]"
+        className="flex flex-col rounded-[20px] bg-app-card px-[15px] py-[15px]"
         role="radiogroup"
       >
         {rows.map((row, index) => {

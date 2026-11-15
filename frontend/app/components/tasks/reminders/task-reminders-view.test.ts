@@ -19,8 +19,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "16:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T13:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: true,
     labels: [],
@@ -126,6 +135,7 @@ describe("TaskRemindersView", () => {
     expect(html).toContain("Часов");
     expect(html).toContain("Каждый день");
     expect(html).toContain("14:00");
+    expect(html).toContain("text-[16px]");
     expect(html).toContain("flex-wrap");
     expect(html).toContain(
       "Напоминание будет выслано в чат с Milly один раз до её завершения.",

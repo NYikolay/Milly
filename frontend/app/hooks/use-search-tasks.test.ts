@@ -8,6 +8,7 @@ import {
   type SearchTaskFilters,
 } from "~/lib/tasks/search-filters";
 import { searchTasksQueryKey } from "~/lib/tasks/search-tasks-cache";
+import type { TaskTarget } from "~/lib/tasks/task-target";
 import { fetchTasks } from "~/lib/tasks/tasks-api";
 import type { TaskListResponse, TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
@@ -33,6 +34,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
 
 vi.mock("~/lib/tasks/tasks-api", () => ({
   completeTask: vi.fn(),
+  completeTaskOccurrence: vi.fn(),
   fetchTasks: vi.fn(),
   uncompleteTask: vi.fn(),
 }));
@@ -43,6 +45,11 @@ const QUERY = "отчёт";
 const FILTERS: SearchTaskFilters = {
   ...createDefaultSearchFilters(),
   status: "open",
+};
+const OCCURRENCE_TARGET: TaskTarget = {
+  kind: "occurrence",
+  seriesId: 7,
+  occurrenceOn: DATE,
 };
 const queryKey = searchTasksQueryKey(
   TIME_ZONE,
@@ -59,8 +66,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-06",
+    due_time: "11:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-06T08:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -71,12 +87,28 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   };
 }
 
+function virtualTask(overrides: Partial<TaskResponse> = {}): TaskResponse {
+  return task({
+    id: null,
+    series_id: 7,
+    occurrence_on: DATE,
+    ...overrides,
+  });
+}
+
 function createData(): TaskListResponse {
   return {
     items: [
       task({ id: 1 }),
       task({ id: 2, completed_at: "2026-11-06T09:00:00.000Z" }),
     ],
+    next_cursor: "next-page",
+  };
+}
+
+function createVirtualData(): TaskListResponse {
+  return {
+    items: [virtualTask(), task({ id: 2 })],
     next_cursor: "next-page",
   };
 }
@@ -146,7 +178,7 @@ describe("createToggleSearchTaskMutationOptions", () => {
     const options = createOptions(data);
 
     const context = await options.onMutate({
-      taskId: 1,
+      target: { kind: "task", taskId: 1 },
       nextCompleted: true,
     });
 
@@ -163,10 +195,30 @@ describe("createToggleSearchTaskMutationOptions", () => {
     const data = createData();
     const options = createOptions(data);
 
-    await options.onMutate({ taskId: 2, nextCompleted: false });
+    await options.onMutate({
+      target: { kind: "task", taskId: 2 },
+      nextCompleted: false,
+    });
 
     const optimistic = queryClient.getQueryData<TaskListResponse>(queryKey);
 
+    expect(optimistic?.items[1].completed_at).toBeNull();
+    expect(optimistic?.next_cursor).toBe("next-page");
+  });
+
+  it("optimistically completes a virtual occurrence", async () => {
+    const data = createVirtualData();
+    const options = createOptions(data);
+
+    await options.onMutate({
+      target: OCCURRENCE_TARGET,
+      nextCompleted: true,
+    });
+
+    const optimistic = queryClient.getQueryData<TaskListResponse>(queryKey);
+
+    expect(optimistic?.items[0].id).toBeNull();
+    expect(optimistic?.items[0].completed_at).toEqual(expect.any(String));
     expect(optimistic?.items[1].completed_at).toBeNull();
     expect(optimistic?.next_cursor).toBe("next-page");
   });
@@ -175,13 +227,13 @@ describe("createToggleSearchTaskMutationOptions", () => {
     const data = createData();
     const options = createOptions(data);
     const context = await options.onMutate({
-      taskId: 1,
+      target: { kind: "task", taskId: 1 },
       nextCompleted: true,
     });
 
     options.onError(
       new Error("request failed"),
-      { taskId: 1, nextCompleted: true },
+      { target: { kind: "task", taskId: 1 }, nextCompleted: true },
       context,
     );
 
@@ -193,7 +245,7 @@ describe("createToggleSearchTaskMutationOptions", () => {
     const data = createData();
     const options = createOptions(data);
     const context = await options.onMutate({
-      taskId: 2,
+      target: { kind: "task", taskId: 2 },
       nextCompleted: false,
     });
 
@@ -203,7 +255,7 @@ describe("createToggleSearchTaskMutationOptions", () => {
         code: "bad_request",
         requestId: "request-1",
       }),
-      { taskId: 2, nextCompleted: false },
+      { target: { kind: "task", taskId: 2 }, nextCompleted: false },
       context,
     );
 
@@ -231,6 +283,26 @@ describe("createToggleSearchTaskMutationOptions", () => {
     expect(haptics.notification).toHaveBeenCalledWith("success");
   });
 
+  it("replaces a virtual occurrence with the persisted response", () => {
+    const data = createVirtualData();
+    const options = createOptions(data);
+    const updatedTask = task({
+      id: 42,
+      series_id: 7,
+      occurrence_on: DATE,
+      completed_at: "2026-11-06T10:00:00.000Z",
+      updated_at: "2026-11-06T10:00:00.000Z",
+    });
+
+    options.onSuccess(updatedTask);
+
+    const next = queryClient.getQueryData<TaskListResponse>(queryKey);
+
+    expect(next?.items[0]).toEqual(updatedTask);
+    expect(next?.items[1]).toBe(data.items[1]);
+    expect(next?.next_cursor).toBe("next-page");
+  });
+
   it("invalidates tasks and projects after settling", () => {
     const invalidateQueries = vi
       .spyOn(queryClient, "invalidateQueries")
@@ -244,6 +316,9 @@ describe("createToggleSearchTaskMutationOptions", () => {
     });
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: ["projects"],
+    });
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
+      queryKey: ["task-series"],
     });
   });
 });

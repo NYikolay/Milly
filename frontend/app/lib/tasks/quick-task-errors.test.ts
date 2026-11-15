@@ -28,6 +28,29 @@ describe("describeQuickAddError", () => {
     );
   });
 
+  it("maps repeat and deadline validation messages to specific copy", () => {
+    const error = (message: string) =>
+      new ApiError(message, {
+        status: 400,
+        code: "bad_request",
+        requestId: "r",
+      });
+
+    expect(
+      describeQuickAddError(
+        error("Recurring tasks do not accept a deadline"),
+      ),
+    ).toBe("У повторяющихся задач не может быть дедлайна.");
+    expect(
+      describeQuickAddError(
+        error("Deadline must not be before the task due time"),
+      ),
+    ).toBe("Дедлайн не может быть раньше срока задачи.");
+    expect(describeQuickAddError(error("Unknown bad request"))).toBe(
+      "Проверьте заполнение формы и попробуйте ещё раз.",
+    );
+  });
+
   it("falls back to the generic copy", () => {
     expect(describeQuickAddError(new Error("boom"))).toBe(
       "Не удалось добавить задачу. Попробуйте ещё раз.",

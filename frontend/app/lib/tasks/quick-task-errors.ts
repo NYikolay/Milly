@@ -9,6 +9,16 @@ const RATE_LIMITED_COPY = "Слишком много запросов. Попр�
 const SERVICE_UNAVAILABLE_COPY =
   "Сервис временно недоступен. Попробуйте ещё раз.";
 const GENERIC_COPY = "Не удалось добавить задачу. Попробуйте ещё раз.";
+const BAD_REQUEST_COPY = new Map<string, string>([
+  [
+    "Recurring tasks do not accept a deadline",
+    "У повторяющихся задач не может быть дедлайна.",
+  ],
+  [
+    "Deadline must not be before the task due time",
+    "Дедлайн не может быть раньше срока задачи.",
+  ],
+]);
 
 export function describeQuickAddError(error: unknown): string {
   if (error instanceof ApiNetworkError) {
@@ -16,7 +26,11 @@ export function describeQuickAddError(error: unknown): string {
   }
 
   if (error instanceof ApiError) {
-    if (error.status === 400 || error.status === 422) {
+    if (error.status === 400) {
+      return BAD_REQUEST_COPY.get(error.message) ?? VALIDATION_COPY;
+    }
+
+    if (error.status === 422) {
       return VALIDATION_COPY;
     }
 

@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { replaceTaskInList } from "~/lib/tasks/completion-cache";
+import { findTaskByTarget, replaceTaskInList } from "~/lib/tasks/completion-cache";
 import {
   buildSearchTaskListQuery,
   resolveFilterDate,
@@ -67,6 +67,8 @@ export function createToggleSearchTaskMutationOptions({
     haptics,
     queryKey,
     onPastDueError: showTaskPastDueToast,
+    findTask: (data, target) =>
+      findTaskByTarget(data?.items ?? [], target),
     applyOptimistic: applySearchTaskCompletion,
     applySuccess: (data, updatedTask) =>
       data

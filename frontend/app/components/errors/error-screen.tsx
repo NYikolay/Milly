@@ -7,7 +7,7 @@ import { getAppErrorCopy } from "~/lib/errors/copy";
 import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
 
 const CARD_CLASSES =
-  "flex w-full max-w-[362px] flex-col items-center gap-[20px] rounded-[25px] bg-app-card px-[15px] py-[30px] text-center [@media(max-height:620px)]:py-[20px]";
+  "flex w-full max-w-[362px] flex-col items-center gap-[20px] rounded-[20px] bg-app-card px-[15px] py-[30px] text-center [@media(max-height:620px)]:py-[20px]";
 const TEXT_BLOCK_CLASSES = "flex w-full flex-col items-center gap-[15px]";
 const DESCRIPTION_GROUP_CLASSES =
   "flex w-full flex-col items-center gap-[15px]";

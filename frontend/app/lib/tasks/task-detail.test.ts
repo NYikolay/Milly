@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import type { LabelResponse } from "~/lib/labels/types";
 
+import { createPresetRepeat } from "./repeat";
 import {
   findTaskLabelColor,
   formatTaskCreatedAt,
+  formatTaskDeadlineValue,
   formatTaskDueValue,
   formatTaskLabelsSummary,
   formatTaskPriority,
   formatTaskReminderSummary,
+  formatTaskRepeatSummary,
 } from "./task-detail";
 import type { ReminderResponse, TaskResponse } from "./types";
 
@@ -22,8 +25,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "16:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T13:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: true,
     labels: [],
@@ -67,24 +79,121 @@ function label(overrides: Partial<LabelResponse> = {}): LabelResponse {
 }
 
 describe("formatTaskDueValue", () => {
-  it("formats today, tomorrow and another day", () => {
+  it("formats a timed task for today, tomorrow and another day", () => {
     expect(
       formatTaskDueValue(
-        { due_at: "2026-11-08T13:00:00.000Z" },
+        {
+          due_at: "2026-11-08T13:00:00.000Z",
+          due_date: "2026-11-08",
+          due_time: "16:00:00",
+          all_day: false,
+        },
         "Europe/Moscow",
         NOW,
       ),
     ).toBe("Сегодня, 16:00");
     expect(
       formatTaskDueValue(
-        { due_at: "2026-11-09T13:00:00.000Z" },
+        {
+          due_at: "2026-11-09T13:00:00.000Z",
+          due_date: "2026-11-09",
+          due_time: "16:00:00",
+          all_day: false,
+        },
         "Europe/Moscow",
         NOW,
       ),
     ).toBe("Завтра, 16:00");
     expect(
       formatTaskDueValue(
-        { due_at: "2026-11-10T13:00:00.000Z" },
+        {
+          due_at: "2026-11-10T13:00:00.000Z",
+          due_date: "2026-11-10",
+          due_time: "16:00:00",
+          all_day: false,
+        },
+        "Europe/Moscow",
+        NOW,
+      ),
+    ).toBe("На 10.11.2026, 16:00");
+  });
+
+  it("omits the time for an all-day task", () => {
+    expect(
+      formatTaskDueValue(
+        {
+          due_at: "2026-11-08T00:00:00.000Z",
+          due_date: "2026-11-08",
+          due_time: null,
+          all_day: true,
+        },
+        "Europe/Moscow",
+        NOW,
+      ),
+    ).toBe("Сегодня");
+    expect(
+      formatTaskDueValue(
+        {
+          due_at: "2026-11-09T00:00:00.000Z",
+          due_date: "2026-11-09",
+          due_time: null,
+          all_day: true,
+        },
+        "Europe/Moscow",
+        NOW,
+      ),
+    ).toBe("Завтра");
+    expect(
+      formatTaskDueValue(
+        {
+          due_at: "2026-11-10T00:00:00.000Z",
+          due_date: "2026-11-10",
+          due_time: null,
+          all_day: true,
+        },
+        "Europe/Moscow",
+        NOW,
+      ),
+    ).toBe("На 10.11.2026");
+  });
+
+});
+
+describe("formatTaskRepeatSummary", () => {
+  it("formats none, presets and custom intervals", () => {
+    expect(formatTaskRepeatSummary(null)).toBe("Не повторяется");
+    expect(formatTaskRepeatSummary(createPresetRepeat("week"))).toBe(
+      "Каждую неделю",
+    );
+    expect(
+      formatTaskRepeatSummary({
+        period: "day",
+        interval: 3,
+        end: { type: "never" },
+      }),
+    ).toBe("Каждые 3 дня");
+  });
+});
+
+describe("formatTaskDeadlineValue", () => {
+  it("formats today, tomorrow and another deadline with a time", () => {
+    expect(
+      formatTaskDeadlineValue(
+        "2026-11-08T13:00:00.000Z",
+        "Europe/Moscow",
+        NOW,
+      ),
+    ).toBe("Сегодня, 16:00");
+    expect(
+      formatTaskDeadlineValue(
+        "2026-11-09T13:00:00.000Z",
+        "Europe/Moscow",
+        NOW,
+      ),
+    ).toBe("Завтра, 16:00");
+    expect(
+      formatTaskDeadlineValue(
+        "2026-11-10T13:00:00.000Z",
         "Europe/Moscow",
         NOW,
       ),

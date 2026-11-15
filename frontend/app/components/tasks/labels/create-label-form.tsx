@@ -5,7 +5,10 @@ import type { UseFormReturn } from "react-hook-form";
 
 import chevronRightIcon from "~/assets/icons/chevron-right.svg?no-inline";
 import { AssetIcon } from "~/components/ui/asset-icon";
-import { BottomSheetPrimaryAction } from "~/components/ui/bottom-sheet";
+import {
+  BottomSheetFooter,
+  BottomSheetPrimaryAction,
+} from "~/components/ui/bottom-sheet";
 import type { ColorResponse } from "~/lib/colors/types";
 import {
   isLabelCreateSubmittable,
@@ -91,7 +94,7 @@ export function CreateLabelForm({
               aria-invalid={nameError ? true : undefined}
               aria-required="true"
               autoComplete="off"
-              className="h-[52px] w-full rounded-[25px] border border-app-stroke bg-app-card px-[15px] text-[15px] leading-[1.3] text-app-text outline-none placeholder:text-app-text-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+              className="h-[52px] w-full rounded-[15px] border border-app-stroke bg-app-card px-[15px] text-[16px] leading-[1.3] text-app-text outline-none placeholder:text-app-input-hint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45"
               id={nameId}
               maxLength={LABEL_NAME_MAX_LENGTH}
               onChange={(event) => {
@@ -162,7 +165,7 @@ export function CreateLabelForm({
         </p>
       ) : null}
 
-      <div className="mt-auto pt-[15px]">
+      <BottomSheetFooter>
         <BottomSheetPrimaryAction
           aria-busy={isPending || undefined}
           disabled={!canSubmit}
@@ -170,7 +173,7 @@ export function CreateLabelForm({
         >
           {isPending ? "Создаём…" : "Готово"}
         </BottomSheetPrimaryAction>
-      </div>
+      </BottomSheetFooter>
     </form>
   );
 }

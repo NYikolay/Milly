@@ -20,7 +20,7 @@ export function TaskRemindersSkeleton(): ReactElement {
         <Skeleton className="h-[13px] w-2/3 rounded-[4px]" />
       </div>
 
-      <Skeleton className="h-[58px] w-full rounded-[25px]" />
+      <Skeleton className="h-[58px] w-full rounded-[20px]" />
 
       <div className="px-[15px]">
         <Skeleton className="h-[13px] w-3/4 rounded-[4px]" />

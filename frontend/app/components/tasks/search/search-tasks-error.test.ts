@@ -18,7 +18,7 @@ describe("SearchTasksError", () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain("Повторить");
     expect(html).toContain(
-      "flex flex-col gap-[10px] rounded-[25px] bg-app-card p-[15px]",
+      "flex flex-col gap-[10px] rounded-[20px] bg-app-card p-[15px]",
     );
     expect(html).toContain("text-[17px] font-semibold leading-[1.4] text-app-text");
     expect(html).toContain("text-[15px] font-semibold text-app-accent");

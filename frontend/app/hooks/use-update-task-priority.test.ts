@@ -4,21 +4,30 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "~/lib/api/errors";
 import { taskDetailQueryKey } from "~/lib/tasks/task-detail-cache";
 import { showTaskPriorityUpdateErrorToast } from "~/lib/tasks/task-toasts";
-import { updateTask } from "~/lib/tasks/tasks-api";
+import { updateTask, updateTaskOccurrence } from "~/lib/tasks/tasks-api";
 import type { TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 
 import { createUpdateTaskPriorityMutationOptions } from "./use-update-task-priority";
 
-vi.mock("~/lib/tasks/tasks-api", () => ({ updateTask: vi.fn() }));
+vi.mock("~/lib/tasks/tasks-api", () => ({
+  updateTask: vi.fn(),
+  updateTaskOccurrence: vi.fn(),
+}));
 vi.mock("~/lib/tasks/task-toasts", () => ({
   showTaskPriorityUpdateErrorToast: vi.fn(),
 }));
 
 const updateTaskMock = vi.mocked(updateTask);
+const updateTaskOccurrenceMock = vi.mocked(updateTaskOccurrence);
 const toastMock = vi.mocked(showTaskPriorityUpdateErrorToast);
 const TASK_ID = 42;
 const queryKey = taskDetailQueryKey(TASK_ID);
+const OCCURRENCE_TARGET = {
+  kind: "occurrence",
+  seriesId: 7,
+  occurrenceOn: "2026-11-06",
+} as const;
 
 function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   return {
@@ -28,8 +37,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "16:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T13:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -47,6 +65,7 @@ beforeEach(() => {
   queryClient = new QueryClient();
   haptics = { impact: vi.fn(), notification: vi.fn(), selection: vi.fn() };
   updateTaskMock.mockReset();
+  updateTaskOccurrenceMock.mockReset();
   toastMock.mockReset();
 });
 
@@ -64,6 +83,24 @@ describe("createUpdateTaskPriorityMutationOptions", () => {
     expect(updateTaskMock).toHaveBeenCalledWith(TASK_ID, {
       priority: "urgent_important",
     });
+  });
+
+  it("passes the scope to PATCH", async () => {
+    updateTaskMock.mockResolvedValue(task({ priority: "urgent_important" }));
+    const options = createUpdateTaskPriorityMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "this",
+    });
+
+    await options.mutationFn("urgent_important");
+
+    expect(updateTaskMock).toHaveBeenCalledWith(
+      TASK_ID,
+      { priority: "urgent_important" },
+      "this",
+    );
   });
 
   it("applies the priority optimistically and returns the previous snapshot", async () => {
@@ -139,7 +176,7 @@ describe("createUpdateTaskPriorityMutationOptions", () => {
     expect(queryClient.getQueryData(queryKey)).toEqual(current);
   });
 
-  it("invalidates detail, tasks and series after settling", () => {
+  it("invalidates detail and tasks without the series key after settling", () => {
     const invalidateQueries = vi
       .spyOn(queryClient, "invalidateQueries")
       .mockResolvedValue(undefined);
@@ -153,7 +190,7 @@ describe("createUpdateTaskPriorityMutationOptions", () => {
 
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["tasks"] });
-    expect(invalidateQueries).toHaveBeenCalledWith({
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
       queryKey: ["task-series"],
     });
 
@@ -195,5 +232,52 @@ describe("createUpdateTaskPriorityMutationOptions", () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
     expect(haptics.notification).toHaveBeenCalledWith("error");
     expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it("uses the occurrence endpoint with the selected scope", async () => {
+    updateTaskOccurrenceMock.mockResolvedValue(
+      task({ id: null, series_id: 7, occurrence_on: "2026-11-06" }),
+    );
+    const options = createUpdateTaskPriorityMutationOptions({
+      queryClient,
+      haptics,
+      taskId: OCCURRENCE_TARGET,
+      scope: "this",
+    });
+
+    await options.mutationFn("urgent_important");
+
+    expect(updateTaskOccurrenceMock).toHaveBeenCalledWith(
+      7,
+      "2026-11-06",
+      { priority: "urgent_important" },
+      "this",
+    );
+    expect(updateTaskMock).not.toHaveBeenCalled();
+  });
+
+  it("stores the occurrence response under the occurrence key", () => {
+    const occurrenceKey = taskDetailQueryKey(OCCURRENCE_TARGET);
+    queryClient.setQueryData(
+      occurrenceKey,
+      task({ id: null, series_id: 7, occurrence_on: "2026-11-06" }),
+    );
+    const updated = task({
+      id: 99,
+      series_id: 7,
+      occurrence_on: "2026-11-06",
+      priority: "urgent_important",
+    });
+    const options = createUpdateTaskPriorityMutationOptions({
+      queryClient,
+      haptics,
+      taskId: OCCURRENCE_TARGET,
+      scope: "this",
+    });
+
+    options.onSuccess(updated);
+
+    expect(queryClient.getQueryData(occurrenceKey)).toEqual(updated);
+    expect(haptics.notification).toHaveBeenCalledWith("success");
   });
 });

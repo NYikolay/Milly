@@ -10,9 +10,9 @@ import {
 } from "~/lib/tasks/task-edit";
 
 const TITLE_INPUT_CLASSES =
-  "h-[50px] w-full rounded-[25px] bg-app-track px-[15px] text-[15px] leading-[1.3] text-app-text outline-none placeholder:text-app-text-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:opacity-50";
+  "h-[50px] w-full rounded-[15px] bg-app-track px-[15px] text-[16px] leading-[1.3] text-app-text outline-none placeholder:text-app-input-hint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45 disabled:opacity-50";
 const DESCRIPTION_INPUT_CLASSES =
-  "h-[100px] w-full resize-none rounded-[25px] bg-app-track px-[15px] py-[15px] text-[15px] leading-[1.3] text-app-text outline-none placeholder:text-app-text-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:opacity-50";
+  "h-[100px] w-full resize-none rounded-[15px] bg-app-track px-[15px] py-[15px] text-[16px] leading-[1.3] text-app-text outline-none placeholder:text-app-input-hint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45 disabled:opacity-50";
 const ERROR_CLASSES = "text-[13px] leading-[1.4] text-app-destructive";
 
 export interface TaskEditFieldsProps {
@@ -37,7 +37,7 @@ export function TaskEditFields({
   const descriptionError = form.formState.errors.description?.message ?? null;
 
   return (
-    <div className="flex flex-col gap-[10px] rounded-[25px] bg-app-card px-[15px] py-[15px]">
+    <div className="flex flex-col gap-[10px] rounded-[20px] bg-app-card px-[15px] py-[15px]">
       <div className="flex w-full flex-col gap-[5px]">
         <label className="sr-only" htmlFor={titleId}>
           Название задачи

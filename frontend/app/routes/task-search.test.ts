@@ -2,11 +2,19 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { TaskTarget } from "~/lib/tasks/task-target";
+
 interface RouteTask {
-  id: number;
+  id: number | null;
   series_id: number | null;
+  occurrence_on?: string;
   due_at: string;
   completed_at: string | null;
+}
+
+interface ToggleVariables {
+  target: TaskTarget;
+  nextCompleted: boolean;
 }
 
 const taskToasts = vi.hoisted(() => ({
@@ -22,7 +30,7 @@ const routeState = vi.hoisted(() => ({
         data:
           | {
               items: {
-                id: number;
+                id: number | null;
                 title: string;
                 completed_at: string | null;
                 labels: { id: number; name: string }[];
@@ -36,13 +44,8 @@ const routeState = vi.hoisted(() => ({
   toggle: {
     isPending: false,
     isError: false,
-    variables: undefined as
-      | { taskId: number; nextCompleted: boolean }
-      | undefined,
-    mutate: (_variables: {
-      taskId: number;
-      nextCompleted: boolean;
-    }): void => {},
+    variables: undefined as ToggleVariables | undefined,
+    mutate: (_variables: ToggleVariables): void => {},
     reset: vi.fn(),
   },
   hookArgs: {
@@ -50,9 +53,8 @@ const routeState = vi.hoisted(() => ({
     toggle: undefined as unknown[] | undefined,
   },
   navigate: vi.fn(),
-  onOpenTask: undefined as
-    | ((task: { id: number }) => void)
-    | undefined,
+  pendingTaskKey: undefined as string | null | undefined,
+  onOpenTask: undefined as ((task: RouteTask) => void) | undefined,
   onToggleTask: undefined as
     | ((task: RouteTask, nextCompleted: boolean) => void)
     | undefined,
@@ -134,15 +136,18 @@ vi.mock("~/components/tasks/search/search-results", () => ({
     completionError,
     onOpenTask,
     onToggleTask,
+    pendingTaskKey,
   }: {
     date: string;
     tasks: { title: string }[];
     completionError: string | null;
-    onOpenTask: (task: { id: number }) => void;
+    onOpenTask: (task: RouteTask) => void;
     onToggleTask: (task: RouteTask, nextCompleted: boolean) => void;
+    pendingTaskKey: string | null;
   }) => {
     routeState.onOpenTask = onOpenTask;
     routeState.onToggleTask = onToggleTask;
+    routeState.pendingTaskKey = pendingTaskKey;
 
     return createElement(
       "div",
@@ -204,7 +209,7 @@ function getFilterBarProps(html: string): FilterBarProps {
   return JSON.parse(match[1].replaceAll("&quot;", '"')) as FilterBarProps;
 }
 
-function pastDueTask(overrides: Partial<RouteTask> = {}): RouteTask {
+function task(overrides: Partial<RouteTask> = {}): RouteTask {
   return {
     id: 7,
     series_id: null,
@@ -212,6 +217,16 @@ function pastDueTask(overrides: Partial<RouteTask> = {}): RouteTask {
     completed_at: "2026-11-07T09:00:00.000Z",
     ...overrides,
   };
+}
+
+function virtualTask(overrides: Partial<RouteTask> = {}): RouteTask {
+  return task({
+    id: null,
+    series_id: 7,
+    occurrence_on: "2026-11-06",
+    completed_at: null,
+    ...overrides,
+  });
 }
 
 describe("TaskSearch route", () => {
@@ -241,6 +256,7 @@ describe("TaskSearch route", () => {
     routeState.hookArgs.search = undefined;
     routeState.hookArgs.toggle = undefined;
     routeState.navigate.mockClear();
+    routeState.pendingTaskKey = undefined;
     routeState.onOpenTask = undefined;
     routeState.onToggleTask = undefined;
     taskToasts.showTaskPastDueToast.mockClear();
@@ -313,7 +329,10 @@ describe("TaskSearch route", () => {
   it("passes the completion error to the results", () => {
     const today = currentToday();
     routeState.toggle.isError = true;
-    routeState.toggle.variables = { taskId: 1, nextCompleted: true };
+    routeState.toggle.variables = {
+      target: { kind: "task", taskId: 1 },
+      nextCompleted: true,
+    };
 
     expect(render()).toContain(
       `RESULTS:${today}:Плановая задача:Не удалось обновить задачу. Попробуйте ещё раз.`,
@@ -332,17 +351,41 @@ describe("TaskSearch route", () => {
     });
   });
 
-  it("navigates to the task detail from a row", () => {
+  it("navigates to a persisted task detail from a row", () => {
     render();
-    routeState.onOpenTask?.({ id: 42 });
+    routeState.onOpenTask?.(task());
 
-    expect(routeState.navigate).toHaveBeenCalledWith("/tasks/42");
+    expect(routeState.navigate).toHaveBeenCalledWith("/tasks/7");
+  });
+
+  it("navigates to a virtual occurrence from a row", () => {
+    render();
+    routeState.onOpenTask?.(virtualTask());
+
+    expect(routeState.navigate).toHaveBeenCalledWith(
+      "/tasks/series/7/occurrences/2026-11-06",
+    );
+  });
+
+  it("completes a virtual occurrence through the occurrence target", () => {
+    render();
+
+    routeState.onToggleTask?.(virtualTask(), true);
+
+    expect(routeState.toggle.mutate).toHaveBeenCalledWith({
+      target: {
+        kind: "occurrence",
+        seriesId: 7,
+        occurrenceOn: "2026-11-06",
+      },
+      nextCompleted: true,
+    });
   });
 
   it("shows the past-due toast instead of reactivating a completed one-off task due yesterday", () => {
     render();
 
-    routeState.onToggleTask?.(pastDueTask(), false);
+    routeState.onToggleTask?.(task(), false);
 
     expect(taskToasts.showTaskPastDueToast).toHaveBeenCalledTimes(1);
     expect(routeState.toggle.reset).toHaveBeenCalledTimes(1);
@@ -352,7 +395,7 @@ describe("TaskSearch route", () => {
   it("shows the past-due toast instead of reactivating a completed series task due yesterday", () => {
     render();
 
-    routeState.onToggleTask?.(pastDueTask({ series_id: 42 }), false);
+    routeState.onToggleTask?.(task({ series_id: 42 }), false);
 
     expect(taskToasts.showTaskPastDueToast).toHaveBeenCalledTimes(1);
     expect(routeState.toggle.reset).toHaveBeenCalledTimes(1);
@@ -363,7 +406,7 @@ describe("TaskSearch route", () => {
     render();
 
     routeState.onToggleTask?.(
-      pastDueTask({
+      task({
         due_at: "2026-11-08T13:00:00.000Z",
         completed_at: "2026-11-08T11:00:00.000Z",
       }),
@@ -372,9 +415,50 @@ describe("TaskSearch route", () => {
 
     expect(taskToasts.showTaskPastDueToast).not.toHaveBeenCalled();
     expect(routeState.toggle.mutate).toHaveBeenCalledWith({
-      taskId: 7,
+      target: { kind: "task", taskId: 7 },
       nextCompleted: false,
     });
+  });
+
+  it("does not uncomplete a virtual occurrence", () => {
+    render();
+
+    routeState.onToggleTask?.(
+      virtualTask({
+        due_at: "2026-11-08T13:00:00.000Z",
+        completed_at: "2026-11-08T11:00:00.000Z",
+      }),
+      false,
+    );
+
+    expect(routeState.toggle.mutate).not.toHaveBeenCalled();
+  });
+
+  it("passes the pending task key from the mutation target", () => {
+    routeState.toggle.isPending = true;
+    routeState.toggle.variables = {
+      target: { kind: "task", taskId: 1 },
+      nextCompleted: true,
+    };
+
+    render();
+
+    expect(routeState.pendingTaskKey).toBe("task:1");
+  });
+
+  it("passes null while the mutation is not pending", () => {
+    routeState.toggle.variables = {
+      target: {
+        kind: "occurrence",
+        seriesId: 7,
+        occurrenceOn: "2026-11-06",
+      },
+      nextCompleted: true,
+    };
+
+    render();
+
+    expect(routeState.pendingTaskKey).toBeNull();
   });
 });
 

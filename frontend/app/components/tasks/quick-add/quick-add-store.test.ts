@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createQuickTaskDefaults } from "~/lib/tasks/quick-task-schema";
+import { createPresetRepeat } from "~/lib/tasks/repeat";
 
 import { createQuickAddStore } from "./quick-add-store";
 
@@ -70,6 +71,49 @@ describe("quick add store", () => {
     expect(store.getState().stepDraft?.dueDate).toBe("2026-11-06");
   });
 
+  it("clones the schedule fields into the due step and commits them", () => {
+    const store = createStore();
+    const weekly = createPresetRepeat("week");
+
+    store.getState().patchDraft({
+      allDay: true,
+      repeat: weekly,
+      deadlineEnabled: true,
+      deadlineDate: "2026-11-07",
+      deadlineTime: "12:30",
+    });
+    store.getState().openStep("due");
+
+    const stepDraft = store.getState().stepDraft;
+
+    expect(stepDraft).not.toBe(store.getState().draft);
+    expect(stepDraft).toMatchObject({
+      allDay: true,
+      repeat: weekly,
+      deadlineEnabled: true,
+      deadlineDate: "2026-11-07",
+      deadlineTime: "12:30",
+    });
+
+    store.getState().applyStep({
+      allDay: false,
+      repeat: null,
+      deadlineEnabled: false,
+      deadlineDate: "2026-11-08",
+      deadlineTime: "09:00",
+    });
+
+    expect(store.getState().draft).toMatchObject({
+      allDay: false,
+      repeat: null,
+      deadlineEnabled: false,
+      deadlineDate: "2026-11-08",
+      deadlineTime: "09:00",
+    });
+    expect(store.getState().activeStep).toBeNull();
+    expect(store.getState().stepDraft).toBeNull();
+  });
+
   it("initializes and clears the reminders amount input", () => {
     const store = createStore();
 
@@ -87,7 +131,14 @@ describe("quick add store", () => {
   it("resets the draft, now, step and error", () => {
     const store = createStore();
 
-    store.getState().patchDraft({ title: "Draft" });
+    store.getState().patchDraft({
+      title: "Draft",
+      allDay: true,
+      repeat: createPresetRepeat("month"),
+      deadlineEnabled: true,
+      deadlineDate: "2026-11-20",
+      deadlineTime: "18:00",
+    });
     store.getState().setError("boom");
     store.getState().openStep("reminders");
     store.getState().setRemindersAmountInput("5");

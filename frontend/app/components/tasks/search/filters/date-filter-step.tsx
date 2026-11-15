@@ -2,7 +2,10 @@ import { useState } from "react";
 import type { ReactElement } from "react";
 
 import { Calendar } from "~/components/tasks/quick-add/calendar";
-import { BottomSheetPrimaryAction } from "~/components/ui/bottom-sheet";
+import {
+  BottomSheetFooter,
+  BottomSheetPrimaryAction,
+} from "~/components/ui/bottom-sheet";
 import { formatNumericDate } from "~/lib/tasks/date-time";
 
 export interface DateFilterStepProps {
@@ -28,11 +31,11 @@ export function DateFilterStep({
       <p className="mt-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
         Показать все задачи на {formatNumericDate(selectedDate)}
       </p>
-      <div className="mt-auto pt-[15px]">
+      <BottomSheetFooter>
         <BottomSheetPrimaryAction onClick={() => onApply(selectedDate)}>
           Готово
         </BottomSheetPrimaryAction>
-      </div>
+      </BottomSheetFooter>
     </div>
   );
 }

@@ -10,7 +10,7 @@ export function SearchTasksError({
   return (
     <div className="pt-4">
       <div
-        className="flex flex-col gap-[10px] rounded-[25px] bg-app-card p-[15px]"
+        className="flex flex-col gap-[10px] rounded-[20px] bg-app-card p-[15px]"
         role="alert"
       >
         <p className="text-[17px] font-semibold leading-[1.4] text-app-text">

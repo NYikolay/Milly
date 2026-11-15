@@ -9,9 +9,9 @@ import { OptionChip } from "~/components/ui/option-chip";
 import type { LabelResponse } from "~/lib/labels/types";
 import { getProjectIcon, NO_PROJECT_ICON } from "~/lib/projects/project-icons";
 import type { ProjectResponse } from "~/lib/projects/types";
-import { formatDueChip } from "~/lib/tasks/date-time";
+import { formatAllDayChip, formatDueChip } from "~/lib/tasks/date-time";
 import { priorityShortLabel } from "~/lib/tasks/priority";
-import type { Priority } from "~/lib/tasks/types";
+import type { Priority, TaskRepeat } from "~/lib/tasks/types";
 
 import { ProjectIconBadge } from "./project-icon-badge";
 import type { QuickAddStep } from "./quick-add-step";
@@ -31,7 +31,8 @@ export interface QuickAddChipsProps {
   priority: Priority;
   dueDate: string;
   dueTime: string;
-  isRecurring: boolean;
+  allDay: boolean;
+  repeat: TaskRepeat | null;
   remindersEnabled: boolean;
   beforeDueEnabled: boolean;
   scheduledEnabled: boolean;
@@ -48,7 +49,8 @@ export function QuickAddChips({
   priority,
   dueDate,
   dueTime,
-  isRecurring,
+  allDay,
+  repeat,
   remindersEnabled,
   beforeDueEnabled,
   scheduledEnabled,
@@ -82,13 +84,17 @@ export function QuickAddChips({
         ariaLabel="Дата и время задачи"
         buttonRef={chipRefs?.due}
         endIcon={
-          isRecurring ? (
+          repeat !== null ? (
             <AssetIcon className="size-[18px]" src={repeatIcon} />
           ) : null
         }
         icon={<AssetIcon className="size-[18px]" src={calendarIcon} />}
         iconGap="tight"
-        label={formatDueChip(dueDate, dueTime, timeZone, now)}
+        label={
+          allDay
+            ? formatAllDayChip(dueDate, timeZone, now)
+            : formatDueChip(dueDate, dueTime, timeZone, now)
+        }
         onClick={() => onOpenStep("due")}
       />
       <OptionChip

@@ -36,7 +36,7 @@ function DetailRowSkeleton({
 
 function DetailRows({ count }: { count: number }): ReactElement {
   return (
-    <div className="flex flex-col rounded-[25px] bg-app-card px-[15px] py-[15px]">
+    <div className="flex flex-col rounded-[20px] bg-app-card px-[15px] py-[15px]">
       {Array.from({ length: count }, (_, index) => (
         <DetailRowSkeleton isLast={index === count - 1} key={index} />
       ))}
@@ -57,9 +57,9 @@ export function TaskDetailSkeleton({
       role="status"
     >
       {isEdit ? (
-        <div className="flex flex-col gap-[10px] rounded-[25px] bg-app-card px-[15px] py-[15px]">
-          <Skeleton className="h-[50px] w-full rounded-[25px]" />
-          <Skeleton className="h-[100px] w-full rounded-[25px]" />
+        <div className="flex flex-col gap-[10px] rounded-[20px] bg-app-card px-[15px] py-[15px]">
+          <Skeleton className="h-[50px] w-full rounded-[15px]" />
+          <Skeleton className="h-[100px] w-full rounded-[15px]" />
         </div>
       ) : (
         <>

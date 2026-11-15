@@ -20,6 +20,6 @@ describe("TaskLabelsSkeleton", () => {
     expect(html).toContain("h-[50px]");
     expect(html).toContain("h-[45px]");
     expect(html).toContain("h-[134px]");
-    expect(html).toContain("rounded-[25px]");
+    expect(html).toContain("rounded-[20px]");
   });
 });

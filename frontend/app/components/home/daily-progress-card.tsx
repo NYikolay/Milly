@@ -35,7 +35,7 @@ export function DailyProgressCard({
   return (
     <Link
       aria-busy={status === "loading" || undefined}
-      className="flex w-full flex-col gap-[10px] rounded-[25px] bg-app-card p-[15px] text-left active:opacity-70"
+      className="flex w-full flex-col gap-[10px] rounded-[20px] bg-app-card p-[15px] text-left active:opacity-70"
       onClick={onOpen}
       to="/tasks"
     >

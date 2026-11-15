@@ -1,7 +1,12 @@
-import type { Priority, TaskListQuery, TaskResponse } from "./types";
+import type {
+  Priority,
+  TaskListQuery,
+  TaskListRecurrence,
+  TaskResponse,
+} from "./types";
 
 export type SearchStatusFilter = "all" | "open" | "completed";
-export type SearchRecurrenceFilter = "all" | "regular" | "one_off";
+export type SearchRecurrenceFilter = TaskListRecurrence;
 export type SearchStatusValue = Exclude<SearchStatusFilter, "all">;
 export type SearchRecurrenceValue = Exclude<SearchRecurrenceFilter, "all">;
 
@@ -34,7 +39,7 @@ export const STATUS_FILTER_OPTIONS: readonly FilterChoiceOption<SearchStatusValu
 ] as const;
 
 export const RECURRENCE_FILTER_OPTIONS: readonly FilterChoiceOption<SearchRecurrenceValue>[] = [
-  { value: "regular", label: "Ежедневные" },
+  { value: "recurring", label: "Повторяющиеся" },
   { value: "one_off", label: "Разовые" },
 ] as const;
 

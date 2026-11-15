@@ -14,8 +14,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-06",
+    due_time: "11:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-06T08:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -46,7 +55,7 @@ function render(
       projectsById: new Map(),
       timeZone: "Europe/Moscow",
       now: new Date("2026-11-06T07:00:00.000Z"),
-      pendingTaskId: null,
+      pendingTaskKey: null,
       onToggleTask: () => {},
       onOpenTask: () => {},
       ...props,
@@ -95,7 +104,38 @@ describe("TodayTaskGroup", () => {
   it("renders the list as a rounded card with inner padding", () => {
     const html = render();
 
-    expect(html).toContain("rounded-[25px] bg-app-card");
+    expect(html).toContain("rounded-[20px] bg-app-card");
     expect(html).toContain("px-[15px] py-[15px]");
+  });
+
+  it("matches the pending key for a virtual occurrence", () => {
+    const html = render({
+      tasks: [
+        task({
+          id: null,
+          series_id: 7,
+          occurrence_on: "2026-11-06",
+          title: "Виртуальная",
+        }),
+        task({ id: 2, title: "Обычная" }),
+      ],
+      pendingTaskKey: "occurrence:7:2026-11-06",
+    });
+
+    expect(html.match(/aria-busy="true"/g)?.length).toBe(1);
+    expect(countCheckboxes(html)).toBe(2);
+  });
+
+  it("keeps distinct keys for virtual occurrences with a null id", () => {
+    const html = render({
+      tasks: [
+        task({ id: null, series_id: 7, occurrence_on: "2026-11-06" }),
+        task({ id: null, series_id: 7, occurrence_on: "2026-11-07" }),
+      ],
+      pendingTaskKey: "occurrence:7:2026-11-07",
+    });
+
+    expect(countCheckboxes(html)).toBe(2);
+    expect(html.match(/aria-busy="true"/g)?.length).toBe(1);
   });
 });
