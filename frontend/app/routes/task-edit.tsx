@@ -1,6 +1,7 @@
 import { useParams } from "react-router";
 
 import { TaskDetailScreen } from "~/components/tasks/detail/task-detail-screen";
+import { parseTaskIdTarget } from "~/lib/tasks/task-target";
 import type { Route } from "./+types/task-edit";
 
 export function meta({}: Route.MetaArgs) {
@@ -12,14 +13,11 @@ export function meta({}: Route.MetaArgs) {
 
 export default function TaskEdit() {
   const { id } = useParams<{ id: string }>();
-  const parsedId = Number(id);
-  const isValidId = Number.isSafeInteger(parsedId) && parsedId > 0;
 
   return (
     <TaskDetailScreen
-      isValidId={isValidId}
       mode="edit"
-      taskId={isValidId ? parsedId : 0}
+      target={parseTaskIdTarget(id)}
     />
   );
 }

@@ -13,6 +13,11 @@ import { useUpdateTaskPriority } from "~/hooks/use-update-task-priority";
 import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
 import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
+import {
+  parseTaskIdTarget,
+  taskTargetPath,
+  type TaskTarget,
+} from "~/lib/tasks/task-target";
 import type { Priority, TaskEditScope } from "~/lib/tasks/types";
 import { useTelegram } from "~/providers/telegram-provider";
 import type { Route } from "./+types/task-priority";
@@ -24,20 +29,29 @@ export function meta({}: Route.MetaArgs) {
   ];
 }
 
-export default function TaskPriority() {
+export interface TaskPriorityScreenProps {
+  target: TaskTarget | null;
+}
+
+function resolveHookTarget(target: TaskTarget | null): TaskTarget | number {
+  if (target === null) return 0;
+
+  return target.kind === "task" ? target.taskId : target;
+}
+
+export function TaskPriorityScreen({
+  target,
+}: TaskPriorityScreenProps): ReactNode {
   const { haptics } = useTelegram();
   const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
-  const { id } = useParams<{ id: string }>();
-  const parsedId = Number(id);
-  const isValidId = Number.isSafeInteger(parsedId) && parsedId > 0;
-  const taskId = isValidId ? parsedId : 0;
   const [editScope, setEditScope] = useState<TaskEditScope>("this");
+  const hookTarget = resolveHookTarget(target);
 
-  const taskQuery = useTaskDetail(taskId, isValidId);
+  const taskQuery = useTaskDetail(hookTarget, target !== null);
   const isSeries = taskQuery.data?.series_id != null;
   const mutation = useUpdateTaskPriority(
-    taskId,
+    hookTarget,
     isSeries ? editScope : undefined,
   );
   useTelegramBackButton(handleBack);
@@ -48,7 +62,7 @@ export default function TaskPriority() {
       void navigate(-1);
       return;
     }
-    void navigate(isValidId ? `/tasks/${taskId}` : "/tasks");
+    void navigate(target === null ? "/tasks" : taskTargetPath(target));
   }
 
   function handleSelect(priority: Priority) {
@@ -60,7 +74,7 @@ export default function TaskPriority() {
 
   let content: ReactNode;
 
-  if (!isValidId) {
+  if (target === null) {
     content = (
       <TaskDetailError
         kind="not-found"
@@ -112,4 +126,10 @@ export default function TaskPriority() {
       <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
     </main>
   );
+}
+
+export default function TaskPriority() {
+  const { id } = useParams<{ id: string }>();
+
+  return <TaskPriorityScreen target={parseTaskIdTarget(id)} />;
 }

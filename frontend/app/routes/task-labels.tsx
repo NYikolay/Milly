@@ -18,6 +18,11 @@ import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
 import { labelsQueryOptions } from "~/lib/labels/labels-query";
 import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
+import {
+  parseTaskIdTarget,
+  taskTargetPath,
+  type TaskTarget,
+} from "~/lib/tasks/task-target";
 import type { TaskEditScope } from "~/lib/tasks/types";
 import { useTelegram } from "~/providers/telegram-provider";
 import type { Route } from "./+types/task-labels";
@@ -31,26 +36,33 @@ export function meta({}: Route.MetaArgs) {
   ];
 }
 
-export default function TaskLabels() {
+export interface TaskLabelsScreenProps {
+  target: TaskTarget | null;
+}
+
+function resolveHookTarget(target: TaskTarget | null): TaskTarget | number {
+  if (target === null) return 0;
+
+  return target.kind === "task" ? target.taskId : target;
+}
+
+export function TaskLabelsScreen({ target }: TaskLabelsScreenProps): ReactNode {
   const { haptics } = useTelegram();
   const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editScope, setEditScope] = useState<TaskEditScope>("this");
   const textEntryFocus = useTextEntryFocus();
-  const { id } = useParams<{ id: string }>();
-  const parsedId = Number(id);
-  const isValidId = Number.isSafeInteger(parsedId) && parsedId > 0;
-  const taskId = isValidId ? parsedId : 0;
+  const hookTarget = resolveHookTarget(target);
 
-  const taskQuery = useTaskDetail(taskId, isValidId);
+  const taskQuery = useTaskDetail(hookTarget, target !== null);
   const labelsQuery = useQuery({
     ...labelsQueryOptions,
-    enabled: isValidId,
+    enabled: target !== null,
   });
   const isSeries = taskQuery.data?.series_id != null;
   const mutation = useUpdateTaskLabels(
-    taskId,
+    hookTarget,
     isSeries ? editScope : undefined,
   );
   useTelegramBackButton(handleBack);
@@ -61,7 +73,7 @@ export default function TaskLabels() {
       void navigate(-1);
       return;
     }
-    void navigate(isValidId ? `/tasks/${taskId}` : "/tasks");
+    void navigate(target === null ? "/tasks" : taskTargetPath(target));
   }
 
   function handleCreateOpenChange(open: boolean) {
@@ -106,7 +118,7 @@ export default function TaskLabels() {
 
   let content: ReactNode;
 
-  if (!isValidId) {
+  if (target === null) {
     content = (
       <TaskDetailError
         kind="not-found"
@@ -173,4 +185,10 @@ export default function TaskLabels() {
       />
     </main>
   );
+}
+
+export default function TaskLabels() {
+  const { id } = useParams<{ id: string }>();
+
+  return <TaskLabelsScreen target={parseTaskIdTarget(id)} />;
 }

@@ -10,8 +10,9 @@ import {
   applyTaskDetailPriority,
   taskDetailQueryKey,
 } from "~/lib/tasks/task-detail-cache";
+import { normalizeTaskTarget, type TaskTarget } from "~/lib/tasks/task-target";
 import { showTaskPriorityUpdateErrorToast } from "~/lib/tasks/task-toasts";
-import { updateTask } from "~/lib/tasks/tasks-api";
+import { updateTask, updateTaskOccurrence } from "~/lib/tasks/tasks-api";
 import type {
   Priority,
   TaskEditScope,
@@ -44,16 +45,24 @@ export function createUpdateTaskPriorityMutationOptions({
 }: {
   queryClient: QueryClient;
   haptics: TelegramHaptics;
-  taskId: number;
+  taskId: TaskTarget | number;
   scope?: TaskEditScope;
 }): UpdateTaskPriorityMutationOptions {
-  const queryKey = taskDetailQueryKey(taskId);
+  const target = normalizeTaskTarget(taskId);
+  const queryKey = taskDetailQueryKey(target);
 
   return {
     mutationFn: (priority) =>
-      scope === undefined
-        ? updateTask(taskId, { priority })
-        : updateTask(taskId, { priority }, scope),
+      target.kind === "occurrence"
+        ? updateTaskOccurrence(
+            target.seriesId,
+            target.occurrenceOn,
+            { priority },
+            scope ?? "this",
+          )
+        : scope === undefined
+          ? updateTask(target.taskId, { priority })
+          : updateTask(target.taskId, { priority }, scope),
     onMutate: async (priority) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<TaskResponse>(queryKey);
@@ -77,7 +86,7 @@ export function createUpdateTaskPriorityMutationOptions({
       }
     },
     onSuccess: (updated) => {
-      if (updated.id === taskId) {
+      if (target.kind === "occurrence" || updated.id === target.taskId) {
         queryClient.setQueryData(queryKey, updated);
       }
       haptics.notification("success");
@@ -90,7 +99,7 @@ export function createUpdateTaskPriorityMutationOptions({
 }
 
 export function useUpdateTaskPriority(
-  taskId: number,
+  taskId: TaskTarget | number,
   scope?: TaskEditScope,
 ): UseMutationResult<TaskResponse, Error, Priority> {
   const queryClient = useQueryClient();

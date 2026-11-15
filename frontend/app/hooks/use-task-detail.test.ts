@@ -3,22 +3,37 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "~/lib/api/errors";
 import { taskDetailQueryKey } from "~/lib/tasks/task-detail-cache";
+import type { TaskTarget } from "~/lib/tasks/task-target";
 import {
   showTaskDeletedToast,
   showTasksDeletedToast,
 } from "~/lib/tasks/task-toasts";
-import { deleteTask } from "~/lib/tasks/tasks-api";
+import {
+  completeTask,
+  completeTaskOccurrence,
+  deleteTask,
+  deleteTaskOccurrence,
+  fetchTask,
+  fetchTaskOccurrence,
+  uncompleteTask,
+} from "~/lib/tasks/tasks-api";
 import type { TaskDeleteScope, TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 
 import {
   createDeleteTaskMutationOptions,
+  createTaskDetailQueryOptions,
   createToggleTaskDetailMutationOptions,
 } from "./use-task-detail";
 
 vi.mock("~/lib/tasks/tasks-api", () => ({
+  completeTask: vi.fn(),
+  completeTaskOccurrence: vi.fn(),
   deleteTask: vi.fn(),
+  deleteTaskOccurrence: vi.fn(),
   fetchTask: vi.fn(),
+  fetchTaskOccurrence: vi.fn(),
+  uncompleteTask: vi.fn(),
 }));
 vi.mock("~/lib/tasks/task-toasts", () => ({
   showTaskCreatedToast: vi.fn(),
@@ -26,12 +41,25 @@ vi.mock("~/lib/tasks/task-toasts", () => ({
   showTasksDeletedToast: vi.fn(),
 }));
 
+const completeTaskMock = vi.mocked(completeTask);
+const completeOccurrenceMock = vi.mocked(completeTaskOccurrence);
 const deleteTaskMock = vi.mocked(deleteTask);
+const deleteOccurrenceMock = vi.mocked(deleteTaskOccurrence);
+const fetchTaskMock = vi.mocked(fetchTask);
+const fetchOccurrenceMock = vi.mocked(fetchTaskOccurrence);
+const uncompleteTaskMock = vi.mocked(uncompleteTask);
 const taskDeletedToastMock = vi.mocked(showTaskDeletedToast);
 const tasksDeletedToastMock = vi.mocked(showTasksDeletedToast);
 
 const TASK_ID = 1;
-const queryKey = taskDetailQueryKey(TASK_ID);
+const TARGET: TaskTarget = { kind: "task", taskId: TASK_ID };
+const OCCURRENCE_TARGET: TaskTarget = {
+  kind: "occurrence",
+  seriesId: 7,
+  occurrenceOn: "2026-11-06",
+};
+const queryKey = taskDetailQueryKey(TARGET);
+const occurrenceQueryKey = taskDetailQueryKey(OCCURRENCE_TARGET);
 
 function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   return {
@@ -53,6 +81,16 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   };
 }
 
+function occurrenceTask(overrides: Partial<TaskResponse> = {}): TaskResponse {
+  return task({
+    id: null,
+    series_id: 7,
+    occurrence_on: "2026-11-06",
+    is_virtual: true,
+    ...overrides,
+  });
+}
+
 let queryClient: QueryClient;
 let haptics: TelegramHaptics;
 
@@ -63,9 +101,53 @@ beforeEach(() => {
     notification: vi.fn(),
     selection: vi.fn(),
   };
+  completeTaskMock.mockReset();
+  completeOccurrenceMock.mockReset();
   deleteTaskMock.mockReset();
+  deleteOccurrenceMock.mockReset();
+  fetchTaskMock.mockReset();
+  fetchOccurrenceMock.mockReset();
+  uncompleteTaskMock.mockReset();
   taskDeletedToastMock.mockReset();
   tasksDeletedToastMock.mockReset();
+});
+
+function getQueryFn(options: { queryFn?: unknown }) {
+  const queryFn = options.queryFn;
+
+  if (typeof queryFn !== "function") {
+    throw new Error("queryFn is missing");
+  }
+
+  return queryFn as (context: { signal: AbortSignal }) => Promise<unknown>;
+}
+
+describe("createTaskDetailQueryOptions", () => {
+  it("fetches a persisted task by id", async () => {
+    const signal = new AbortController().signal;
+    fetchTaskMock.mockResolvedValue(task());
+    const options = createTaskDetailQueryOptions(TARGET);
+
+    expect(options.queryKey).toEqual(queryKey);
+    await getQueryFn(options)({ signal });
+
+    expect(fetchTaskMock).toHaveBeenCalledWith(TASK_ID, signal);
+  });
+
+  it("fetches a virtual task through the occurrence endpoint", async () => {
+    const signal = new AbortController().signal;
+    fetchOccurrenceMock.mockResolvedValue(occurrenceTask());
+    const options = createTaskDetailQueryOptions(OCCURRENCE_TARGET);
+
+    expect(options.queryKey).toEqual(occurrenceQueryKey);
+    await getQueryFn(options)({ signal });
+
+    expect(fetchOccurrenceMock).toHaveBeenCalledWith(
+      7,
+      "2026-11-06",
+      signal,
+    );
+  });
 });
 
 describe("createToggleTaskDetailMutationOptions", () => {
@@ -75,11 +157,11 @@ describe("createToggleTaskDetailMutationOptions", () => {
     const options = createToggleTaskDetailMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
     });
 
     const context = await options.onMutate({
-      taskId: TASK_ID,
+      target: TARGET,
       nextCompleted: true,
     });
 
@@ -96,14 +178,81 @@ describe("createToggleTaskDetailMutationOptions", () => {
     const options = createToggleTaskDetailMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
     });
 
-    await options.onMutate({ taskId: TASK_ID, nextCompleted: false });
+    await options.onMutate({ target: TARGET, nextCompleted: false });
 
     expect(
       queryClient.getQueryData<TaskResponse>(queryKey)?.completed_at,
     ).toBeNull();
+  });
+
+  it("completes a virtual occurrence through the occurrence endpoint", async () => {
+    const updated = occurrenceTask({
+      id: 99,
+      is_virtual: false,
+      completed_at: "2026-11-06T10:00:00.000Z",
+    });
+    completeOccurrenceMock.mockResolvedValue(updated);
+    queryClient.setQueryData(occurrenceQueryKey, occurrenceTask());
+    const options = createToggleTaskDetailMutationOptions({
+      queryClient,
+      haptics,
+      target: OCCURRENCE_TARGET,
+    });
+
+    const result = await options.mutationFn({
+      target: OCCURRENCE_TARGET,
+      nextCompleted: true,
+    });
+    options.onSuccess(result);
+
+    expect(completeOccurrenceMock).toHaveBeenCalledWith(7, "2026-11-06");
+    expect(completeTaskMock).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData<TaskResponse>(occurrenceQueryKey)).toEqual(
+      updated,
+    );
+  });
+
+  it("uncompletes a persisted occurrence by its task id", async () => {
+    const cached = occurrenceTask({
+      id: 77,
+      is_virtual: false,
+      completed_at: "2026-11-06T10:00:00.000Z",
+    });
+    uncompleteTaskMock.mockResolvedValue({ ...cached, completed_at: null });
+    queryClient.setQueryData(occurrenceQueryKey, cached);
+    const options = createToggleTaskDetailMutationOptions({
+      queryClient,
+      haptics,
+      target: OCCURRENCE_TARGET,
+    });
+
+    await options.mutationFn({
+      target: OCCURRENCE_TARGET,
+      nextCompleted: false,
+    });
+
+    expect(uncompleteTaskMock).toHaveBeenCalledWith(77);
+    expect(completeOccurrenceMock).not.toHaveBeenCalled();
+  });
+
+  it("does not uncomplete a virtual occurrence", async () => {
+    queryClient.setQueryData(occurrenceQueryKey, occurrenceTask());
+    const options = createToggleTaskDetailMutationOptions({
+      queryClient,
+      haptics,
+      target: OCCURRENCE_TARGET,
+    });
+
+    await expect(
+      options.mutationFn({
+        target: OCCURRENCE_TARGET,
+        nextCompleted: false,
+      }),
+    ).rejects.toThrow("Cannot uncomplete a virtual task");
+    expect(uncompleteTaskMock).not.toHaveBeenCalled();
   });
 
   it("restores the snapshot and reports an error", async () => {
@@ -112,20 +261,47 @@ describe("createToggleTaskDetailMutationOptions", () => {
     const options = createToggleTaskDetailMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
     });
     const context = await options.onMutate({
-      taskId: TASK_ID,
+      target: TARGET,
       nextCompleted: true,
     });
 
     options.onError(
       new Error("failed"),
-      { taskId: TASK_ID, nextCompleted: true },
+      { target: TARGET, nextCompleted: true },
       context,
     );
 
     expect(queryClient.getQueryData(queryKey)).toEqual(current);
+    expect(haptics.notification).toHaveBeenCalledWith("error");
+  });
+
+  it("invalidates the detail key on a 404", () => {
+    queryClient.setQueryData(occurrenceQueryKey, occurrenceTask());
+    const invalidateQueries = vi
+      .spyOn(queryClient, "invalidateQueries")
+      .mockResolvedValue(undefined);
+    const options = createToggleTaskDetailMutationOptions({
+      queryClient,
+      haptics,
+      target: OCCURRENCE_TARGET,
+    });
+
+    options.onError(
+      new ApiError("Not found", {
+        status: 404,
+        code: "not_found",
+        requestId: "test",
+      }),
+      { target: OCCURRENCE_TARGET, nextCompleted: true },
+      undefined,
+    );
+
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: occurrenceQueryKey,
+    });
     expect(haptics.notification).toHaveBeenCalledWith("error");
   });
 
@@ -136,7 +312,7 @@ describe("createToggleTaskDetailMutationOptions", () => {
     const options = createToggleTaskDetailMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
     });
 
     options.onSettled();
@@ -152,7 +328,7 @@ describe("createDeleteTaskMutationOptions", () => {
     const options = createDeleteTaskMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
       isSeries: false,
       onDeleted: vi.fn(),
     });
@@ -167,7 +343,7 @@ describe("createDeleteTaskMutationOptions", () => {
     const options = createDeleteTaskMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
       isSeries: true,
       onDeleted: vi.fn(),
     });
@@ -194,7 +370,7 @@ describe("createDeleteTaskMutationOptions", () => {
     const options = createDeleteTaskMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
       isSeries: true,
       onDeleted: vi.fn(),
     });
@@ -205,13 +381,68 @@ describe("createDeleteTaskMutationOptions", () => {
     expect(deleteTaskMock).not.toHaveBeenCalled();
   });
 
+  it("deletes an occurrence through the scoped occurrence endpoint", async () => {
+    deleteOccurrenceMock.mockResolvedValue(undefined);
+    const options = createDeleteTaskMutationOptions({
+      queryClient,
+      haptics,
+      target: OCCURRENCE_TARGET,
+      isSeries: true,
+      onDeleted: vi.fn(),
+    });
+    const scopes: TaskDeleteScope[] = [
+      "this",
+      "this_and_following",
+      "all",
+    ];
+
+    for (const scope of scopes) {
+      await options.mutationFn(scope);
+    }
+
+    expect(deleteOccurrenceMock).toHaveBeenNthCalledWith(
+      1,
+      7,
+      "2026-11-06",
+      "this",
+    );
+    expect(deleteOccurrenceMock).toHaveBeenNthCalledWith(
+      2,
+      7,
+      "2026-11-06",
+      "this_and_following",
+    );
+    expect(deleteOccurrenceMock).toHaveBeenNthCalledWith(
+      3,
+      7,
+      "2026-11-06",
+      "all",
+    );
+    expect(deleteTaskMock).not.toHaveBeenCalled();
+  });
+
+  it("requires a scope for an occurrence", async () => {
+    const options = createDeleteTaskMutationOptions({
+      queryClient,
+      haptics,
+      target: OCCURRENCE_TARGET,
+      isSeries: true,
+      onDeleted: vi.fn(),
+    });
+
+    await expect(options.mutationFn()).rejects.toThrow(
+      "Deletion scope is required for a series task",
+    );
+    expect(deleteOccurrenceMock).not.toHaveBeenCalled();
+  });
+
   it("removes the detail query and reports success on delete", () => {
     const onDeleted = vi.fn();
     queryClient.setQueryData(queryKey, task());
     const options = createDeleteTaskMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
       isSeries: false,
       onDeleted,
     });
@@ -236,11 +467,32 @@ describe("createDeleteTaskMutationOptions", () => {
     expect(onDeleted).toHaveBeenCalledTimes(1);
   });
 
+  it("removes the occurrence detail query on delete", () => {
+    const onDeleted = vi.fn();
+    queryClient.setQueryData(occurrenceQueryKey, occurrenceTask());
+    const options = createDeleteTaskMutationOptions({
+      queryClient,
+      haptics,
+      target: OCCURRENCE_TARGET,
+      isSeries: true,
+      onDeleted,
+    });
+    const removeQueries = vi.spyOn(queryClient, "removeQueries");
+
+    options.onSuccess(undefined, "all");
+
+    expect(removeQueries).toHaveBeenCalledWith({
+      queryKey: occurrenceQueryKey,
+    });
+    expect(tasksDeletedToastMock).toHaveBeenCalledTimes(1);
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the single-task toast for scope=this", () => {
     const options = createDeleteTaskMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
       isSeries: true,
       onDeleted: vi.fn(),
     });
@@ -255,7 +507,7 @@ describe("createDeleteTaskMutationOptions", () => {
     const options = createDeleteTaskMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
       isSeries: true,
       onDeleted: vi.fn(),
     });
@@ -270,7 +522,7 @@ describe("createDeleteTaskMutationOptions", () => {
     const options = createDeleteTaskMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
       isSeries: true,
       onDeleted: vi.fn(),
     });
@@ -286,7 +538,7 @@ describe("createDeleteTaskMutationOptions", () => {
     const options = createDeleteTaskMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
       isSeries: true,
       onDeleted,
     });
@@ -310,7 +562,7 @@ describe("createDeleteTaskMutationOptions", () => {
     const options = createDeleteTaskMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
       isSeries: false,
       onDeleted,
     });
@@ -334,7 +586,7 @@ describe("createDeleteTaskMutationOptions", () => {
     const options = createDeleteTaskMutationOptions({
       queryClient,
       haptics,
-      taskId: TASK_ID,
+      target: TARGET,
       isSeries: true,
       onDeleted,
     });

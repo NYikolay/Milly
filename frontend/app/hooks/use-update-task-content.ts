@@ -7,7 +7,8 @@ import {
 
 import { ApiError } from "~/lib/api/errors";
 import { taskDetailQueryKey } from "~/lib/tasks/task-detail-cache";
-import { updateTask } from "~/lib/tasks/tasks-api";
+import { normalizeTaskTarget, type TaskTarget } from "~/lib/tasks/task-target";
+import { updateTask, updateTaskOccurrence } from "~/lib/tasks/tasks-api";
 import type {
   TaskEditScope,
   TaskResponse,
@@ -55,22 +56,32 @@ export function createUpdateTaskContentMutationOptions({
 }: {
   queryClient: QueryClient;
   haptics: TelegramHaptics;
-  taskId: number;
+  taskId: TaskTarget | number;
   scope?: TaskEditScope;
   onUpdated: (task: TaskResponse) => void;
 }): UpdateTaskContentMutationOptions {
-  const queryKey = taskDetailQueryKey(taskId);
+  const target = normalizeTaskTarget(taskId);
+  const queryKey = taskDetailQueryKey(target);
 
   return {
     mutationFn: (input) => {
       const prepared = prepareScopedInput(input, scope);
 
+      if (target.kind === "occurrence") {
+        return updateTaskOccurrence(
+          target.seriesId,
+          target.occurrenceOn,
+          prepared,
+          scope ?? "this",
+        );
+      }
+
       return scope === undefined
-        ? updateTask(taskId, prepared)
-        : updateTask(taskId, prepared, scope);
+        ? updateTask(target.taskId, prepared)
+        : updateTask(target.taskId, prepared, scope);
     },
     onSuccess: (updated) => {
-      if (updated.id === taskId) {
+      if (target.kind === "occurrence" || updated.id === target.taskId) {
         queryClient.setQueryData(queryKey, updated);
       }
       void queryClient.invalidateQueries({ queryKey });
@@ -89,7 +100,7 @@ export function createUpdateTaskContentMutationOptions({
 }
 
 export function useUpdateTaskContent(
-  taskId: number,
+  taskId: TaskTarget | number,
   onUpdated: (task: TaskResponse) => void,
   scope?: TaskEditScope,
 ): UseMutationResult<TaskResponse, Error, TaskUpdateInput> {

@@ -14,12 +14,14 @@ import {
   taskEditResolver,
 } from "~/lib/tasks/task-edit";
 import type { TaskEditFormValues } from "~/lib/tasks/task-edit";
+import { getTaskTarget, type TaskTarget } from "~/lib/tasks/task-target";
 import type { TaskEditScope, TaskResponse } from "~/lib/tasks/types";
 
 import { TaskEditFields } from "./task-edit-fields";
 
 export interface TaskEditScreenProps {
   task: TaskResponse;
+  target?: TaskTarget;
   project?: ProjectResponse;
   labels: readonly LabelResponse[];
   timeZone: string;
@@ -41,6 +43,7 @@ export interface TaskEditScreenProps {
 
 export function TaskEditScreen({
   task,
+  target,
   project,
   labels,
   timeZone,
@@ -68,8 +71,13 @@ export function TaskEditScreen({
     resolver: taskEditResolver,
   });
   const isSeries = task.series_id !== null;
+  const mutationTarget =
+    target ?? getTaskTarget(task) ?? {
+      kind: "task" as const,
+      taskId: task.id ?? 0,
+    };
   const mutation = useUpdateTaskContent(
-    task.id,
+    mutationTarget,
     onSaved,
     isSeries ? scope : undefined,
   );

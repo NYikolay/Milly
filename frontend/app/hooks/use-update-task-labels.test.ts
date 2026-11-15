@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "~/lib/api/errors";
 import { taskDetailQueryKey } from "~/lib/tasks/task-detail-cache";
 import { showTaskLabelsUpdateErrorToast } from "~/lib/tasks/task-toasts";
-import { updateTask } from "~/lib/tasks/tasks-api";
+import { updateTask, updateTaskOccurrence } from "~/lib/tasks/tasks-api";
 import type { LabelRef, TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 
@@ -13,15 +13,24 @@ import {
   type TaskLabelsUpdateInput,
 } from "./use-update-task-labels";
 
-vi.mock("~/lib/tasks/tasks-api", () => ({ updateTask: vi.fn() }));
+vi.mock("~/lib/tasks/tasks-api", () => ({
+  updateTask: vi.fn(),
+  updateTaskOccurrence: vi.fn(),
+}));
 vi.mock("~/lib/tasks/task-toasts", () => ({
   showTaskLabelsUpdateErrorToast: vi.fn(),
 }));
 
 const updateTaskMock = vi.mocked(updateTask);
+const updateTaskOccurrenceMock = vi.mocked(updateTaskOccurrence);
 const toastMock = vi.mocked(showTaskLabelsUpdateErrorToast);
 const TASK_ID = 42;
 const queryKey = taskDetailQueryKey(TASK_ID);
+const OCCURRENCE_TARGET = {
+  kind: "occurrence",
+  seriesId: 7,
+  occurrenceOn: "2026-11-06",
+} as const;
 const URGENT: LabelRef = { id: 3, name: "Срочно" };
 const WORK: LabelRef = { id: 4, name: "Работа" };
 
@@ -71,6 +80,7 @@ beforeEach(() => {
   queryClient = new QueryClient();
   haptics = { impact: vi.fn(), notification: vi.fn(), selection: vi.fn() };
   updateTaskMock.mockReset();
+  updateTaskOccurrenceMock.mockReset();
   toastMock.mockReset();
 });
 
@@ -309,5 +319,27 @@ describe("createUpdateTaskLabelsMutationOptions", () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: ["labels"],
     });
+  });
+
+  it("uses the occurrence endpoint with scope=this", async () => {
+    updateTaskOccurrenceMock.mockResolvedValue(
+      task({ id: null, series_id: 7, occurrence_on: "2026-11-06" }),
+    );
+    const options = createUpdateTaskLabelsMutationOptions({
+      queryClient,
+      haptics,
+      taskId: OCCURRENCE_TARGET,
+      scope: "this",
+    });
+
+    await options.mutationFn(input([WORK.id], [WORK]));
+
+    expect(updateTaskOccurrenceMock).toHaveBeenCalledWith(
+      7,
+      "2026-11-06",
+      { label_ids: [WORK.id] },
+      "this",
+    );
+    expect(updateTaskMock).not.toHaveBeenCalled();
   });
 });

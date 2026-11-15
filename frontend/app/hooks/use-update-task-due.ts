@@ -8,8 +8,9 @@ import {
 import { ApiError } from "~/lib/api/errors";
 import { PROJECTS_QUERY_KEY } from "~/lib/projects/projects-query";
 import { taskDetailQueryKey } from "~/lib/tasks/task-detail-cache";
+import { normalizeTaskTarget, type TaskTarget } from "~/lib/tasks/task-target";
 import { showRepeatStoppedToast } from "~/lib/tasks/task-toasts";
-import { updateTask } from "~/lib/tasks/tasks-api";
+import { updateTask, updateTaskOccurrence } from "~/lib/tasks/tasks-api";
 import type {
   TaskEditScope,
   TaskResponse,
@@ -65,24 +66,36 @@ export function createUpdateTaskDueMutationOptions({
 }: {
   queryClient: QueryClient;
   haptics: TelegramHaptics;
-  taskId: number;
+  taskId: TaskTarget | number;
   scope?: TaskEditScopeSource;
   onUpdated: (task: TaskResponse) => void;
 }): UpdateTaskDueMutationOptions {
-  const queryKey = taskDetailQueryKey(taskId);
+  const target = normalizeTaskTarget(taskId);
+  const queryKey = taskDetailQueryKey(target);
 
   return {
     mutationFn: (input) => {
       const scope = resolveScope(scopeSource);
       const prepared = prepareScopedInput(input, scope);
 
+      if (target.kind === "occurrence") {
+        return updateTaskOccurrence(
+          target.seriesId,
+          target.occurrenceOn,
+          prepared,
+          scope ?? "this",
+        );
+      }
+
       return scope === undefined
-        ? updateTask(taskId, prepared)
-        : updateTask(taskId, prepared, scope);
+        ? updateTask(target.taskId, prepared)
+        : updateTask(target.taskId, prepared, scope);
     },
     onSuccess: (updated, input) => {
       const scope = resolveScope(scopeSource);
-      if (updated.id === taskId) {
+      if (target.kind === "occurrence") {
+        queryClient.setQueryData(queryKey, updated);
+      } else if (updated.id !== null && updated.id === target.taskId) {
         queryClient.setQueryData(taskDetailQueryKey(updated.id), updated);
       }
       void queryClient.invalidateQueries({ queryKey });
@@ -106,7 +119,7 @@ export function createUpdateTaskDueMutationOptions({
 }
 
 export function useUpdateTaskDue(
-  taskId: number,
+  taskId: TaskTarget | number,
   onUpdated: (task: TaskResponse) => void,
   scope?: TaskEditScopeSource,
 ): UseMutationResult<TaskResponse, Error, TaskUpdateInput> {

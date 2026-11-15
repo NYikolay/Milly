@@ -163,6 +163,8 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
       return;
     }
 
+    if (task.id === null) return;
+
     toggleMutation.mutate({ taskId: task.id, nextCompleted });
   }
 
@@ -172,6 +174,8 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
   }
 
   function handleOpenTask(task: TaskResponse) {
+    if (task.id === null) return;
+
     haptics.selection();
     void navigate(`/tasks/${task.id}`);
   }

@@ -103,7 +103,7 @@ export interface ReminderResponse {
 }
 
 export interface TaskResponse {
-  id: number;
+  id: number | null;
   series_id: number | null;
   project_id: number | null;
   title: string;

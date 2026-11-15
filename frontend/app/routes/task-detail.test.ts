@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "~/lib/api/errors";
+import type { TaskTarget } from "~/lib/tasks/task-target";
 import type {
   TaskDeleteScope,
   TaskResponse,
@@ -20,7 +21,10 @@ interface ToggleState {
   isPending: boolean;
   isError: boolean;
   error: unknown;
-  mutate: (variables: { taskId: number; nextCompleted: boolean }) => void;
+  mutate: (variables: {
+    target: TaskTarget;
+    nextCompleted: boolean;
+  }) => void;
   reset: () => void;
 }
 
@@ -55,14 +59,14 @@ interface DeleteTaskScopeSheetState {
 
 const routeState = vi.hoisted(() => ({
   params: { id: "42" } as Record<string, string | undefined>,
-  taskArgs: undefined as [number, boolean] | undefined,
+  taskArgs: undefined as [TaskTarget | number, boolean] | undefined,
   task: undefined as TaskQueryState | undefined,
   toggle: {
     isPending: false,
     isError: false,
     error: null,
     mutate: (_variables: {
-      taskId: number;
+      target: TaskTarget;
       nextCompleted: boolean;
     }): void => {},
     reset: (): void => {},
@@ -84,6 +88,7 @@ const routeState = vi.hoisted(() => ({
   onBack: undefined as (() => void) | undefined,
   onRetry: undefined as (() => void) | undefined,
   deleteIsSeries: undefined as boolean | undefined,
+  deleteTarget: undefined as TaskTarget | number | undefined,
   deleteScope: undefined as TaskDeleteScope | undefined,
   deletePending: false,
   deleteError: null as Error | null,
@@ -102,17 +107,18 @@ vi.mock("react-router", () => ({
 }));
 
 vi.mock("~/hooks/use-task-detail", () => ({
-  useTaskDetail: (taskId: number, enabled: boolean) => {
-    routeState.taskArgs = [taskId, enabled];
+  useTaskDetail: (target: TaskTarget | number, enabled: boolean) => {
+    routeState.taskArgs = [target, enabled];
     return routeState.task;
   },
   useToggleTaskDetailCompletion: () => routeState.toggle,
   useDeleteTask: (
-    _taskId: number,
+    target: TaskTarget | number,
     onDeleted: () => void,
     options?: { isSeries: boolean },
   ) => {
     routeState.onDeleted = onDeleted;
+    routeState.deleteTarget = target;
     routeState.deleteIsSeries = options?.isSeries;
 
     return {
@@ -129,7 +135,7 @@ vi.mock("~/hooks/use-task-detail", () => ({
 }));
 
 vi.mock("~/hooks/use-update-task-due", () => ({
-  useUpdateTaskDue: (_taskId: number, onUpdated: () => void) => {
+  useUpdateTaskDue: (_target: TaskTarget | number, onUpdated: () => void) => {
     routeState.onUpdated = onUpdated;
 
     return {
@@ -237,6 +243,7 @@ vi.mock("~/components/tasks/detail/delete-task-scope-sheet", () => ({
 
 import TaskDetail from "./task-detail";
 import TaskEdit from "./task-edit";
+import TaskOccurrenceDetail from "./task-occurrence-detail";
 
 function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   return {
@@ -294,6 +301,7 @@ describe("TaskDetail route", () => {
     routeState.onBack = undefined;
     routeState.onRetry = undefined;
     routeState.deleteIsSeries = undefined;
+    routeState.deleteTarget = undefined;
     routeState.deleteScope = undefined;
     routeState.deletePending = false;
     routeState.deleteError = null;
@@ -327,6 +335,10 @@ describe("TaskDetail route", () => {
 
     expect(renderRoute()).toContain("VIEW");
     expect(routeState.bottomNavActive).toBe("tasks");
+    expect(routeState.taskArgs).toEqual([
+      { kind: "task", taskId: 42 },
+      true,
+    ]);
   });
 
   it("shows not found for a 404", () => {
@@ -469,6 +481,7 @@ describe("TaskDetail route", () => {
     expect(routeState.onConfirmDelete).toBeDefined();
     expect(routeState.scopeProps).toBeUndefined();
     expect(routeState.deleteIsSeries).toBe(false);
+    expect(routeState.deleteTarget).toEqual({ kind: "task", taskId: 42 });
   });
 
   it("uses the scope sheet for a series task", () => {
@@ -484,6 +497,7 @@ describe("TaskDetail route", () => {
     expect(routeState.scopeProps).toBeDefined();
     expect(routeState.onConfirmDelete).toBeUndefined();
     expect(routeState.deleteIsSeries).toBe(true);
+    expect(routeState.deleteTarget).toEqual({ kind: "task", taskId: 42 });
   });
 
   it("deletes a series task with the selected scope", () => {
@@ -664,7 +678,7 @@ describe("TaskDetail route", () => {
     routeState.viewProps?.onToggleCompleted();
 
     expect(routeState.toggle.mutate).toHaveBeenCalledWith({
-      taskId: 42,
+      target: { kind: "task", taskId: 42 },
       nextCompleted: false,
     });
   });
@@ -751,6 +765,93 @@ describe("TaskDetail route", () => {
     expect(routeState.dueMutate).toHaveBeenCalledWith({
       due_at: "2026-11-09T13:00:00.000Z",
       recurrence: "regular",
+    });
+  });
+
+  function occurrenceTask(overrides: Partial<TaskResponse> = {}): TaskResponse {
+    return task({
+      id: null,
+      series_id: 7,
+      occurrence_on: "2026-11-06",
+      is_virtual: true,
+      ...overrides,
+    });
+  }
+
+  function renderOccurrenceRoute(): string {
+    routeState.params = { seriesId: "7", occurrenceOn: "2026-11-06" };
+
+    return renderToStaticMarkup(createElement(TaskOccurrenceDetail));
+  }
+
+  it("loads a virtual occurrence by its occurrence target", () => {
+    routeState.task = {
+      isPending: false,
+      data: occurrenceTask(),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    expect(renderOccurrenceRoute()).toContain("VIEW");
+    expect(routeState.taskArgs).toEqual([
+      { kind: "occurrence", seriesId: 7, occurrenceOn: "2026-11-06" },
+      true,
+    ]);
+    expect(routeState.deleteTarget).toEqual({
+      kind: "occurrence",
+      seriesId: 7,
+      occurrenceOn: "2026-11-06",
+    });
+    expect(routeState.deleteIsSeries).toBe(true);
+  });
+
+  it("shows not found for invalid occurrence params without a request", () => {
+    routeState.params = { seriesId: "abc", occurrenceOn: "2026-11-06" };
+
+    expect(renderToStaticMarkup(createElement(TaskOccurrenceDetail))).toContain(
+      "ERROR:not-found",
+    );
+    expect(routeState.taskArgs).toEqual([0, false]);
+  });
+
+  it("navigates occurrence detail rows within the occurrence path", () => {
+    routeState.task = {
+      isPending: false,
+      data: occurrenceTask(),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderOccurrenceRoute();
+    routeState.viewProps?.onEditClick?.();
+    routeState.viewProps?.onPriorityClick?.();
+    routeState.viewProps?.onProjectClick?.();
+    routeState.viewProps?.onReminderClick?.();
+    routeState.viewProps?.onLabelsClick?.();
+
+    const base = "/tasks/series/7/occurrences/2026-11-06";
+
+    expect(routeState.navigate).toHaveBeenCalledWith(`${base}/edit`);
+    expect(routeState.navigate).toHaveBeenCalledWith(`${base}/priority`);
+    expect(routeState.navigate).toHaveBeenCalledWith(`${base}/project`);
+    expect(routeState.navigate).toHaveBeenCalledWith(`${base}/reminders`);
+    expect(routeState.navigate).toHaveBeenCalledWith(`${base}/labels`);
+  });
+
+  it("toggles a virtual occurrence by its occurrence target", () => {
+    routeState.task = {
+      isPending: false,
+      data: occurrenceTask(),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderOccurrenceRoute();
+    routeState.viewProps?.onToggleCompleted();
+
+    expect(routeState.toggle.mutate).toHaveBeenCalledWith({
+      target: { kind: "occurrence", seriesId: 7, occurrenceOn: "2026-11-06" },
+      nextCompleted: true,
     });
   });
 });

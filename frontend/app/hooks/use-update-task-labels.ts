@@ -11,8 +11,9 @@ import {
   applyTaskDetailLabels,
   taskDetailQueryKey,
 } from "~/lib/tasks/task-detail-cache";
+import { normalizeTaskTarget, type TaskTarget } from "~/lib/tasks/task-target";
 import { showTaskLabelsUpdateErrorToast } from "~/lib/tasks/task-toasts";
-import { updateTask } from "~/lib/tasks/tasks-api";
+import { updateTask, updateTaskOccurrence } from "~/lib/tasks/tasks-api";
 import type { LabelRef, TaskEditScope, TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 import { useTelegram } from "~/providers/telegram-provider";
@@ -49,17 +50,25 @@ export function createUpdateTaskLabelsMutationOptions({
 }: {
   queryClient: QueryClient;
   haptics: TelegramHaptics;
-  taskId: number;
+  taskId: TaskTarget | number;
   scope?: TaskEditScope;
 }): UpdateTaskLabelsMutationOptions {
-  const queryKey = taskDetailQueryKey(taskId);
+  const target = normalizeTaskTarget(taskId);
+  const queryKey = taskDetailQueryKey(target);
 
   return {
     scope: { id: "task-labels" },
     mutationFn: ({ labelIds }) =>
-      editScope === undefined
-        ? updateTask(taskId, { label_ids: labelIds })
-        : updateTask(taskId, { label_ids: labelIds }, editScope),
+      target.kind === "occurrence"
+        ? updateTaskOccurrence(
+            target.seriesId,
+            target.occurrenceOn,
+            { label_ids: labelIds },
+            editScope ?? "this",
+          )
+        : editScope === undefined
+          ? updateTask(target.taskId, { label_ids: labelIds })
+          : updateTask(target.taskId, { label_ids: labelIds }, editScope),
     onMutate: async ({ labels }) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<TaskResponse>(queryKey);
@@ -83,7 +92,7 @@ export function createUpdateTaskLabelsMutationOptions({
       }
     },
     onSuccess: (updated) => {
-      if (updated.id !== taskId) {
+      if (target.kind !== "occurrence" && updated.id !== target.taskId) {
         return;
       }
 
@@ -98,7 +107,7 @@ export function createUpdateTaskLabelsMutationOptions({
 }
 
 export function useUpdateTaskLabels(
-  taskId: number,
+  taskId: TaskTarget | number,
   scope?: TaskEditScope,
 ): UseMutationResult<TaskResponse, Error, TaskLabelsUpdateInput> {
   const queryClient = useQueryClient();

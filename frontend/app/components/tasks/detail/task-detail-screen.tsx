@@ -35,6 +35,11 @@ import {
   isPastDueUncompleteError,
   shouldBlockTaskReactivation,
 } from "~/lib/tasks/task-reactivation";
+import {
+  taskKey,
+  taskTargetPath,
+  type TaskTarget,
+} from "~/lib/tasks/task-target";
 import type {
   TaskDeleteScope,
   TaskEditScope,
@@ -45,8 +50,7 @@ import { useAuth } from "~/providers/auth-provider";
 import { useTelegram } from "~/providers/telegram-provider";
 
 export interface TaskDetailScreenProps {
-  taskId: number;
-  isValidId: boolean;
+  target: TaskTarget | null;
   mode: "view" | "edit";
 }
 
@@ -75,8 +79,7 @@ export function getDeleteTaskError(
 }
 
 export function TaskDetailScreen({
-  taskId,
-  isValidId,
+  target,
   mode,
 }: TaskDetailScreenProps): ReactElement {
   const { user } = useAuth();
@@ -86,9 +89,11 @@ export function TaskDetailScreen({
   const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
 
-  const taskQuery = useTaskDetail(taskId, isValidId);
+  const taskQuery = useTaskDetail(target ?? 0, target !== null);
   const task = taskQuery.data;
-  const isSeries = task !== undefined && task.series_id !== null;
+  const isOccurrence = target?.kind === "occurrence";
+  const isSeries =
+    isOccurrence || (task !== undefined && task.series_id !== null);
   const isTaskNotFound =
     taskQuery.error instanceof ApiError && taskQuery.error.status === 404;
   const projectsQuery = useQuery({
@@ -99,7 +104,7 @@ export function TaskDetailScreen({
     ...labelsQueryOptions,
     enabled: task !== undefined && task.labels.length > 0,
   });
-  const toggleMutation = useToggleTaskDetailCompletion(taskId);
+  const toggleMutation = useToggleTaskDetailCompletion(target ?? 0);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDueOpen, setIsDueOpen] = useState(false);
   const [isPastDueWarning, setIsPastDueWarning] = useState(false);
@@ -107,13 +112,15 @@ export function TaskDetailScreen({
   const [editScope, setEditScope] = useState<TaskEditScope>("this");
   const dueScopeRef = useRef<TaskEditScope>("this");
   const isMountedRef = useRef(true);
-  const deleteMutation = useDeleteTask(taskId, handleDeleted, { isSeries });
+  const deleteMutation = useDeleteTask(target ?? 0, handleDeleted, {
+    isSeries,
+  });
   const dueScope =
     task !== undefined && task.series_id !== null
       ? () => dueScopeRef.current
       : undefined;
   const dueMutation = useUpdateTaskDue(
-    taskId,
+    target ?? 0,
     () => setIsDueOpen(false),
     dueScope,
   );
@@ -127,8 +134,7 @@ export function TaskDetailScreen({
     };
   }, []);
 
-  const editScopeKey =
-    task === undefined ? null : `${task.id}:${task.series_id ?? "one"}`;
+  const editScopeKey = task === undefined ? null : taskKey(task);
 
   useEffect(() => {
     dueScopeRef.current = "this";
@@ -148,7 +154,7 @@ export function TaskDetailScreen({
       return;
     }
     void navigate(
-      mode === "edit" && isValidId ? `/tasks/${taskId}` : "/tasks",
+      mode === "edit" && target !== null ? taskTargetPath(target) : "/tasks",
     );
   }
 
@@ -172,14 +178,16 @@ export function TaskDetailScreen({
       void navigate(-1);
       return;
     }
-    void navigate(`/tasks/${taskId}`, { replace: true });
+    void navigate(target === null ? "/tasks" : taskTargetPath(target), {
+      replace: true,
+    });
   }
 
   function handleEditClick() {
-    if (!task) return;
+    if (!task || target === null) return;
 
     haptics.selection();
-    void navigate(`/tasks/${task.id}/edit`);
+    void navigate(`${taskTargetPath(target)}/edit`);
   }
 
   function handleToggleCompleted() {
@@ -194,7 +202,9 @@ export function TaskDetailScreen({
     }
 
     setIsPastDueWarning(false);
-    toggleMutation.mutate({ taskId: task.id, nextCompleted });
+    if (target === null) return;
+
+    toggleMutation.mutate({ target, nextCompleted });
   }
 
   function handleDeleteOpenChange(open: boolean) {
@@ -223,31 +233,31 @@ export function TaskDetailScreen({
   }
 
   function handleReminderClick() {
-    if (!task) return;
+    if (!task || target === null) return;
 
     haptics.selection();
-    void navigate(`/tasks/${task.id}/reminders`);
+    void navigate(`${taskTargetPath(target)}/reminders`);
   }
 
   function handleLabelsClick() {
-    if (!task) return;
+    if (!task || target === null) return;
 
     haptics.selection();
-    void navigate(`/tasks/${task.id}/labels`);
+    void navigate(`${taskTargetPath(target)}/labels`);
   }
 
   function handlePriorityClick() {
-    if (!task) return;
+    if (!task || target === null) return;
 
     haptics.selection();
-    void navigate(`/tasks/${task.id}/priority`);
+    void navigate(`${taskTargetPath(target)}/priority`);
   }
 
   function handleProjectClick() {
-    if (!task) return;
+    if (!task || target === null) return;
 
     haptics.selection();
-    void navigate(`/tasks/${task.id}/project`);
+    void navigate(`${taskTargetPath(target)}/project`);
   }
 
   const project =
@@ -268,7 +278,7 @@ export function TaskDetailScreen({
 
   let content: ReactNode;
 
-  if (!isValidId) {
+  if (target === null) {
     content = (
       <TaskDetailError
         kind="not-found"
@@ -299,6 +309,7 @@ export function TaskDetailScreen({
   } else if (mode === "edit") {
     content = (
       <TaskEditScreen
+        target={target ?? undefined}
         completionError={completionError}
         isCompletionPending={toggleMutation.isPending}
         isPastDueWarning={showPastDueWarning}

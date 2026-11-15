@@ -1,8 +1,13 @@
 import { applyCompletionFields, hasCompletionChanged } from "./completion-cache";
+import {
+  normalizeTaskTarget,
+  taskDetailQueryKey as getTaskDetailQueryKey,
+  type TaskTarget,
+} from "./task-target";
 import type { LabelRef, Priority, TaskResponse } from "./types";
 
-export function taskDetailQueryKey(taskId: number) {
-  return ["tasks", "detail", taskId] as const;
+export function taskDetailQueryKey(target: TaskTarget | number) {
+  return getTaskDetailQueryKey(normalizeTaskTarget(target));
 }
 
 export function applyTaskDetailCompletion(

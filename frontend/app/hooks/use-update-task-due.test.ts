@@ -4,21 +4,30 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "~/lib/api/errors";
 import { taskDetailQueryKey } from "~/lib/tasks/task-detail-cache";
 import { showRepeatStoppedToast } from "~/lib/tasks/task-toasts";
-import { updateTask } from "~/lib/tasks/tasks-api";
+import { updateTask, updateTaskOccurrence } from "~/lib/tasks/tasks-api";
 import type { TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 
 import { createUpdateTaskDueMutationOptions } from "./use-update-task-due";
 
-vi.mock("~/lib/tasks/tasks-api", () => ({ updateTask: vi.fn() }));
+vi.mock("~/lib/tasks/tasks-api", () => ({
+  updateTask: vi.fn(),
+  updateTaskOccurrence: vi.fn(),
+}));
 vi.mock("~/lib/tasks/task-toasts", () => ({
   showRepeatStoppedToast: vi.fn(),
 }));
 
 const updateTaskMock = vi.mocked(updateTask);
+const updateTaskOccurrenceMock = vi.mocked(updateTaskOccurrence);
 const stopToastMock = vi.mocked(showRepeatStoppedToast);
 const TASK_ID = 42;
 const queryKey = taskDetailQueryKey(TASK_ID);
+const OCCURRENCE_TARGET = {
+  kind: "occurrence",
+  seriesId: 7,
+  occurrenceOn: "2026-11-06",
+} as const;
 
 function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   return {
@@ -51,6 +60,7 @@ beforeEach(() => {
     selection: vi.fn(),
   };
   updateTaskMock.mockReset();
+  updateTaskOccurrenceMock.mockReset();
   stopToastMock.mockReset();
 });
 
@@ -262,5 +272,31 @@ describe("createUpdateTaskDueMutationOptions", () => {
     });
     expect(haptics.notification).toHaveBeenCalledWith("error");
     expect(onUpdated).not.toHaveBeenCalled();
+  });
+
+  it("uses the occurrence endpoint with scope=this", async () => {
+    updateTaskOccurrenceMock.mockResolvedValue(
+      task({ id: null, series_id: 7, occurrence_on: "2026-11-06" }),
+    );
+    const onUpdated = vi.fn();
+    const options = createUpdateTaskDueMutationOptions({
+      queryClient,
+      haptics,
+      taskId: OCCURRENCE_TARGET,
+      scope: "this",
+      onUpdated,
+    });
+
+    const updated = await options.mutationFn({ due_date: "2026-11-09" });
+    options.onSuccess(updated, { due_date: "2026-11-09" });
+
+    expect(updateTaskOccurrenceMock).toHaveBeenCalledWith(
+      7,
+      "2026-11-06",
+      { due_date: "2026-11-09" },
+      "this",
+    );
+    expect(updateTaskMock).not.toHaveBeenCalled();
+    expect(onUpdated).toHaveBeenCalledTimes(1);
   });
 });
