@@ -64,7 +64,8 @@ export function TaskDueSheet({
       showCloseButton
       panelAnimateLayout
       swipeToClose
-      bodyClassName="p-[15px]"
+      expanded
+      bodyClassName="px-[15px] pt-[15px]"
     >
       <DueStep
         value={draft}

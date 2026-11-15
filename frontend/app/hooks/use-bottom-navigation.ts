@@ -6,36 +6,45 @@ import { supportsVersion } from "~/lib/telegram/client";
 import { useTelegram } from "~/providers/telegram-provider";
 
 const TAB_PATHS: Partial<Record<TabId, string>> = {
-  home: "/",
-  tasks: "/tasks",
+    home: "/",
+    tasks: "/tasks",
 };
 
 export function useBottomNavigation(): (id: TabId) => void {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { haptics, webApp } = useTelegram();
+    const navigate = useNavigate();
+    const location = useLocation();
+    const { haptics, webApp } = useTelegram();
 
-  return useCallback(
-    (id: TabId) => {
-      haptics.selection();
+    return useCallback(
+        (id: TabId) => {
+            haptics.selection();
 
-      if (id === "workspaces") {
-        if (supportsVersion("6.2", webApp)) {
-          webApp?.showPopup?.({
-            title: "Воркспейсы",
-            message: "Скоро будет доступно",
-          });
-        }
+            if (id === "workspaces") {
+                if (supportsVersion("6.2", webApp)) {
+                    webApp?.showPopup?.({
+                        title: "Воркспейсы",
+                        message: "Скоро будет доступно",
+                    });
+                }
 
-        return;
-      }
+                return;
+            } else if (id == "finance") {
+                if (supportsVersion("6.2", webApp)) {
+                    webApp?.showPopup?.({
+                        title: "Финансы",
+                        message: "Скоро будет доступно",
+                    });
+                }
 
-      const targetPath = TAB_PATHS[id];
+                return;
+            }
 
-      if (targetPath !== undefined && location.pathname !== targetPath) {
-        void navigate(targetPath);
-      }
-    },
-    [haptics, location.pathname, navigate, webApp],
-  );
+            const targetPath = TAB_PATHS[id];
+
+            if (targetPath !== undefined && location.pathname !== targetPath) {
+                void navigate(targetPath);
+            }
+        },
+        [haptics, location.pathname, navigate, webApp],
+    );
 }

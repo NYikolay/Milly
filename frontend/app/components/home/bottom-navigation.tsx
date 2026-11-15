@@ -1,7 +1,7 @@
-import cardIcon from "~/assets/icons/card.svg";
 import coopIcon from "~/assets/icons/coop.svg";
 import homeIcon from "~/assets/icons/home.svg";
 import tasksIcon from "~/assets/icons/tasks.svg";
+import financeIcon from "~/assets/icons/finance.svg"
 
 import { AssetIcon } from "~/components/ui/asset-icon";
 import { cn } from "~/lib/cn";
@@ -17,6 +17,12 @@ const TABS = [
     id: "tasks",
     label: "Задачи",
     iconSrc: tasksIcon,
+    iconClassName: undefined,
+  },
+  {
+    id: "finance",
+    label: "Финансы",
+    iconSrc: financeIcon,
     iconClassName: undefined,
   },
   {
@@ -44,7 +50,7 @@ export function BottomNavigation({
     <nav
       aria-label="Основная навигация"
       className={cn(
-        "glass-nav flex h-[65px] items-stretch rounded-full p-[5px]",
+        "glass-nav flex h-[65px] items-stretch rounded-[20px] p-[5px]",
         className,
       )}
     >
@@ -55,9 +61,9 @@ export function BottomNavigation({
           <button
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-full text-[13px] font-medium leading-4 tracking-[-0.08px] transition-colors active:opacity-70",
+              "flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[13px] font-medium leading-4 tracking-[-0.08px] transition-colors active:opacity-70",
               isActive
-                ? "glass-tab-active text-app-tab-accent"
+                ? "text-app-tab-accent"
                 : "text-app-tab-inactive",
             )}
             key={id}

@@ -88,6 +88,7 @@ describe("ProjectCreateForm", () => {
     expect(html).toContain("book.svg");
     expect(html).toContain('aria-label="Цвет проекта"');
     expect(html).toContain('aria-label="Иконка проекта"');
+    expect(html).toContain("text-[16px]");
     expect(html).toContain("Создать");
   });
 

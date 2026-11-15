@@ -2,7 +2,10 @@ import type { ReactElement } from "react";
 
 import checkIcon from "~/assets/icons/check.svg";
 import { AssetIcon } from "~/components/ui/asset-icon";
-import { BottomSheetPrimaryAction } from "~/components/ui/bottom-sheet";
+import {
+  BottomSheetFooter,
+  BottomSheetPrimaryAction,
+} from "~/components/ui/bottom-sheet";
 import { cn } from "~/lib/cn";
 import { PRIORITY_OPTIONS } from "~/lib/tasks/priority";
 import type { Priority } from "~/lib/tasks/types";
@@ -55,11 +58,11 @@ export function PriorityStep({
           );
         })}
       </div>
-      <div className="mt-auto pt-[15px]">
+      <BottomSheetFooter>
         <BottomSheetPrimaryAction onClick={() => onApply(value)}>
           Применить
         </BottomSheetPrimaryAction>
-      </div>
+      </BottomSheetFooter>
     </div>
   );
 }

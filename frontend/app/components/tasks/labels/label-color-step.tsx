@@ -2,7 +2,10 @@ import type { ReactElement } from "react";
 
 import checkIcon from "~/assets/icons/check.svg?no-inline";
 import { AssetIcon } from "~/components/ui/asset-icon";
-import { BottomSheetPrimaryAction } from "~/components/ui/bottom-sheet";
+import {
+  BottomSheetFooter,
+  BottomSheetPrimaryAction,
+} from "~/components/ui/bottom-sheet";
 import { cn } from "~/lib/cn";
 import type { ColorResponse } from "~/lib/colors/types";
 import type { LabelCreateColorState } from "~/lib/labels/label-create";
@@ -111,14 +114,14 @@ export function LabelColorStep({
         </ul>
       ) : null}
 
-      <div className="mt-auto pt-[15px]">
+      <BottomSheetFooter>
         <BottomSheetPrimaryAction
           disabled={colorState !== "ready" || selectedId === null}
           onClick={onApply}
         >
           Выбрать
         </BottomSheetPrimaryAction>
-      </div>
+      </BottomSheetFooter>
     </div>
   );
 }

@@ -85,7 +85,7 @@ describe("SearchResults", () => {
     expect(html).toContain("запуск сайта");
     expect(html).toContain('role="checkbox"');
     expect(html).toContain("· 11:00");
-    expect(html).toContain("rounded-[25px] bg-app-card px-[15px] py-[15px]");
+    expect(html).toContain("rounded-[20px] bg-app-card px-[15px] py-[15px]");
   });
 
   it("renders the empty card when there are no tasks", () => {
@@ -95,7 +95,7 @@ describe("SearchResults", () => {
     expect(html).toContain("К сожалению задач не найдено");
     expect(html).toContain("😔");
     expect(html).toContain("min-h-[90px]");
-    expect(html).toContain("rounded-[25px] bg-app-card p-[15px]");
+    expect(html).toContain("rounded-[20px] bg-app-card p-[15px]");
     expect(html).toContain(
       "text-center text-[15px] leading-[1.3] text-app-text-secondary",
     );

@@ -70,7 +70,7 @@ export function getBootWatchdogScript(): string {
 
     var card = document.createElement("div");
     card.style.cssText =
-      "box-sizing:border-box;width:100%;max-width:28rem;padding:24px;display:flex;flex-direction:column;align-items:center;gap:15px;text-align:center;border-radius:25px;background:" +
+      "box-sizing:border-box;width:100%;max-width:28rem;padding:24px;display:flex;flex-direction:column;align-items:center;gap:15px;text-align:center;border-radius:20px;background:" +
       colors.card +
       ";";
 
@@ -86,7 +86,7 @@ export function getBootWatchdogScript(): string {
     description.textContent =
       "Не удалось загрузить приложение. Проверьте подключение и попробуйте снова.";
     description.style.cssText =
-      "margin:0;font-size:15px;font-weight:400;line-height:1.3;color:#7a7d83;";
+      "margin:0;font-size:15px;font-weight:400;line-height:1.3;color:#aaaaaa;";
 
     var button = document.createElement("button");
     button.type = "button";

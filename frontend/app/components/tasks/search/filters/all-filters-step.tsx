@@ -7,7 +7,10 @@ import repeatIcon from "~/assets/icons/repeat.svg?no-inline";
 import squareCheckIcon from "~/assets/icons/square-check.svg?no-inline";
 import tagIcon from "~/assets/icons/tag-raw.svg?no-inline";
 import { AssetIcon } from "~/components/ui/asset-icon";
-import { BottomSheetPrimaryAction } from "~/components/ui/bottom-sheet";
+import {
+  BottomSheetFooter,
+  BottomSheetPrimaryAction,
+} from "~/components/ui/bottom-sheet";
 import { cn } from "~/lib/cn";
 import type {
   FiltersStep,
@@ -69,11 +72,11 @@ export function AllFiltersStep({
           );
         })}
       </div>
-      <div className="mt-auto pt-[15px]">
+      <BottomSheetFooter>
         <BottomSheetPrimaryAction onClick={onApply}>
           Применить
         </BottomSheetPrimaryAction>
-      </div>
+      </BottomSheetFooter>
     </div>
   );
 }

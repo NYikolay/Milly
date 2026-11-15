@@ -3,7 +3,10 @@ import type { ReactElement } from "react";
 
 import tagIcon from "~/assets/icons/tag-raw.svg?no-inline";
 import { AssetIcon } from "~/components/ui/asset-icon";
-import { BottomSheetPrimaryAction } from "~/components/ui/bottom-sheet";
+import {
+  BottomSheetFooter,
+  BottomSheetPrimaryAction,
+} from "~/components/ui/bottom-sheet";
 import { SearchField } from "~/components/ui/search-field";
 import { cn } from "~/lib/cn";
 import type { LabelResponse } from "~/lib/labels/types";
@@ -176,13 +179,13 @@ export function LabelsStep({
     <div className="flex flex-1 flex-col">
       <SearchField ariaLabel="Поиск меток" onChange={setQuery} value={query} />
       <div className="mt-[15px]">{content}</div>
-      <div className="mt-auto pt-[15px]">
+      <BottomSheetFooter>
         <BottomSheetPrimaryAction
           onClick={() => onApply(uniqueLabelIds(visibleSelected))}
         >
           Готово
         </BottomSheetPrimaryAction>
-      </div>
+      </BottomSheetFooter>
     </div>
   );
 }

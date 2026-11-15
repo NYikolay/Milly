@@ -19,8 +19,8 @@ export function TaskLabelsSkeleton(): ReactElement {
       </div>
 
       <Skeleton className="h-[50px] w-full rounded-[25px]" />
-      <Skeleton className="h-[45px] w-full rounded-[25px]" />
-      <Skeleton className="h-[134px] w-full rounded-[25px]" />
+      <Skeleton className="h-[45px] w-full rounded-[15px]" />
+      <Skeleton className="h-[134px] w-full rounded-[20px]" />
 
       <div className="flex flex-col gap-[5px] px-[15px]">
         <Skeleton className="h-[13px] w-full rounded-[4px]" />

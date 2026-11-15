@@ -39,7 +39,7 @@ export function ProjectCard({
   const summary = getProjectCardSummary(project);
 
   return (
-    <div className="relative flex min-h-[165px] flex-col gap-[11px] rounded-[25px] bg-app-card p-[15px]">
+    <div className="relative flex min-h-[165px] flex-col gap-[11px] rounded-[20px] bg-app-card p-[15px]">
       <div className="flex items-center justify-between">
         <span style={{ color: project.color.hex }}>
           <AssetIcon

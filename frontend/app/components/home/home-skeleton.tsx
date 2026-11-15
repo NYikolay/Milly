@@ -26,7 +26,7 @@ export function HomeSkeleton(): ReactElement {
           <Skeleton className="h-[29px] w-[180px] rounded-[10px]" />
         </header>
 
-        <div className="flex w-full flex-col gap-[10px] rounded-[25px] bg-app-card p-[15px]">
+        <div className="flex w-full flex-col gap-[10px] rounded-[20px] bg-app-card p-[15px]">
           <div className="flex w-full items-center gap-[10px]">
             <Skeleton className="size-[30px] shrink-0 rounded-full" />
             <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
@@ -41,7 +41,7 @@ export function HomeSkeleton(): ReactElement {
         <section className="flex flex-col gap-[10px] pt-[15px]">
           <Skeleton className="mx-[15px] h-[18px] w-[160px] rounded-[6px]" />
           <div className="flex flex-col gap-[10px]">
-            <div className="flex h-[104px] w-full flex-col gap-[10px] rounded-[25px] border border-app-stroke bg-app-card p-[15px]">
+            <div className="flex h-[104px] w-full flex-col gap-[10px] rounded-[20px] border border-app-stroke bg-app-card p-[15px]">
               <Skeleton className="h-[18px] w-3/4 rounded-[6px]" />
               <Skeleton className="h-[18px] w-1/2 rounded-[6px]" />
             </div>
@@ -61,7 +61,7 @@ export function HomeSkeleton(): ReactElement {
 
         <section className="flex flex-col gap-2 pt-[15px]">
           <Skeleton className="mx-[15px] h-[18px] w-[34px] rounded-[6px]" />
-          <div className="rounded-[25px] bg-app-card p-[15px]">
+          <div className="rounded-[20px] bg-app-card p-[15px]">
             {FAQ_ROW_INDEXES.map((index) => (
               <div
                 className="flex h-[67px] w-full items-center gap-3"

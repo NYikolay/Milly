@@ -13,6 +13,7 @@ const sheet = vi.hoisted(() => ({
   showCloseButton: false,
   swipeToClose: false,
   panelAnimateLayout: false,
+  expanded: false,
   bodyClassName: "",
 }));
 
@@ -29,6 +30,7 @@ vi.mock("~/components/ui/bottom-sheet", async (importActual) => {
       showCloseButton?: boolean;
       swipeToClose?: boolean;
       panelAnimateLayout?: boolean;
+      expanded?: boolean;
       bodyClassName?: string;
       children: ReactNode;
     }) => {
@@ -37,6 +39,7 @@ vi.mock("~/components/ui/bottom-sheet", async (importActual) => {
       sheet.showCloseButton = props.showCloseButton === true;
       sheet.swipeToClose = props.swipeToClose === true;
       sheet.panelAnimateLayout = props.panelAnimateLayout === true;
+      sheet.expanded = props.expanded === true;
       sheet.bodyClassName = props.bodyClassName ?? "";
 
       return createElement("div", null, props.children);
@@ -91,7 +94,8 @@ describe("TaskDueSheet", () => {
     expect(sheet.showCloseButton).toBe(true);
     expect(sheet.swipeToClose).toBe(true);
     expect(sheet.panelAnimateLayout).toBe(true);
-    expect(sheet.bodyClassName).toBe("p-[15px]");
+    expect(sheet.expanded).toBe(true);
+    expect(sheet.bodyClassName).toBe("px-[15px] pt-[15px]");
   });
 
   it("passes the closed state through", () => {

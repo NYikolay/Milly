@@ -2,7 +2,10 @@ import type { ReactElement } from "react";
 import { AnimatePresence, motion } from "motion/react";
 
 import { Calendar } from "~/components/tasks/quick-add/calendar";
-import { BottomSheetPrimaryAction } from "~/components/ui/bottom-sheet";
+import {
+  BottomSheetFooter,
+  BottomSheetPrimaryAction,
+} from "~/components/ui/bottom-sheet";
 import { Switch } from "~/components/ui/switch";
 import { TimeInput } from "~/components/ui/time-input";
 import {
@@ -141,7 +144,7 @@ export function DueStep({
           {error}
         </p>
       ) : null}
-      <div className="mt-auto pt-[15px]">
+      <BottomSheetFooter>
         <BottomSheetPrimaryAction
           aria-busy={isPending || undefined}
           disabled={!isTimeValid || isPending}
@@ -155,7 +158,7 @@ export function DueStep({
         >
           Готово
         </BottomSheetPrimaryAction>
-      </div>
+      </BottomSheetFooter>
     </div>
   );
 }

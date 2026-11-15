@@ -51,7 +51,7 @@ describe("ProjectStep", () => {
     const html = render();
 
     expect(html).toContain("flex flex-1 flex-col");
-    expect(html).toContain("mt-auto pt-[15px]");
+    expect(html).toContain("sticky z-10 mt-auto");
   });
 
   it("renders projects with a badge and selected check", () => {

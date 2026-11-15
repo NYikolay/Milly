@@ -47,14 +47,14 @@ describe("RemindersStep", () => {
     const html = render();
 
     expect(html).toContain("flex flex-1 flex-col");
-    expect(html).toContain("mt-auto pt-[15px]");
+    expect(html).toContain("sticky z-10 mt-auto");
   });
 
   it("uses the compact pill sizes and indented helpers", () => {
     const html = render();
 
-    expect(html).toContain("rounded-[28px]");
-    expect(html).toContain("text-[15px]");
+    expect(html).toContain("rounded-[15px]");
+    expect(html).toContain("text-[16px]");
     expect(html).toContain("px-[15px]");
     expect(html.match(/overflow-hidden/g)).toHaveLength(2);
   });

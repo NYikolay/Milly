@@ -95,7 +95,7 @@ describe("TodayTaskGroup", () => {
   it("renders the list as a rounded card with inner padding", () => {
     const html = render();
 
-    expect(html).toContain("rounded-[25px] bg-app-card");
+    expect(html).toContain("rounded-[20px] bg-app-card");
     expect(html).toContain("px-[15px] py-[15px]");
   });
 });

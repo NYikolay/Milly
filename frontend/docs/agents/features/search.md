@@ -45,13 +45,14 @@
   ширины `320 / 412 / 448px`, light/dark и safe-area не ломаются.
 - Шторки фильтров `/tasks/search` — один `BottomSheet` (`expanded`,
   `showCloseButton`, `swipeToClose`, `panelAnimateLayout`, body
-  `p-[15px]`) с общим `SheetHeader`; переход между шагами — смена
+  `px-[15px] pt-[15px]`) с общим `SheetHeader`; переход между шагами — смена
   содержимого без вложенных `Modal`. Только токены `app-*` (light/dark
   через `data-app-theme`, без `dark:` и хардкода цветов). Во всех
   шагах-списках строки `50px` без зазоров, разделитель `app-stroke` под
   каждой строкой, кроме последней. «Все фильтры»: иконка `18px`, текст
   `15px/1.3`, chevron `24px`, активная группа `app-accent`;
-  «Применить» — `50px`, радиус `25px`, `bg-app-accent`;
+  «Применить» — `50px`, радиус `25px`, `bg-app-accent`, закреплена у
+  нижнего края через `BottomSheetFooter`;
   «Сбросить фильтры» — отдельная панель `footer`,
   `text-app-destructive`. Под-шаги: круг выбора `20×20` с точкой `15×15`
   `bg-app-accent`; поиск проектов/меток — существующий `SearchField`,

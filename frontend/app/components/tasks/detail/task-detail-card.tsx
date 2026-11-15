@@ -140,7 +140,7 @@ export function TaskDetailCard({
     );
 
   return (
-    <div className="flex flex-col rounded-[25px] bg-app-card px-[15px] py-[15px]">
+    <div className="flex flex-col rounded-[20px] bg-app-card px-[15px] py-[15px]">
       <DetailRow
         ariaLabel="Изменить срок"
         iconSrc={calendarIcon}

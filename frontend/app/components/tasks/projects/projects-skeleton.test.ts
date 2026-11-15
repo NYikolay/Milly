@@ -26,10 +26,10 @@ describe("ProjectsPageSkeleton", () => {
   it("mirrors the list screen geometry", () => {
     const html = renderListSkeleton();
 
-    expect(html).toContain("h-[50px] rounded-[36px]");
+    expect(html).toContain("h-[50px] rounded-[20px]");
     expect(html).toContain("h-[29px] w-2/3");
     expect(html).toContain("h-[18px] w-1/3");
-    expect(html).toContain("h-[81px] w-full rounded-[25px]");
+    expect(html).toContain("h-[81px] w-full rounded-[20px]");
     expect(html.match(/h-\[50px\]/g)?.length).toBe(3);
     expect(html.match(/min-h-\[165px\]/g)?.length).toBe(4);
     expect(html).toContain("skeleton-shimmer");
@@ -57,11 +57,11 @@ describe("ArchiveProjectsSkeleton", () => {
   it("mirrors the archive screen geometry without the create blocks", () => {
     const html = renderArchiveSkeleton();
 
-    expect(html).toContain("h-[50px] rounded-[36px]");
+    expect(html).toContain("h-[50px] rounded-[20px]");
     expect(html).toContain("h-[29px] w-2/3");
     expect(html).toContain("h-[18px] w-full");
     expect(html).toContain("h-[18px] w-2/3");
-    expect(html).toContain("h-[81px] w-full rounded-[25px]");
+    expect(html).toContain("h-[81px] w-full rounded-[20px]");
     expect(html.match(/h-\[50px\]/g)?.length).toBe(1);
     expect(html.match(/min-h-\[165px\]/g)?.length).toBe(4);
     expect(html).toContain("skeleton-shimmer");

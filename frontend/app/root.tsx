@@ -10,6 +10,7 @@ import type { Route } from "./+types/root";
 import { AppErrorBoundary } from "./components/errors/app-error-boundary";
 import { AppToaster } from "./components/ui/app-toaster";
 import { getBootWatchdogScript } from "./lib/boot/watchdog";
+import { FORCED_APP_THEME } from "./lib/theme";
 import { AppProviders } from "./providers/app-providers";
 import "./app.css";
 
@@ -17,7 +18,7 @@ export const links: Route.LinksFunction = () => [];
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru">
+    <html lang="ru" data-app-theme={FORCED_APP_THEME}>
       <head>
         <meta charSet="utf-8" />
         <meta
@@ -43,9 +44,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   : window.matchMedia("(prefers-color-scheme: dark)").matches
                     ? "dark"
                     : "light";
-                document.documentElement.dataset.appTheme = scheme;
+                document.documentElement.dataset.appTheme =
+                  scheme === "light" ? "${FORCED_APP_THEME}" : scheme;
               } catch {
-                document.documentElement.dataset.appTheme = "light";
+                document.documentElement.dataset.appTheme = "${FORCED_APP_THEME}";
               }
             })();`,
           }}

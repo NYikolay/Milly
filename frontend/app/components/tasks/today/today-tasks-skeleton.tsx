@@ -32,7 +32,7 @@ export function TodayTasksSkeleton(): ReactElement {
       role="status"
     >
       <div className="pb-[15px] pt-[15px]">
-        <Skeleton className="h-[50px] rounded-[36px]" />
+        <Skeleton className="h-[50px] rounded-[20px]" />
       </div>
 
       <div className="flex flex-col gap-2">
@@ -40,7 +40,7 @@ export function TodayTasksSkeleton(): ReactElement {
           <Skeleton className="h-[29px] w-2/3 rounded-[8px]" />
           <Skeleton className="h-[18px] w-1/3 rounded-[6px]" />
         </div>
-        <div className="flex w-full flex-col gap-[10px] rounded-[25px] bg-app-card p-[15px]">
+        <div className="flex w-full flex-col gap-[10px] rounded-[20px] bg-app-card p-[15px]">
           <div className="flex items-start gap-[10px]">
             <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
               <Skeleton className="h-[24px] w-1/2 rounded-[8px]" />

@@ -1,6 +1,9 @@
 import type { ReactElement } from "react";
 
-import { BottomSheetPrimaryAction } from "~/components/ui/bottom-sheet";
+import {
+  BottomSheetFooter,
+  BottomSheetPrimaryAction,
+} from "~/components/ui/bottom-sheet";
 import { Collapsible } from "~/components/ui/collapsible";
 import { SelectField } from "~/components/ui/select-field";
 import { Switch } from "~/components/ui/switch";
@@ -120,7 +123,7 @@ export function RemindersStep({
                   <div className="flex flex-wrap items-start gap-[15px]">
                     <input
                       aria-label="За сколько до завершения задачи напомнить"
-                      className="h-12 w-[114px] shrink-0 rounded-[28px] bg-app-track p-0 text-center text-[15px] font-semibold text-app-accent outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+                      className="h-12 w-[114px] shrink-0 rounded-[15px] bg-app-track p-0 text-center text-[16px] font-semibold text-app-accent outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45"
                       inputMode="numeric"
                       onChange={(event) =>
                         onAmountInputChange(
@@ -205,14 +208,14 @@ export function RemindersStep({
           </div>
         </div>
       </Collapsible>
-      <div className="mt-auto pt-[15px]">
+      <BottomSheetFooter>
         <BottomSheetPrimaryAction
           disabled={isApplyDisabled}
           onClick={handleApply}
         >
           Применить
         </BottomSheetPrimaryAction>
-      </div>
+      </BottomSheetFooter>
     </div>
   );
 }

@@ -16,9 +16,9 @@ describe("SearchTasksPageSkeleton", () => {
     expect(html).toContain('aria-label="Загружаем задачи"');
     expect(html.match(/role="status"/g)?.length).toBe(1);
     expect(html).toContain("skeleton-shimmer");
-    expect(html).toContain("h-[50px] rounded-[36px]");
+    expect(html).toContain("h-[50px] rounded-[20px]");
     expect(html).toContain("h-[29px] w-1/2 rounded-[8px]");
-    expect(html).toContain("h-[45px] w-full rounded-[25px]");
+    expect(html).toContain("h-[45px] w-full rounded-[15px]");
     expect(
       html.match(/size-\[45px\] shrink-0 rounded-\[50px\]/g)?.length,
     ).toBe(2);

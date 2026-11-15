@@ -34,13 +34,13 @@ export function FloatingActionButton({
         <button
           aria-label={ariaLabel}
           className={cn(
-            "flex size-[50px] items-center justify-center rounded-full border border-app-fab-stroke bg-app-card text-app-accent shadow-[0_0_20px_rgba(0,0,0,0.25)] active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent",
+            "flex size-[50px] items-center justify-center rounded-full bg-app-accent text-white shadow-[0_0_20px_rgba(0,0,0,0.25)] active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent",
             hidden ? "pointer-events-none" : "pointer-events-auto",
           )}
           onClick={onClick}
           type="button"
         >
-          <AssetIcon className="size-7" src={iconSrc} />
+          <AssetIcon className="size-6" src={iconSrc} />
         </button>
       </div>
     </div>

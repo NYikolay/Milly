@@ -161,7 +161,7 @@ export function SearchFiltersSheet({
 
   return (
     <BottomSheet
-      bodyClassName="p-[15px]"
+      bodyClassName="px-[15px] pt-[15px]"
       expanded
       footer={
         state.step === "all" ? (

@@ -126,6 +126,7 @@ describe("TaskRemindersView", () => {
     expect(html).toContain("Часов");
     expect(html).toContain("Каждый день");
     expect(html).toContain("14:00");
+    expect(html).toContain("text-[16px]");
     expect(html).toContain("flex-wrap");
     expect(html).toContain(
       "Напоминание будет выслано в чат с Milly один раз до её завершения.",

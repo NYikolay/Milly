@@ -18,6 +18,8 @@ describe("FloatingActionButton", () => {
     expect(html).toContain("fixed inset-x-0");
     expect(html).toContain("size-[50px]");
     expect(html).toContain("rounded-full");
+    expect(html).toContain("bg-app-accent");
+    expect(html).toContain("text-white");
     expect(html).toContain("calc(max(30px, var(--app-inset-bottom)) + 80px)");
     expect(html).toContain("max-w-md");
     expect(html).toContain("justify-end px-4");

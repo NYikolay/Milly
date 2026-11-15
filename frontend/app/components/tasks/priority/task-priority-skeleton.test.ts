@@ -21,7 +21,7 @@ describe("TaskPrioritySkeleton", () => {
       .split("<")
       .find((tag) => tag.includes("h-[218px]"));
     expect(cardTag).toContain("w-full");
-    expect(cardTag).toContain("rounded-[25px]");
+    expect(cardTag).toContain("rounded-[20px]");
 
     const explanation = html.slice(html.indexOf("gap-[5px]"));
     expect(explanation.match(/h-\[13px\]/g)).toHaveLength(2);

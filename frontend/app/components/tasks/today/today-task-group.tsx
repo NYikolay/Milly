@@ -57,7 +57,7 @@ export function TodayTaskGroup({
         ) : null}
       </div>
       <ul
-        className="flex flex-col rounded-[25px] bg-app-card px-[15px] py-[15px]"
+        className="flex flex-col rounded-[20px] bg-app-card px-[15px] py-[15px]"
         id={`${id}-list`}
       >
         {getVisibleTasks(tasks, previewLimit, expanded).map(

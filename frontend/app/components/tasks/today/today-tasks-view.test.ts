@@ -204,13 +204,13 @@ describe("TodayTasksSkeleton", () => {
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('aria-label="Загружаем задачи"');
     expect(html).toContain("skeleton-shimmer");
-    expect(html).toContain("h-[50px] rounded-[36px]");
+    expect(html).toContain("h-[50px] rounded-[20px]");
     expect(html).toContain("h-[29px]");
     expect(html).toContain("h-[18px]");
     expect(html).toContain("h-[24px]");
     expect(html).toContain("min-h-[67px]");
     expect(html).not.toContain("min-h-[165px]");
-    expect(html).toContain("rounded-[25px] bg-app-card p-[15px]");
+    expect(html).toContain("rounded-[20px] bg-app-card p-[15px]");
   });
 
   it("does not expose any task data", () => {
@@ -241,7 +241,7 @@ describe("TodayTasksError", () => {
     expect(html).toContain("Не удалось загрузить задачи");
     expect(html).toContain('role="alert"');
     expect(html).toContain("Повторить");
-    expect(html).toContain("rounded-[25px] bg-app-card p-[15px]");
+    expect(html).toContain("rounded-[20px] bg-app-card p-[15px]");
     expect(html).toContain("text-[15px] font-semibold text-app-accent");
     expect(html).toContain("focus-visible:outline-app-accent");
   });

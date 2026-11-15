@@ -17,7 +17,7 @@ export function ArchiveProjectsRow({
 }: ArchiveProjectsRowProps): ReactElement {
   return (
     <Link
-      className="flex h-[50px] w-full items-center gap-3 rounded-[25px] bg-app-card px-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+      className="flex h-[50px] w-full items-center gap-3 rounded-[20px] bg-app-card px-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
       onClick={onOpen}
       to="/tasks/projects/archive"
     >

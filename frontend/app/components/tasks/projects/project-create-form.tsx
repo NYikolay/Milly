@@ -22,9 +22,9 @@ import { ProjectColorGrid } from "./project-color-grid";
 import { ProjectIconGrid } from "./project-icon-grid";
 
 const NAME_INPUT_CLASSES =
-  "h-[50px] w-full rounded-[25px] bg-app-track px-[15px] text-[15px] leading-[1.3] text-app-text outline-none placeholder:text-app-text-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:opacity-50";
+  "h-[50px] w-full rounded-[15px] bg-app-track px-[15px] text-[16px] leading-[1.3] text-app-text outline-none placeholder:text-app-input-hint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45 disabled:opacity-50";
 const DESCRIPTION_INPUT_CLASSES =
-  "h-[100px] w-full resize-none rounded-[25px] bg-app-track px-[15px] py-[15px] text-[15px] leading-[1.3] text-app-text outline-none placeholder:text-app-text-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:opacity-50";
+  "h-[100px] w-full resize-none rounded-[15px] bg-app-track px-[15px] py-[15px] text-[16px] leading-[1.3] text-app-text outline-none placeholder:text-app-input-hint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45 disabled:opacity-50";
 const ERROR_CLASSES = "text-[13px] leading-[1.4] text-app-destructive";
 
 export interface ProjectCreateFormProps {
@@ -88,7 +88,7 @@ export function ProjectCreateForm({
       noValidate
       onSubmit={onSubmit}
     >
-      <div className="flex shrink-0 flex-col items-center gap-[15px] rounded-[25px] bg-app-card px-[15px] py-3">
+      <div className="flex shrink-0 flex-col items-center gap-[15px] rounded-[20px] bg-app-card px-[15px] py-3">
         <ProjectIconBadge
           colorHex={selectedColor?.hex ?? null}
           icon={getProjectIcon(selectedIconKey)}

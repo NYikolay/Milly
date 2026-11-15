@@ -82,7 +82,7 @@ describe("ProjectsInlineError", () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain("Не удалось обновить проекты");
     expect(html).toContain("Повторить");
-    expect(html).toContain("rounded-[25px] bg-app-card p-[15px]");
+    expect(html).toContain("rounded-[20px] bg-app-card p-[15px]");
 
     const retry = button(html, "Повторить");
 

@@ -120,7 +120,7 @@ function render(props: Partial<CreateLabelSheetProps> = {}): string {
 }
 
 describe("CreateLabelSheet", () => {
-  it("configures the form step as a compact swipeable sheet", () => {
+  it("configures the form step as an expanded swipeable sheet", () => {
     palette.state = {
       data: [RED],
       isPending: false,
@@ -133,11 +133,11 @@ describe("CreateLabelSheet", () => {
     expect(sheet.open).toBe(true);
     expect(sheet.title).toBe("Создание метки");
     expect(sheet.onBack).toBeUndefined();
-    expect(sheet.expanded).toBe(false);
+    expect(sheet.expanded).toBe(true);
     expect(sheet.showCloseButton).toBe(true);
     expect(sheet.swipeToClose).toBe(true);
     expect(sheet.panelAnimateLayout).toBe(true);
-    expect(sheet.bodyClassName).toBe("p-[15px]");
+    expect(sheet.bodyClassName).toBe("px-[15px] pt-[15px]");
     expect(sheet.enabled).toBe(true);
     expect(sheet.createOptions).toBeDefined();
     expect(html).toContain("Название *");

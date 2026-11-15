@@ -48,7 +48,7 @@ export function ProjectsErrorView({
           </p>
         </div>
         <div
-          className="flex flex-col gap-[10px] rounded-[25px] bg-app-card p-[15px]"
+          className="flex flex-col gap-[10px] rounded-[20px] bg-app-card p-[15px]"
           role="alert"
         >
           <p className="text-[17px] font-semibold leading-[1.3] text-app-text">

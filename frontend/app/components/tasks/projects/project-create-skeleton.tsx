@@ -20,11 +20,11 @@ export function ProjectCreateSkeleton({
       role="status"
     >
       <div className="pb-[15px] pt-[15px]">
-        <Skeleton className="h-[50px] rounded-[36px]" />
+        <Skeleton className="h-[50px] rounded-[20px]" />
       </div>
-      <Skeleton className="h-[279px] w-full rounded-[25px]" />
-      <Skeleton className="h-[105px] w-full rounded-[25px]" />
-      <Skeleton className="h-[135px] w-full rounded-[25px]" />
+      <Skeleton className="h-[279px] w-full rounded-[20px]" />
+      <Skeleton className="h-[105px] w-full rounded-[20px]" />
+      <Skeleton className="h-[135px] w-full rounded-[20px]" />
       <Skeleton className="mt-auto h-[50px] w-full rounded-[25px]" />
     </div>
   );

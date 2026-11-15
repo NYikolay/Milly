@@ -19,7 +19,7 @@ describe("HomeSkeleton", () => {
     expect(html).toContain("h-[45px]");
     expect(html).toContain("h-[50px]");
     expect(html).toContain("h-[67px]");
-    expect(html).toContain("rounded-[25px] bg-app-card p-[15px]");
+    expect(html).toContain("rounded-[20px] bg-app-card p-[15px]");
   });
 
   it("does not expose greeting or progress copy", () => {

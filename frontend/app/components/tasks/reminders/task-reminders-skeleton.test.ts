@@ -18,6 +18,6 @@ describe("TaskRemindersSkeleton", () => {
 
     expect(html).toContain("h-[29px]");
     expect(html).toContain("h-[58px]");
-    expect(html).toContain("rounded-[25px]");
+    expect(html).toContain("rounded-[20px]");
   });
 });

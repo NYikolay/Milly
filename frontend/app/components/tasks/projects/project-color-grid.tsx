@@ -27,7 +27,7 @@ export function ProjectColorGrid({
   onSelect,
 }: ProjectColorGridProps): ReactElement {
   return (
-    <div className="rounded-[25px] bg-app-card p-[10px]">
+    <div className="rounded-[20px] bg-app-card p-[10px]">
       {colorState === "loading" ? (
         <p aria-live="polite" className={STATUS_TEXT_CLASSES} role="status">
           Загружаем цвета…

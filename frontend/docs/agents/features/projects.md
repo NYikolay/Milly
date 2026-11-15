@@ -69,7 +69,7 @@
 ## Карточки и меню
 
 - Сетка — две колонки, `gap-x-[10px] gap-y-2`; карточка `min-h-[165px]`,
-  `rounded-[25px] bg-app-card p-[15px]`, не является ссылкой/кнопкой.
+  `rounded-[20px] bg-app-card p-[15px]`, не является ссылкой/кнопкой.
 - Верхняя строка: иконка проекта `26×26` через `getProjectIcon` в inline
   цвете `project.color.hex` (неизвестная иконка — `file.svg`) и кнопка «⋯»
   `18×18` с областью нажатия не меньше `36×36`; `aria-label` — «Действия с
@@ -127,9 +127,8 @@
 - Вход — `CreateProjectFab` на `/tasks/projects` (и в непустом, и в
   пустом списке). FAB построен на общем `FloatingActionButton`
   (`app/components/ui/floating-action-button.tsx`, тот же примитив, что у
-  `AddTaskButton`): `50×50`, `rounded-full`,
-  `border border-app-fab-stroke bg-app-card text-app-accent`, иконка
-  `edit.svg`, `aria-label="Создать проект"`, правый край в пределах
+  `AddTaskButton`): `50×50`, `rounded-full`, `bg-app-accent text-white`,
+  иконка `plus.svg` `24×24`, `aria-label="Создать проект"`, правый край в пределах
   `max-w-md` с `px-4`,
   `bottom: calc(max(30px, var(--app-inset-bottom)) + 80px)`, safe-area
   слева/справа. Нажатие вызывает `haptics.selection()` и ведёт на
@@ -157,7 +156,8 @@
 - Поля: `input` «Название» (`placeholder="Название"`,
   `autoComplete="off"`, `maxLength={120}`, `aria-required="true"`) и
   `textarea` «Описание» (`placeholder="Описание"`, `maxLength={5000}`,
-  `resize-none`, необязательное); у обоих визуально скрытые `label`
+  `resize-none`, необязательное); оба — `rounded-[15px] bg-app-track`,
+  placeholder — `app-input-hint`; у обоих визуально скрытые `label`
   («Название проекта»/«Описание проекта»), `aria-describedby` и
   `aria-invalid` при ошибке. Название после `trim` — 1…120 символов,
   сообщения «Введите название проекта» и «Название не должно превышать
@@ -173,14 +173,14 @@
   палитру. Эффективный цвет — `pickInitialColorId`: явный выбор
   сохраняется, если он есть в палитре, иначе первый активный цвет; при
   пустой палитре — `null`, «Создать» заблокирована.
-- Сетка цветов — карточка `rounded-[25px] bg-app-card p-[10px]`,
+- Сетка цветов — карточка `rounded-[20px] bg-app-card p-[10px]`,
   `role="radiogroup"` `aria-label="Цвет проекта"`; ячейка `role="radio"`
   `40×40` с кругом `35×35` цвета `color.hex`, `aria-checked`,
   `aria-label` — название цвета. Выбранная ячейка — кольцо `1px
   app-stroke`, невыбранная — прозрачная рамка; нажатие сразу меняет цвет,
   обновляет предпросмотр и вызывает selection haptic. Во время pending
   ячейки disabled.
-- Сетка иконок — карточка `rounded-[25px] bg-app-card p-[10px]`,
+- Сетка иконок — карточка `rounded-[20px] bg-app-card p-[10px]`,
   `role="radiogroup"` `aria-label="Иконка проекта"`; источник —
   `PROJECT_ICON_OPTIONS` (`app/lib/projects/project-icons.ts`), 22 иконки
   в фиксированном порядке: `book`, `briefcase`, `bookmark`, `cake`,

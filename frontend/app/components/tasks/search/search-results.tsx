@@ -56,7 +56,7 @@ export function SearchResults({
       {tasks.length === 0 ? (
         <SearchEmptyCard />
       ) : (
-        <ul className="rounded-[25px] bg-app-card px-[15px] py-[15px]">
+        <ul className="rounded-[20px] bg-app-card px-[15px] py-[15px]">
           {tasks.map((task, index) => (
             <TodayTaskRow
               isLast={index === tasks.length - 1}

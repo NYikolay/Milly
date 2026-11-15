@@ -29,7 +29,7 @@ export function TaskPriorityView({
 
       <div
         aria-label="Приоритет задачи"
-        className="flex flex-col rounded-[25px] bg-app-card px-[15px] py-[15px]"
+        className="flex flex-col rounded-[20px] bg-app-card px-[15px] py-[15px]"
         role="radiogroup"
       >
         {PRIORITY_OPTIONS.map((option, index) => {

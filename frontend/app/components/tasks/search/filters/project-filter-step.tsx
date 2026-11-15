@@ -2,7 +2,10 @@ import { useState } from "react";
 import type { ReactElement } from "react";
 
 import { ProjectIconBadge } from "~/components/tasks/quick-add/project-icon-badge";
-import { BottomSheetPrimaryAction } from "~/components/ui/bottom-sheet";
+import {
+  BottomSheetFooter,
+  BottomSheetPrimaryAction,
+} from "~/components/ui/bottom-sheet";
 import { SearchField } from "~/components/ui/search-field";
 import { cn } from "~/lib/cn";
 import { getProjectIcon } from "~/lib/projects/project-icons";
@@ -127,7 +130,7 @@ export function ProjectFilterStep({
           <p className={STATUS_CLASSES}>Ничего не найдено</p>
         ) : null}
       </div>
-      <div className="mt-auto pt-[15px]">
+      <BottomSheetFooter>
         <BottomSheetPrimaryAction
           onClick={() =>
             onApply(
@@ -142,7 +145,7 @@ export function ProjectFilterStep({
         >
           Применить
         </BottomSheetPrimaryAction>
-      </div>
+      </BottomSheetFooter>
     </div>
   );
 }
