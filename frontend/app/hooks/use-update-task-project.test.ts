@@ -66,6 +66,24 @@ describe("createUpdateTaskProjectMutationOptions", () => {
     });
   });
 
+  it("always sends scope=all for a series project change", async () => {
+    updateTaskMock.mockResolvedValue(task({ project_id: 10 }));
+    const options = createUpdateTaskProjectMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "this",
+    });
+
+    await options.mutationFn(10);
+
+    expect(updateTaskMock).toHaveBeenCalledWith(
+      TASK_ID,
+      { project_id: 10 },
+      "all",
+    );
+  });
+
   it("calls PATCH with an explicit null to clear the project", async () => {
     updateTaskMock.mockResolvedValue(task({ project_id: null }));
     const options = createUpdateTaskProjectMutationOptions({
@@ -154,7 +172,7 @@ describe("createUpdateTaskProjectMutationOptions", () => {
     expect(queryClient.getQueryData(queryKey)).toEqual(current);
   });
 
-  it("invalidates detail, tasks, series and projects after settling", () => {
+  it("invalidates detail, tasks and projects without the series key after settling", () => {
     const invalidateQueries = vi
       .spyOn(queryClient, "invalidateQueries")
       .mockResolvedValue(undefined);
@@ -168,7 +186,7 @@ describe("createUpdateTaskProjectMutationOptions", () => {
 
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["tasks"] });
-    expect(invalidateQueries).toHaveBeenCalledWith({
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
       queryKey: ["task-series"],
     });
     expect(invalidateQueries).toHaveBeenCalledWith({

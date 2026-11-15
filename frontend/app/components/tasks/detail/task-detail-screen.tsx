@@ -34,7 +34,11 @@ import {
   isPastDueUncompleteError,
   shouldBlockTaskReactivation,
 } from "~/lib/tasks/task-reactivation";
-import type { TaskResponse, TaskUpdateInput } from "~/lib/tasks/types";
+import type {
+  TaskEditScope,
+  TaskResponse,
+  TaskUpdateInput,
+} from "~/lib/tasks/types";
 import { useAuth } from "~/providers/auth-provider";
 import { useTelegram } from "~/providers/telegram-provider";
 
@@ -73,9 +77,19 @@ export function TaskDetailScreen({
   const [isDueOpen, setIsDueOpen] = useState(false);
   const [isPastDueWarning, setIsPastDueWarning] = useState(false);
   const textEntryFocus = useTextEntryFocus();
+  const [editScope, setEditScope] = useState<TaskEditScope>("this");
+  const dueScopeRef = useRef<TaskEditScope>("this");
   const isMountedRef = useRef(true);
   const deleteMutation = useDeleteTask(taskId, handleDeleted);
-  const dueMutation = useUpdateTaskDue(taskId, () => setIsDueOpen(false));
+  const dueScope =
+    task !== undefined && task.series_id !== null
+      ? () => dueScopeRef.current
+      : undefined;
+  const dueMutation = useUpdateTaskDue(
+    taskId,
+    () => setIsDueOpen(false),
+    dueScope,
+  );
   useTelegramBackButton(handleBack);
 
   useEffect(() => {
@@ -85,6 +99,14 @@ export function TaskDetailScreen({
       isMountedRef.current = false;
     };
   }, []);
+
+  const editScopeKey =
+    task === undefined ? null : `${task.id}:${task.series_id ?? "one"}`;
+
+  useEffect(() => {
+    dueScopeRef.current = "this";
+    setEditScope("this");
+  }, [editScopeKey]);
 
   const dueAt = task?.due_at;
 
@@ -160,7 +182,16 @@ export function TaskDetailScreen({
     if (open) haptics.selection();
   }
 
-  function handleDueSave(input: TaskUpdateInput) {
+  function handleEditScopeChange(scope: TaskEditScope) {
+    dueScopeRef.current = scope;
+    setEditScope(scope);
+  }
+
+  function handleDueSave(input: TaskUpdateInput, scope?: TaskEditScope) {
+    if (scope !== undefined) {
+      dueScopeRef.current = scope;
+      setEditScope(scope);
+    }
     dueMutation.mutate(input);
   }
 
@@ -263,8 +294,10 @@ export function TaskDetailScreen({
         onProjectClick={handleProjectClick}
         onReminderClick={handleReminderClick}
         onSaved={handleSaved}
+        onScopeChange={handleEditScopeChange}
         onToggleCompleted={handleToggleCompleted}
         project={project}
+        scope={editScope}
         task={task}
         timeZone={timeZone}
       />
@@ -326,8 +359,10 @@ export function TaskDetailScreen({
           now={now}
           onOpenChange={handleDueOpenChange}
           onSave={handleDueSave}
+          onScopeChange={handleEditScopeChange}
           onToggleHaptic={() => haptics.selection()}
           open={isDueOpen}
+          scope={editScope}
           task={task}
           timeZone={timeZone}
         />

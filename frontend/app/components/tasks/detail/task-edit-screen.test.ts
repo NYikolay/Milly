@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TaskResponse } from "~/lib/tasks/types";
 
@@ -10,6 +10,7 @@ import {
 } from "./task-edit-screen";
 
 const routeState = vi.hoisted(() => ({
+  contentArgs: undefined as unknown[] | undefined,
   mutation: {
     isPending: false,
     isError: false,
@@ -20,7 +21,11 @@ const routeState = vi.hoisted(() => ({
 }));
 
 vi.mock("~/hooks/use-update-task-content", () => ({
-  useUpdateTaskContent: () => routeState.mutation,
+  useUpdateTaskContent: (...args: unknown[]) => {
+    routeState.contentArgs = args;
+
+    return routeState.mutation;
+  },
 }));
 
 const NOW = new Date("2026-11-08T10:00:00.000Z");
@@ -64,6 +69,10 @@ function render(props: Partial<TaskEditScreenProps> = {}): string {
   );
 }
 
+beforeEach(() => {
+  routeState.contentArgs = undefined;
+});
+
 describe("TaskEditScreen", () => {
   it("renders prefilled fields, detail content and the save action", () => {
     const html = render();
@@ -74,6 +83,21 @@ describe("TaskEditScreen", () => {
     expect(html).toContain("Отметить выполненной");
     expect(html).toContain("Удалить задачу");
     expect(html).not.toContain("Изменить название и описание задачи");
+  });
+
+  it("shows the scope selector and defaults to this for a series", () => {
+    const html = render({ task: task({ series_id: 7 }) });
+
+    expect(html).toContain("Эта задача");
+    expect(html).toContain("Все задачи");
+    expect(routeState.contentArgs?.[2]).toBe("this");
+  });
+
+  it("hides the scope selector and sends no scope for a one-off task", () => {
+    const html = render();
+
+    expect(html).not.toContain("Эта задача");
+    expect(routeState.contentArgs?.[2]).toBeUndefined();
   });
 
   it("disables the save action for an empty title", () => {

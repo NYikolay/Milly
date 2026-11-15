@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { BottomNavigationDock } from "~/components/home/bottom-navigation-dock";
 import { TaskDetailError } from "~/components/tasks/detail/task-detail-error";
 import { TaskRemindersSkeleton } from "~/components/tasks/reminders/task-reminders-skeleton";
 import { TaskRemindersView } from "~/components/tasks/reminders/task-reminders-view";
+import { SeriesScopeSelector } from "~/components/tasks/schedule/series-scope-selector";
 import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
 import { useTaskDetail } from "~/hooks/use-task-detail";
 import { useTelegramBackButton } from "~/hooks/use-telegram-back-button";
@@ -13,6 +14,7 @@ import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
 import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
 import { TASK_REMINDERS_SAVE_ERROR } from "~/lib/tasks/reminders";
+import type { TaskEditScope } from "~/lib/tasks/types";
 import { useTelegram } from "~/providers/telegram-provider";
 import type { Route } from "./+types/task-reminders";
 
@@ -31,9 +33,14 @@ export default function TaskReminders() {
   const parsedId = Number(id);
   const isValidId = Number.isSafeInteger(parsedId) && parsedId > 0;
   const taskId = isValidId ? parsedId : 0;
+  const [editScope, setEditScope] = useState<TaskEditScope>("this");
 
   const taskQuery = useTaskDetail(taskId, isValidId);
-  const mutation = useUpdateTaskReminders(taskId);
+  const isSeries = taskQuery.data?.series_id != null;
+  const mutation = useUpdateTaskReminders(
+    taskId,
+    isSeries ? editScope : undefined,
+  );
   useTelegramBackButton(handleBack);
 
   function handleBack() {
@@ -93,14 +100,24 @@ export default function TaskReminders() {
     );
   } else {
     content = (
-      <TaskRemindersView
-        key={taskQuery.data.id}
-        error={error}
-        onRetry={handleRetry}
-        onSave={(input) => mutation.mutate(input)}
-        onToggleHaptic={() => haptics.selection()}
-        task={taskQuery.data}
-      />
+      <>
+        {taskQuery.data.series_id !== null ? (
+          <div className="px-[15px] pt-[15px]">
+            <SeriesScopeSelector
+              value={editScope}
+              onChange={setEditScope}
+            />
+          </div>
+        ) : null}
+        <TaskRemindersView
+          key={taskQuery.data.id}
+          error={error}
+          onRetry={handleRetry}
+          onSave={(input) => mutation.mutate(input)}
+          onToggleHaptic={() => haptics.selection()}
+          task={taskQuery.data}
+        />
+      </>
     );
   }
 

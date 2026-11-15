@@ -12,7 +12,11 @@ import {
 } from "~/lib/tasks/task-detail-cache";
 import { showTaskPriorityUpdateErrorToast } from "~/lib/tasks/task-toasts";
 import { updateTask } from "~/lib/tasks/tasks-api";
-import type { Priority, TaskResponse } from "~/lib/tasks/types";
+import type {
+  Priority,
+  TaskEditScope,
+  TaskResponse,
+} from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 import { useTelegram } from "~/providers/telegram-provider";
 
@@ -36,15 +40,20 @@ export function createUpdateTaskPriorityMutationOptions({
   queryClient,
   haptics,
   taskId,
+  scope,
 }: {
   queryClient: QueryClient;
   haptics: TelegramHaptics;
   taskId: number;
+  scope?: TaskEditScope;
 }): UpdateTaskPriorityMutationOptions {
   const queryKey = taskDetailQueryKey(taskId);
 
   return {
-    mutationFn: (priority) => updateTask(taskId, { priority }),
+    mutationFn: (priority) =>
+      scope === undefined
+        ? updateTask(taskId, { priority })
+        : updateTask(taskId, { priority }, scope),
     onMutate: async (priority) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<TaskResponse>(queryKey);
@@ -76,13 +85,13 @@ export function createUpdateTaskPriorityMutationOptions({
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey });
       void queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      void queryClient.invalidateQueries({ queryKey: ["task-series"] });
     },
   };
 }
 
 export function useUpdateTaskPriority(
   taskId: number,
+  scope?: TaskEditScope,
 ): UseMutationResult<TaskResponse, Error, Priority> {
   const queryClient = useQueryClient();
   const { haptics } = useTelegram();
@@ -92,6 +101,7 @@ export function useUpdateTaskPriority(
       queryClient,
       haptics,
       taskId,
+      scope,
     }),
   );
 }

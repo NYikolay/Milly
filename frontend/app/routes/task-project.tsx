@@ -14,6 +14,7 @@ import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
 import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
 import { projectsQueryOptions } from "~/lib/projects/projects-query";
+import type { TaskEditScope } from "~/lib/tasks/types";
 import { useTelegram } from "~/providers/telegram-provider";
 import type { Route } from "./+types/task-project";
 
@@ -38,7 +39,9 @@ export default function TaskProject() {
     ...projectsQueryOptions,
     enabled: isValidId,
   });
-  const mutation = useUpdateTaskProject(taskId);
+  const isSeries = taskQuery.data?.series_id != null;
+  const scope: TaskEditScope | undefined = isSeries ? "all" : undefined;
+  const mutation = useUpdateTaskProject(taskId, scope);
   useTelegramBackButton(handleBack);
 
   function handleBack() {
@@ -81,14 +84,21 @@ export default function TaskProject() {
     );
   } else {
     content = (
-      <TaskProjectView
-        isProjectsError={projectsQuery.isError}
-        isProjectsLoading={projectsQuery.isPending}
-        onRetryProjects={() => void projectsQuery.refetch()}
-        onSelect={handleSelect}
-        projects={projectsQuery.data ?? []}
-        selectedProjectId={taskQuery.data.project_id}
-      />
+      <>
+        {isSeries ? (
+          <p className="px-[15px] pt-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
+            Проект меняется у всех задач серии
+          </p>
+        ) : null}
+        <TaskProjectView
+          isProjectsError={projectsQuery.isError}
+          isProjectsLoading={projectsQuery.isPending}
+          onRetryProjects={() => void projectsQuery.refetch()}
+          onSelect={handleSelect}
+          projects={projectsQuery.data ?? []}
+          selectedProjectId={taskQuery.data.project_id}
+        />
+      </>
     );
   }
 

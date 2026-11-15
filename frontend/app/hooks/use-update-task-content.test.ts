@@ -62,6 +62,51 @@ describe("createUpdateTaskContentMutationOptions", () => {
     });
   });
 
+  it("passes scope=this and strips all-scope-only fields", async () => {
+    updateTaskMock.mockResolvedValue(task({ title: "Новое" }));
+    const options = createUpdateTaskContentMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "this",
+      onUpdated: vi.fn(),
+    });
+
+    await options.mutationFn({
+      title: "Новое",
+      description: null,
+      project_id: 10,
+      timezone: "Europe/Moscow",
+      deadline_at: "2026-11-09T13:00:00.000Z",
+      repeat: { period: "day", interval: 1, end: { type: "never" } },
+    });
+
+    expect(updateTaskMock).toHaveBeenCalledWith(
+      TASK_ID,
+      { title: "Новое", description: null },
+      "this",
+    );
+  });
+
+  it("passes scope=all to PATCH", async () => {
+    updateTaskMock.mockResolvedValue(task({ title: "Новое" }));
+    const options = createUpdateTaskContentMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "all",
+      onUpdated: vi.fn(),
+    });
+
+    await options.mutationFn({ title: "Новое", description: null });
+
+    expect(updateTaskMock).toHaveBeenCalledWith(
+      TASK_ID,
+      { title: "Новое", description: null },
+      "all",
+    );
+  });
+
   it("updates the detail cache and invalidates task queries", async () => {
     const updated = task({ title: "Новое" });
     queryClient.setQueryData(queryKey, task());
@@ -79,7 +124,7 @@ describe("createUpdateTaskContentMutationOptions", () => {
     expect(queryClient.getQueryData(queryKey)).toEqual(updated);
     expect(invalidate).toHaveBeenCalledWith({ queryKey });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tasks"] });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["task-series"] });
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["task-series"] });
     expect(haptics.notification).toHaveBeenCalledWith("success");
     expect(onUpdated).toHaveBeenCalledWith(updated);
   });

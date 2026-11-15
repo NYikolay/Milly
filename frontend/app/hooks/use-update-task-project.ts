@@ -13,7 +13,7 @@ import {
 } from "~/lib/tasks/task-detail-cache";
 import { showTaskProjectUpdateErrorToast } from "~/lib/tasks/task-toasts";
 import { updateTask } from "~/lib/tasks/tasks-api";
-import type { TaskResponse } from "~/lib/tasks/types";
+import type { TaskEditScope, TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 import { useTelegram } from "~/providers/telegram-provider";
 
@@ -39,15 +39,21 @@ export function createUpdateTaskProjectMutationOptions({
   queryClient,
   haptics,
   taskId,
+  scope,
 }: {
   queryClient: QueryClient;
   haptics: TelegramHaptics;
   taskId: number;
+  scope?: TaskEditScope;
 }): UpdateTaskProjectMutationOptions {
   const queryKey = taskDetailQueryKey(taskId);
+  const effectiveScope = scope === undefined ? undefined : "all";
 
   return {
-    mutationFn: (projectId) => updateTask(taskId, { project_id: projectId }),
+    mutationFn: (projectId) =>
+      effectiveScope === undefined
+        ? updateTask(taskId, { project_id: projectId })
+        : updateTask(taskId, { project_id: projectId }, effectiveScope),
     onMutate: async (projectId) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<TaskResponse>(queryKey);
@@ -79,7 +85,6 @@ export function createUpdateTaskProjectMutationOptions({
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey });
       void queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      void queryClient.invalidateQueries({ queryKey: ["task-series"] });
       void queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
     },
   };
@@ -87,6 +92,7 @@ export function createUpdateTaskProjectMutationOptions({
 
 export function useUpdateTaskProject(
   taskId: number,
+  scope?: TaskEditScope,
 ): UseMutationResult<TaskResponse, Error, number | null> {
   const queryClient = useQueryClient();
   const { haptics } = useTelegram();
@@ -96,6 +102,7 @@ export function useUpdateTaskProject(
       queryClient,
       haptics,
       taskId,
+      scope,
     }),
   );
 }

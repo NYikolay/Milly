@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "~/lib/api/errors";
 import { taskDetailQueryKey } from "~/lib/tasks/task-detail-cache";
+import { showRepeatStoppedToast } from "~/lib/tasks/task-toasts";
 import { updateTask } from "~/lib/tasks/tasks-api";
 import type { TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
@@ -10,8 +11,12 @@ import type { TelegramHaptics } from "~/providers/telegram-provider";
 import { createUpdateTaskDueMutationOptions } from "./use-update-task-due";
 
 vi.mock("~/lib/tasks/tasks-api", () => ({ updateTask: vi.fn() }));
+vi.mock("~/lib/tasks/task-toasts", () => ({
+  showRepeatStoppedToast: vi.fn(),
+}));
 
 const updateTaskMock = vi.mocked(updateTask);
+const stopToastMock = vi.mocked(showRepeatStoppedToast);
 const TASK_ID = 42;
 const queryKey = taskDetailQueryKey(TASK_ID);
 
@@ -46,6 +51,7 @@ beforeEach(() => {
     selection: vi.fn(),
   };
   updateTaskMock.mockReset();
+  stopToastMock.mockReset();
 });
 
 describe("createUpdateTaskDueMutationOptions", () => {
@@ -72,6 +78,79 @@ describe("createUpdateTaskDueMutationOptions", () => {
     await options.mutationFn(input);
 
     expect(updateTaskMock).toHaveBeenCalledWith(TASK_ID, input);
+  });
+
+  it("passes scope=all to PATCH", async () => {
+    updateTaskMock.mockResolvedValue(task());
+    const input = { due_date: "2026-11-09", due_time: "16:00:00" };
+    const options = createUpdateTaskDueMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "all",
+      onUpdated: vi.fn(),
+    });
+
+    await options.mutationFn(input);
+
+    expect(updateTaskMock).toHaveBeenCalledWith(TASK_ID, input, "all");
+  });
+
+  it("strips all-scope-only fields for scope=this", async () => {
+    updateTaskMock.mockResolvedValue(task());
+    const input = {
+      due_date: "2026-11-09",
+      due_time: "16:00:00",
+      project_id: 10,
+      timezone: "Europe/Moscow",
+      deadline_at: "2026-11-09T13:00:00.000Z",
+      repeat: { period: "day" as const, interval: 1, end: { type: "never" as const } },
+    };
+    const options = createUpdateTaskDueMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "this",
+      onUpdated: vi.fn(),
+    });
+
+    await options.mutationFn(input);
+
+    expect(updateTaskMock).toHaveBeenCalledWith(
+      TASK_ID,
+      { due_date: "2026-11-09", due_time: "16:00:00" },
+      "this",
+    );
+  });
+
+  it("shows the repeat-stopped toast when the series repeat is cleared with scope=all", () => {
+    const updated = task();
+    const options = createUpdateTaskDueMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "all",
+      onUpdated: vi.fn(),
+    });
+
+    options.onSuccess(updated, { repeat: null });
+
+    expect(stopToastMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not show the repeat-stopped toast for a date-only update", () => {
+    const updated = task();
+    const options = createUpdateTaskDueMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "all",
+      onUpdated: vi.fn(),
+    });
+
+    options.onSuccess(updated, { due_date: "2026-11-09" });
+
+    expect(stopToastMock).not.toHaveBeenCalled();
   });
 
   it("updates the detail cache, invalidates related keys and reports success", () => {

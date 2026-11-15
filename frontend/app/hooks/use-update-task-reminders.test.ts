@@ -65,6 +65,30 @@ describe("createUpdateTaskRemindersMutationOptions", () => {
     expect(options.scope).toEqual({ id: "task-reminders" });
   });
 
+  it("passes scope=this and strips all-scope-only fields", async () => {
+    updateTaskMock.mockResolvedValue(task({ reminders_enabled: true }));
+    const options = createUpdateTaskRemindersMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "this",
+    });
+
+    await options.mutationFn({
+      reminders_enabled: true,
+      project_id: 10,
+      timezone: "Europe/Moscow",
+      repeat: { period: "week", interval: 1, end: { type: "never" } },
+      deadline_at: "2026-11-09T13:00:00.000Z",
+    });
+
+    expect(updateTaskMock).toHaveBeenCalledWith(
+      TASK_ID,
+      { reminders_enabled: true },
+      "this",
+    );
+  });
+
   it("updates the detail cache, invalidates related keys and skips the success haptic", () => {
     const updated = task({ reminders_enabled: true });
     queryClient.setQueryData(queryKey, task());
@@ -82,7 +106,9 @@ describe("createUpdateTaskRemindersMutationOptions", () => {
     expect(queryClient.getQueryData(queryKey)).toEqual(updated);
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["tasks"] });
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["task-series"] });
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
+      queryKey: ["task-series"],
+    });
     expect(invalidateQueries).not.toHaveBeenCalledWith({ queryKey: ["projects"] });
     expect(haptics.notification).not.toHaveBeenCalled();
   });
@@ -105,7 +131,9 @@ describe("createUpdateTaskRemindersMutationOptions", () => {
     expect(queryClient.getQueryData(queryKey)).toEqual(current);
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["tasks"] });
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["task-series"] });
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
+      queryKey: ["task-series"],
+    });
   });
 
   it("invalidates the detail on 404 and reports an error", () => {

@@ -66,6 +66,24 @@ describe("createUpdateTaskPriorityMutationOptions", () => {
     });
   });
 
+  it("passes the scope to PATCH", async () => {
+    updateTaskMock.mockResolvedValue(task({ priority: "urgent_important" }));
+    const options = createUpdateTaskPriorityMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "this",
+    });
+
+    await options.mutationFn("urgent_important");
+
+    expect(updateTaskMock).toHaveBeenCalledWith(
+      TASK_ID,
+      { priority: "urgent_important" },
+      "this",
+    );
+  });
+
   it("applies the priority optimistically and returns the previous snapshot", async () => {
     const current = task();
     queryClient.setQueryData(queryKey, current);
@@ -139,7 +157,7 @@ describe("createUpdateTaskPriorityMutationOptions", () => {
     expect(queryClient.getQueryData(queryKey)).toEqual(current);
   });
 
-  it("invalidates detail, tasks and series after settling", () => {
+  it("invalidates detail and tasks without the series key after settling", () => {
     const invalidateQueries = vi
       .spyOn(queryClient, "invalidateQueries")
       .mockResolvedValue(undefined);
@@ -153,7 +171,7 @@ describe("createUpdateTaskPriorityMutationOptions", () => {
 
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["tasks"] });
-    expect(invalidateQueries).toHaveBeenCalledWith({
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
       queryKey: ["task-series"],
     });
 

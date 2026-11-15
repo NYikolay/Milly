@@ -7,7 +7,13 @@ import type { ScheduleStepProps } from "~/components/tasks/schedule/schedule-ste
 import { createPresetRepeat } from "~/lib/tasks/repeat";
 import type { TaskResponse } from "~/lib/tasks/types";
 
-import { TaskDueSheet, type TaskDueSheetProps } from "./task-due-sheet";
+import {
+  resolveTaskDueScope,
+  shouldShowTaskDueScopeSelector,
+  shouldStopRepeating,
+  TaskDueSheet,
+  type TaskDueSheetProps,
+} from "./task-due-sheet";
 
 const sheet = vi.hoisted(() => ({
   open: false,
@@ -242,6 +248,147 @@ describe("TaskDueSheet", () => {
       all_day: false,
     });
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it("shows the scope selector for a series date change", () => {
+    const seriesTask = task({ series_id: 7, repeat: createPresetRepeat("week") });
+    const html = render({ task: seriesTask });
+
+    expect(html).toContain("Эта задача");
+    expect(html).toContain("Все задачи");
+    expect(
+      shouldShowTaskDueScopeSelector(
+        seriesTask,
+        { due_date: "2026-11-09", due_time: "16:00:00", all_day: false },
+        false,
+      ),
+    ).toBe(true);
+    expect(
+      resolveTaskDueScope(
+        seriesTask,
+        { due_date: "2026-11-09", due_time: "16:00:00", all_day: false },
+        "this",
+        false,
+      ),
+    ).toBe("this");
+  });
+
+  it("hides the selector and sends all scope when repeat changes", () => {
+    const seriesTask = task({ series_id: 7, repeat: createPresetRepeat("week") });
+    const repeatUpdate = { repeat: createPresetRepeat("day") };
+
+    expect(
+      shouldShowTaskDueScopeSelector(seriesTask, repeatUpdate, false),
+    ).toBe(false);
+    expect(
+      resolveTaskDueScope(seriesTask, repeatUpdate, "this", false),
+    ).toBe("all");
+  });
+
+  it("forces all scope when requiresAllScope is set", () => {
+    const seriesTask = task({ series_id: 7, repeat: createPresetRepeat("week") });
+    const dateUpdate = { due_date: "2026-11-09" };
+
+    expect(
+      shouldShowTaskDueScopeSelector(seriesTask, dateUpdate, true),
+    ).toBe(false);
+    expect(resolveTaskDueScope(seriesTask, dateUpdate, "this", true)).toBe(
+      "all",
+    );
+  });
+
+  it("sends no scope for a one-off task", () => {
+    expect(resolveTaskDueScope(task(), { due_date: "2026-11-09" }, "this")).toBe(
+      undefined,
+    );
+    expect(
+      shouldShowTaskDueScopeSelector(task(), { due_date: "2026-11-09" }, false),
+    ).toBe(false);
+  });
+
+  it("confirms stopping only when a series repeat is cleared", () => {
+    const seriesTask = task({ series_id: 7, repeat: createPresetRepeat("week") });
+
+    expect(shouldStopRepeating(seriesTask, null)).toBe(true);
+    expect(shouldStopRepeating(seriesTask, createPresetRepeat("day"))).toBe(
+      false,
+    );
+    expect(
+      shouldStopRepeating(
+        task({ series_id: 7, repeat: null }),
+        null,
+      ),
+    ).toBe(false);
+    expect(shouldStopRepeating(task(), null)).toBe(false);
+  });
+
+  it("applies a series date change with the selected scope", () => {
+    const onSave = vi.fn();
+
+    render({
+      task: task({ series_id: 7, repeat: createPresetRepeat("week") }),
+      onSave,
+      scope: "this",
+    });
+    scheduleProps().onApply({
+      ...scheduleProps().value,
+      dueDate: "2026-11-09",
+    });
+
+    expect(onSave).toHaveBeenCalledWith(
+      {
+        due_date: "2026-11-09",
+        due_time: "16:00:00",
+        all_day: false,
+      },
+      "this",
+    );
+  });
+
+  it("applies a series repeat change with all scope", () => {
+    const onSave = vi.fn();
+
+    render({
+      task: task({ series_id: 7, repeat: createPresetRepeat("week") }),
+      onSave,
+      scope: "this",
+    });
+    scheduleProps().onApply({
+      ...scheduleProps().value,
+      repeat: createPresetRepeat("day"),
+    });
+
+    expect(onSave).toHaveBeenCalledWith(
+      {
+        repeat: createPresetRepeat("day"),
+      },
+      "all",
+    );
+  });
+
+  it("clears the deadline without a scope when a one-off starts repeating", () => {
+    const onSave = vi.fn();
+
+    render({
+      task: task({ deadline_at: "2026-11-09T13:00:00.000Z" }),
+      onSave,
+    });
+    scheduleProps().onApply({
+      ...scheduleProps().value,
+      repeat: createPresetRepeat("day"),
+    });
+
+    expect(onSave).toHaveBeenCalledWith({
+      deadline_at: null,
+      repeat: createPresetRepeat("day"),
+    });
+  });
+
+  it("disables the repeat row for a recurrence-locked task", () => {
+    const html = render({ task: task({ recurrence_locked: true }) });
+
+    expect(html).toContain("Повторение отключено");
+    expect(scheduleProps().repeatLocked).toBe(true);
   });
 
   it("shows the update error and pending state", () => {

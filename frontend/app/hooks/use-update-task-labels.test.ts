@@ -135,6 +135,24 @@ describe("createUpdateTaskLabelsMutationOptions", () => {
     expect(haptics.notification).toHaveBeenCalledTimes(2);
   });
 
+  it("passes the scope to PATCH with the full label_ids set", async () => {
+    updateTaskMock.mockResolvedValue(task({ labels: [URGENT] }));
+    const options = createUpdateTaskLabelsMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      scope: "all",
+    });
+
+    await options.mutationFn(input([URGENT.id], [URGENT]));
+
+    expect(updateTaskMock).toHaveBeenCalledWith(
+      TASK_ID,
+      { label_ids: [URGENT.id] },
+      "all",
+    );
+  });
+
   it("calls PATCH with the full label_ids set", async () => {
     updateTaskMock.mockResolvedValue(task({ labels: [URGENT, WORK] }));
     const options = createUpdateTaskLabelsMutationOptions({
@@ -239,7 +257,7 @@ describe("createUpdateTaskLabelsMutationOptions", () => {
     expect(haptics.notification).not.toHaveBeenCalled();
   });
 
-  it("invalidates detail, tasks and series after settling", () => {
+  it("invalidates detail and tasks without the series key after settling", () => {
     const invalidateQueries = vi
       .spyOn(queryClient, "invalidateQueries")
       .mockResolvedValue(undefined);
@@ -253,7 +271,7 @@ describe("createUpdateTaskLabelsMutationOptions", () => {
 
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["tasks"] });
-    expect(invalidateQueries).toHaveBeenCalledWith({
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
       queryKey: ["task-series"],
     });
     expect(invalidateQueries).not.toHaveBeenCalledWith({

@@ -6,6 +6,7 @@ import { useNavigate, useParams } from "react-router";
 import { BottomNavigationDock } from "~/components/home/bottom-navigation-dock";
 import { TaskDetailError } from "~/components/tasks/detail/task-detail-error";
 import { CreateLabelSheet } from "~/components/tasks/labels/create-label-sheet";
+import { SeriesScopeSelector } from "~/components/tasks/schedule/series-scope-selector";
 import { TaskLabelsSkeleton } from "~/components/tasks/labels/task-labels-skeleton";
 import { TaskLabelsView } from "~/components/tasks/labels/task-labels-view";
 import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
@@ -17,6 +18,7 @@ import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
 import { labelsQueryOptions } from "~/lib/labels/labels-query";
 import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
+import type { TaskEditScope } from "~/lib/tasks/types";
 import { useTelegram } from "~/providers/telegram-provider";
 import type { Route } from "./+types/task-labels";
 
@@ -34,6 +36,7 @@ export default function TaskLabels() {
   const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editScope, setEditScope] = useState<TaskEditScope>("this");
   const textEntryFocus = useTextEntryFocus();
   const { id } = useParams<{ id: string }>();
   const parsedId = Number(id);
@@ -45,7 +48,11 @@ export default function TaskLabels() {
     ...labelsQueryOptions,
     enabled: isValidId,
   });
-  const mutation = useUpdateTaskLabels(taskId);
+  const isSeries = taskQuery.data?.series_id != null;
+  const mutation = useUpdateTaskLabels(
+    taskId,
+    isSeries ? editScope : undefined,
+  );
   useTelegramBackButton(handleBack);
 
   function handleBack() {
@@ -121,15 +128,25 @@ export default function TaskLabels() {
     );
   } else {
     content = (
-      <TaskLabelsView
-        isLabelsError={labelsQuery.isError}
-        isLabelsLoading={labelsQuery.isPending || labelsQuery.isFetching}
-        labels={labelsQuery.data ?? []}
-        onCreateLabel={() => handleCreateOpenChange(true)}
-        onRetryLabels={() => void labelsQuery.refetch()}
-        onToggle={handleToggle}
-        selectedIds={taskQuery.data.labels.map((label) => label.id)}
-      />
+      <>
+        {taskQuery.data.series_id !== null ? (
+          <div className="px-[15px] pt-[15px]">
+            <SeriesScopeSelector
+              value={editScope}
+              onChange={setEditScope}
+            />
+          </div>
+        ) : null}
+        <TaskLabelsView
+          isLabelsError={labelsQuery.isError}
+          isLabelsLoading={labelsQuery.isPending || labelsQuery.isFetching}
+          labels={labelsQuery.data ?? []}
+          onCreateLabel={() => handleCreateOpenChange(true)}
+          onRetryLabels={() => void labelsQuery.refetch()}
+          onToggle={handleToggle}
+          selectedIds={taskQuery.data.labels.map((label) => label.id)}
+        />
+      </>
     );
   }
 

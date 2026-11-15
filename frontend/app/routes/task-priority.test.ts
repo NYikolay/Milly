@@ -26,6 +26,7 @@ const routeState = vi.hoisted(() => ({
   taskArgs: undefined as [number, boolean] | undefined,
   task: undefined as TaskQueryState | undefined,
   mutationArgs: undefined as number | undefined,
+  mutationScope: undefined as string | undefined,
   mutation: {
     mutate: (_priority: Priority): void => {},
   } as PriorityMutationState,
@@ -57,8 +58,9 @@ vi.mock("~/hooks/use-task-detail", () => ({
 }));
 
 vi.mock("~/hooks/use-update-task-priority", () => ({
-  useUpdateTaskPriority: (taskId: number) => {
+  useUpdateTaskPriority: (taskId: number, scope?: string) => {
     routeState.mutationArgs = taskId;
+    routeState.mutationScope = scope;
 
     return routeState.mutation;
   },
@@ -162,6 +164,7 @@ describe("TaskPriority route", () => {
       refetch: vi.fn(),
     };
     routeState.mutationArgs = undefined;
+    routeState.mutationScope = undefined;
     routeState.mutation = {
       mutate: vi.fn(),
     };
@@ -326,6 +329,28 @@ describe("TaskPriority route", () => {
     routeState.onBackButton?.();
 
     expect(routeState.navigate).toHaveBeenCalledWith("/tasks/42");
+  });
+
+  it("shows the scope selector and defaults to this for a series", () => {
+    routeState.task = {
+      isPending: false,
+      data: task({ series_id: 7 }),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const html = renderRoute();
+
+    expect(html).toContain("Эта задача");
+    expect(html).toContain("Все задачи");
+    expect(routeState.mutationScope).toBe("this");
+  });
+
+  it("hides the scope selector and sends no scope for a one-off task", () => {
+    const html = renderRoute();
+
+    expect(html).not.toContain("Эта задача");
+    expect(routeState.mutationScope).toBeUndefined();
   });
 
   it("returns the public meta title and description", () => {

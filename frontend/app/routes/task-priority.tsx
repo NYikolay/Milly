@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { BottomNavigationDock } from "~/components/home/bottom-navigation-dock";
 import { TaskDetailError } from "~/components/tasks/detail/task-detail-error";
 import { TaskPrioritySkeleton } from "~/components/tasks/priority/task-priority-skeleton";
 import { TaskPriorityView } from "~/components/tasks/priority/task-priority-view";
+import { SeriesScopeSelector } from "~/components/tasks/schedule/series-scope-selector";
 import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
 import { useTaskDetail } from "~/hooks/use-task-detail";
 import { useTelegramBackButton } from "~/hooks/use-telegram-back-button";
@@ -12,7 +13,7 @@ import { useUpdateTaskPriority } from "~/hooks/use-update-task-priority";
 import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
 import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
-import type { Priority } from "~/lib/tasks/types";
+import type { Priority, TaskEditScope } from "~/lib/tasks/types";
 import { useTelegram } from "~/providers/telegram-provider";
 import type { Route } from "./+types/task-priority";
 
@@ -31,9 +32,14 @@ export default function TaskPriority() {
   const parsedId = Number(id);
   const isValidId = Number.isSafeInteger(parsedId) && parsedId > 0;
   const taskId = isValidId ? parsedId : 0;
+  const [editScope, setEditScope] = useState<TaskEditScope>("this");
 
   const taskQuery = useTaskDetail(taskId, isValidId);
-  const mutation = useUpdateTaskPriority(taskId);
+  const isSeries = taskQuery.data?.series_id != null;
+  const mutation = useUpdateTaskPriority(
+    taskId,
+    isSeries ? editScope : undefined,
+  );
   useTelegramBackButton(handleBack);
 
   function handleBack() {
@@ -76,10 +82,20 @@ export default function TaskPriority() {
     );
   } else {
     content = (
-      <TaskPriorityView
-        priority={taskQuery.data.priority}
-        onSelect={handleSelect}
-      />
+      <>
+        {taskQuery.data.series_id !== null ? (
+          <div className="px-[15px] pt-[15px]">
+            <SeriesScopeSelector
+              value={editScope}
+              onChange={setEditScope}
+            />
+          </div>
+        ) : null}
+        <TaskPriorityView
+          priority={taskQuery.data.priority}
+          onSelect={handleSelect}
+        />
+      </>
     );
   }
 

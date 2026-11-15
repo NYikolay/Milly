@@ -13,7 +13,7 @@ import {
 } from "~/lib/tasks/task-detail-cache";
 import { showTaskLabelsUpdateErrorToast } from "~/lib/tasks/task-toasts";
 import { updateTask } from "~/lib/tasks/tasks-api";
-import type { LabelRef, TaskResponse } from "~/lib/tasks/types";
+import type { LabelRef, TaskEditScope, TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 import { useTelegram } from "~/providers/telegram-provider";
 
@@ -45,16 +45,21 @@ export function createUpdateTaskLabelsMutationOptions({
   queryClient,
   haptics,
   taskId,
+  scope: editScope,
 }: {
   queryClient: QueryClient;
   haptics: TelegramHaptics;
   taskId: number;
+  scope?: TaskEditScope;
 }): UpdateTaskLabelsMutationOptions {
   const queryKey = taskDetailQueryKey(taskId);
 
   return {
     scope: { id: "task-labels" },
-    mutationFn: ({ labelIds }) => updateTask(taskId, { label_ids: labelIds }),
+    mutationFn: ({ labelIds }) =>
+      editScope === undefined
+        ? updateTask(taskId, { label_ids: labelIds })
+        : updateTask(taskId, { label_ids: labelIds }, editScope),
     onMutate: async ({ labels }) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<TaskResponse>(queryKey);
@@ -88,13 +93,13 @@ export function createUpdateTaskLabelsMutationOptions({
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey });
       void queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      void queryClient.invalidateQueries({ queryKey: ["task-series"] });
     },
   };
 }
 
 export function useUpdateTaskLabels(
   taskId: number,
+  scope?: TaskEditScope,
 ): UseMutationResult<TaskResponse, Error, TaskLabelsUpdateInput> {
   const queryClient = useQueryClient();
   const { haptics } = useTelegram();
@@ -104,6 +109,7 @@ export function useUpdateTaskLabels(
       queryClient,
       haptics,
       taskId,
+      scope,
     }),
   );
 }

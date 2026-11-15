@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import chevronDownIcon from "~/assets/icons/chevron-down.svg";
 import chevronLeftIcon from "~/assets/icons/chevron-left.svg";
@@ -53,6 +53,7 @@ export interface ScheduleStepProps {
   error?: string | null;
   step?: ScheduleStepView;
   onStepChange?: (step: ScheduleStepView) => void;
+  footerSlot?: ReactNode;
 }
 
 export function ScheduleStep({
@@ -68,6 +69,7 @@ export function ScheduleStep({
   error = null,
   step,
   onStepChange,
+  footerSlot,
 }: ScheduleStepProps): ReactElement {
   const [internalStep, setInternalStep] = useState<ScheduleStepView>("date");
   const activeStep = step ?? internalStep;
@@ -355,6 +357,7 @@ export function ScheduleStep({
           ) : null}
         </div>
       ) : null}
+      {footerSlot ? <div className="pt-[15px]">{footerSlot}</div> : null}
       {displayedError ? (
         <p
           className="pt-[10px] text-[13px] leading-[1.4] text-app-destructive"
