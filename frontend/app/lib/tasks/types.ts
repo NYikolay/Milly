@@ -44,17 +44,17 @@ export interface TaskCreateInput {
   title: string;
   description?: string | null;
   priority?: Priority;
+  due_at?: string;
   due_date?: string;
   due_time?: string | null;
   all_day?: boolean;
   timezone?: string | null;
   deadline_at?: string | null;
-  repeat?: TaskRepeat | null;
-  due_at: string;
   project_id?: number | null;
   label_ids?: number[];
   reminders_enabled?: boolean;
   reminders?: ReminderInput[];
+  repeat?: TaskRepeat | null;
 }
 
 export interface TaskUpdateInput {
@@ -62,6 +62,12 @@ export interface TaskUpdateInput {
   description?: string | null;
   priority?: Priority;
   due_at?: string;
+  due_date?: string;
+  due_time?: string | null;
+  all_day?: boolean;
+  timezone?: string;
+  deadline_at?: string | null;
+  repeat?: TaskRepeat | null;
   recurrence?: TaskRecurrence;
   reminders_enabled?: boolean;
   reminders?: ReminderInput[];
@@ -105,6 +111,16 @@ export interface TaskResponse {
   priority: Priority;
   recurrence: TaskRecurrence;
   due_at: string;
+  due_date?: string;
+  due_time?: string | null;
+  all_day?: boolean;
+  timezone?: string | null;
+  deadline_at?: string | null;
+  repeat?: TaskRepeat | null;
+  occurrence_on?: string;
+  is_virtual?: boolean;
+  is_exception?: boolean;
+  recurrence_locked?: boolean;
   completed_at: string | null;
   reminders_enabled: boolean;
   labels: LabelRef[];
@@ -120,7 +136,8 @@ export interface TaskListQuery {
   project_ids?: number[];
   priorities?: Priority[];
   status?: TaskListStatus;
-  recurrence?: TaskRecurrence | "all";
+  recurrence?: TaskRecurrence | "all" | "recurring";
+  repeat_period?: RepeatPeriod;
   limit?: number;
   cursor?: string;
   q?: string;

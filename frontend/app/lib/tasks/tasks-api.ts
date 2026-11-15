@@ -4,6 +4,8 @@ import type {
   SeriesCreateInput,
   SeriesResponse,
   TaskCreateInput,
+  TaskDeleteScope,
+  TaskEditScope,
   TaskListQuery,
   TaskListResponse,
   TaskResponse,
@@ -51,6 +53,9 @@ function buildTaskListPath(query: TaskListQuery): string {
   if (query.recurrence !== undefined && query.recurrence !== "all") {
     params.set("recurrence", query.recurrence);
   }
+  if (query.repeat_period !== undefined) {
+    params.set("repeat_period", query.repeat_period);
+  }
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.cursor !== undefined) params.set("cursor", query.cursor);
   if (query.q !== undefined && query.q !== "") params.set("q", query.q);
@@ -76,12 +81,28 @@ export function fetchTask(
   return apiRequest<TaskResponse>(`/tasks/${taskId}`, { signal });
 }
 
+function buildScopedPath(
+  path: string,
+  scope?: TaskEditScope | TaskDeleteScope,
+): string {
+  if (scope === undefined) {
+    return path;
+  }
+
+  return `${path}?${new URLSearchParams({ scope }).toString()}`;
+}
+
+function buildOccurrencePath(seriesId: number, occurrenceOn: string): string {
+  return `/task-series/${seriesId}/occurrences/${encodeURIComponent(occurrenceOn)}`;
+}
+
 export function updateTask(
   taskId: number,
   input: TaskUpdateInput,
+  scope?: TaskEditScope,
   signal?: AbortSignal,
 ): Promise<TaskResponse> {
-  return apiRequest<TaskResponse>(`/tasks/${taskId}`, {
+  return apiRequest<TaskResponse>(buildScopedPath(`/tasks/${taskId}`, scope), {
     method: "PATCH",
     body: input,
     signal,
@@ -90,12 +111,69 @@ export function updateTask(
 
 export function deleteTask(
   taskId: number,
+  scope?: TaskDeleteScope,
   signal?: AbortSignal,
 ): Promise<void> {
-  return apiRequest<void>(`/tasks/${taskId}`, {
+  return apiRequest<void>(buildScopedPath(`/tasks/${taskId}`, scope), {
     method: "DELETE",
     signal,
   });
+}
+
+export function fetchTaskOccurrence(
+  seriesId: number,
+  occurrenceOn: string,
+  signal?: AbortSignal,
+): Promise<TaskResponse> {
+  return apiRequest<TaskResponse>(buildOccurrencePath(seriesId, occurrenceOn), {
+    signal,
+  });
+}
+
+export function completeTaskOccurrence(
+  seriesId: number,
+  occurrenceOn: string,
+  signal?: AbortSignal,
+): Promise<TaskResponse> {
+  return apiRequest<TaskResponse>(
+    `${buildOccurrencePath(seriesId, occurrenceOn)}/complete`,
+    {
+      method: "POST",
+      signal,
+    },
+  );
+}
+
+export function updateTaskOccurrence(
+  seriesId: number,
+  occurrenceOn: string,
+  input: TaskUpdateInput,
+  scope: TaskEditScope,
+  signal?: AbortSignal,
+): Promise<TaskResponse> {
+  return apiRequest<TaskResponse>(
+    buildScopedPath(buildOccurrencePath(seriesId, occurrenceOn), scope),
+    {
+      method: "PATCH",
+      body: input,
+      signal,
+    },
+  );
+}
+
+export function deleteTaskOccurrence(
+  seriesId: number,
+  occurrenceOn: string,
+  scope: TaskDeleteScope,
+  signal?: AbortSignal,
+): Promise<void> {
+  return apiRequest<void>(
+    buildScopedPath(buildOccurrencePath(seriesId, occurrenceOn), scope),
+    {
+      method: "DELETE",
+      signal,
+    },
+  );
 }
 
 export function fetchTodayProgress(

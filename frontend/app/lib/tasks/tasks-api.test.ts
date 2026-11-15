@@ -3,14 +3,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "~/lib/api/client";
 import {
   completeTask,
+  completeTaskOccurrence,
   createSeries,
   createTask,
   deleteTask,
+  deleteTaskOccurrence,
   fetchTask,
+  fetchTaskOccurrence,
   fetchTasks,
   fetchTodayProgress,
   uncompleteTask,
   updateTask,
+  updateTaskOccurrence,
 } from "./tasks-api";
 import type { SeriesCreateInput, TaskCreateInput } from "./types";
 
@@ -50,6 +54,32 @@ describe("tasks API", () => {
       body: taskInput,
       signal: undefined,
     });
+  });
+
+  it("creates a scheduled task without legacy due_at", async () => {
+    const input: TaskCreateInput = {
+      title: "Позвонить врачу",
+      priority: "important_not_urgent",
+      due_date: "2026-11-06",
+      due_time: "10:00:00",
+      all_day: false,
+      timezone: "Europe/Moscow",
+      deadline_at: "2026-11-06T12:00:00.000Z",
+      repeat: { period: "week", interval: 1, end: { type: "never" } },
+      label_ids: [3],
+      reminders_enabled: false,
+      reminders: [],
+    };
+
+    apiRequestMock.mockResolvedValue({ id: 100 });
+    await createTask(input);
+
+    expect(apiRequestMock).toHaveBeenCalledWith("/tasks", {
+      method: "POST",
+      body: input,
+      signal: undefined,
+    });
+    expect(input).not.toHaveProperty("due_at");
   });
 
   it("creates a daily series with POST /task-series", async () => {
@@ -148,6 +178,21 @@ describe("tasks list API", () => {
     );
   });
 
+  it("serializes repeat_period and recurring recurrence", async () => {
+    await fetchTasks({
+      date: "2026-11-08",
+      status: "open",
+      recurrence: "recurring",
+      repeat_period: "week",
+      limit: 100,
+    });
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      "/tasks?date=2026-11-08&status=open&recurrence=recurring&repeat_period=week&limit=100",
+      { signal: undefined },
+    );
+  });
+
   it("omits empty repeated filters and recurrence=all", async () => {
     await fetchTasks({
       date: "2026-11-08",
@@ -206,6 +251,19 @@ describe("task detail API", () => {
     });
   });
 
+  it("updates a task with PATCH /tasks/{id}?scope=this", async () => {
+    apiRequestMock.mockResolvedValue({ id: 42 });
+    const input = { repeat: null };
+
+    await updateTask(42, input, "this");
+
+    expect(apiRequestMock).toHaveBeenCalledWith("/tasks/42?scope=this", {
+      method: "PATCH",
+      body: input,
+      signal: undefined,
+    });
+  });
+
   it("fetches a task with GET /tasks/{id}", async () => {
     apiRequestMock.mockResolvedValue({ id: 100 });
     await expect(fetchTask(100)).resolves.toEqual({ id: 100 });
@@ -221,5 +279,74 @@ describe("task detail API", () => {
       method: "DELETE",
       signal: undefined,
     });
+  });
+
+  it("deletes a task with DELETE /tasks/{id}?scope=this_and_following", async () => {
+    apiRequestMock.mockResolvedValue(undefined);
+
+    await deleteTask(42, "this_and_following");
+
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      "/tasks/42?scope=this_and_following",
+      {
+        method: "DELETE",
+        signal: undefined,
+      },
+    );
+  });
+});
+
+describe("task occurrence API", () => {
+  it("fetches an occurrence with GET /task-series/{id}/occurrences/{date}", async () => {
+    apiRequestMock.mockResolvedValue({ id: 200 });
+
+    await expect(fetchTaskOccurrence(7, "2026-11-06")).resolves.toEqual({
+      id: 200,
+    });
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      "/task-series/7/occurrences/2026-11-06",
+      { signal: undefined },
+    );
+  });
+
+  it("completes an occurrence with POST /task-series/{id}/occurrences/{date}/complete", async () => {
+    apiRequestMock.mockResolvedValue({ id: 200 });
+
+    await completeTaskOccurrence(7, "2026-11-06");
+
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      "/task-series/7/occurrences/2026-11-06/complete",
+      { method: "POST", signal: undefined },
+    );
+  });
+
+  it("updates an occurrence with PATCH and scope", async () => {
+    apiRequestMock.mockResolvedValue({ id: 200 });
+    const input = { due_time: "11:00:00" };
+
+    await updateTaskOccurrence(7, "2026-11-06", input, "all");
+
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      "/task-series/7/occurrences/2026-11-06?scope=all",
+      {
+        method: "PATCH",
+        body: input,
+        signal: undefined,
+      },
+    );
+  });
+
+  it("deletes an occurrence with DELETE and scope", async () => {
+    apiRequestMock.mockResolvedValue(undefined);
+
+    await deleteTaskOccurrence(7, "2026-11-06", "this");
+
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      "/task-series/7/occurrences/2026-11-06?scope=this",
+      {
+        method: "DELETE",
+        signal: undefined,
+      },
+    );
   });
 });
