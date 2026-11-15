@@ -1,18 +1,10 @@
-import { zonedDateTimeToIso } from "./date-time";
 import type { QuickTaskDraft } from "./quick-task-schema";
 import { buildReminderRules } from "./reminders";
-import type {
-  ReminderInput,
-  SeriesCreateInput,
-  TaskCreateInput,
-} from "./types";
+import { buildScheduleCreateFields } from "./schedule";
+import type { ReminderInput, TaskCreateInput } from "./types";
 
 function dedupeLabelIds(labelIds: number[]): number[] {
   return [...new Set(labelIds)];
-}
-
-function toTimeOfDay(time: string): string {
-  return `${time}:00`;
 }
 
 export function buildReminderInputs(draft: QuickTaskDraft): {
@@ -40,28 +32,19 @@ export function toTaskCreateInput(
 
   return {
     title: draft.title.trim(),
-    due_at: zonedDateTimeToIso(draft.dueDate, draft.dueTime, timeZone),
+    ...buildScheduleCreateFields(
+      {
+        dueDate: draft.dueDate,
+        dueTime: draft.dueTime,
+        allDay: draft.allDay,
+        repeat: draft.repeat,
+        deadlineEnabled: draft.deadlineEnabled,
+        deadlineDate: draft.deadlineDate,
+        deadlineTime: draft.deadlineTime,
+      },
+      timeZone,
+    ),
     priority: draft.priority,
-    project_id: draft.projectId,
-    label_ids: dedupeLabelIds(draft.labelIds),
-    reminders_enabled: enabled,
-    reminders,
-  };
-}
-
-export function toSeriesCreateInput(
-  draft: QuickTaskDraft,
-  timeZone: string,
-): SeriesCreateInput {
-  const { enabled, reminders } = buildReminderInputs(draft);
-
-  return {
-    title: draft.title.trim(),
-    priority: draft.priority,
-    frequency: "daily",
-    time_of_day: toTimeOfDay(draft.dueTime),
-    timezone: timeZone,
-    starts_on: draft.dueDate,
     project_id: draft.projectId,
     label_ids: dedupeLabelIds(draft.labelIds),
     reminders_enabled: enabled,

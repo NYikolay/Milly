@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { LabelResponse } from "~/lib/labels/types";
 import type { ProjectResponse } from "~/lib/projects/types";
+import { createPresetRepeat } from "~/lib/tasks/repeat";
 
 import { QuickAddChips } from "./quick-add-chips";
 import type { QuickAddChipsProps } from "./quick-add-chips";
@@ -38,7 +39,8 @@ function render(overrides: Partial<QuickAddChipsProps> = {}) {
       priority: "important_not_urgent",
       dueDate: "2026-11-05",
       dueTime: "16:00",
-      isRecurring: false,
+      allDay: false,
+      repeat: null,
       remindersEnabled: true,
       beforeDueEnabled: true,
       scheduledEnabled: false,
@@ -116,10 +118,17 @@ describe("QuickAddChips", () => {
     expect(html).toContain("size-4.5");
   });
 
-  it("uses the compact repeat icon when recurring", () => {
-    const html = render({ isRecurring: true });
+  it("uses the compact repeat icon when a repeat is set", () => {
+    const html = render({ repeat: createPresetRepeat("week") });
 
     expect(html).toContain("repeat.svg");
     expect(html).toContain("size-[18px]");
+  });
+
+  it("renders the all-day label without the time", () => {
+    const html = render({ allDay: true, dueTime: "16:00" });
+
+    expect(html).toContain("Сегодня");
+    expect(html).not.toContain("16:00");
   });
 });

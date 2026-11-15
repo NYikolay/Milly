@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import * as quickTaskPayload from "./quick-task-payload";
 import { createQuickTaskDefaults } from "./quick-task-schema";
 import {
   buildReminderInputs,
-  toSeriesCreateInput,
   toTaskCreateInput,
 } from "./quick-task-payload";
+import { createPresetRepeat } from "./repeat";
 
 const now = new Date("2026-11-05T13:07:42Z");
 const moscow = "Europe/Moscow";
@@ -21,7 +22,7 @@ function draft(overrides: Partial<ReturnType<typeof createQuickTaskDefaults>> = 
 }
 
 describe("toTaskCreateInput", () => {
-  it("builds a one-off task with a zoned due_at and deduped labels", () => {
+  it("builds a timed task with the schedule fields and deduped labels", () => {
     const input = toTaskCreateInput(
       draft({ labelIds: [3, 3, 4], priority: "urgent_important" }),
       moscow,
@@ -29,13 +30,29 @@ describe("toTaskCreateInput", () => {
 
     expect(input).toEqual({
       title: "Позвонить врачу",
-      due_at: "2026-11-06T07:00:00.000Z",
+      due_date: "2026-11-06",
+      due_time: "10:00:00",
+      all_day: false,
+      timezone: moscow,
+      repeat: null,
       priority: "urgent_important",
       project_id: null,
       label_ids: [3, 4],
       reminders_enabled: true,
       reminders: [{ kind: "before_due", enabled: true, offset_minutes: 60 }],
     });
+    expect(input).not.toHaveProperty("due_at");
+  });
+
+  it("builds an all-day task without a due time", () => {
+    const input = toTaskCreateInput(
+      draft({ allDay: true, dueTime: "18:00" }),
+      moscow,
+    );
+
+    expect(input.due_date).toBe("2026-11-06");
+    expect(input.due_time).toBeNull();
+    expect(input.all_day).toBe(true);
   });
 
   it("passes the project id from the draft", () => {
@@ -43,43 +60,41 @@ describe("toTaskCreateInput", () => {
       10,
     );
   });
-});
 
-describe("toSeriesCreateInput", () => {
-  it("builds a daily series without interval_days", () => {
-    const input = toSeriesCreateInput(
-      draft({ isRecurring: true, labelIds: [3] }),
+  it("adds the deadline only for a one-off task", () => {
+    const input = toTaskCreateInput(
+      draft({
+        deadlineEnabled: true,
+        deadlineDate: "2026-11-06",
+        deadlineTime: "12:00",
+      }),
       moscow,
     );
 
-    expect(input).toEqual({
-      title: "Позвонить врачу",
-      priority: "important_not_urgent",
-      frequency: "daily",
-      time_of_day: "10:00:00",
-      timezone: moscow,
-      starts_on: "2026-11-06",
-      project_id: null,
-      label_ids: [3],
-      reminders_enabled: true,
-      reminders: [{ kind: "before_due", enabled: true, offset_minutes: 60 }],
-    });
+    expect(input.deadline_at).toBe("2026-11-06T09:00:00.000Z");
+    expect(toTaskCreateInput(draft(), moscow)).not.toHaveProperty(
+      "deadline_at",
+    );
   });
 
-  it("starts from a past date without changing it", () => {
-    const input = toSeriesCreateInput(
-      draft({ isRecurring: true, dueDate: "2026-01-01" }),
+  it("passes the repeat and drops the deadline when repeating", () => {
+    const weekly = createPresetRepeat("week");
+    const input = toTaskCreateInput(
+      draft({
+        repeat: weekly,
+        deadlineEnabled: true,
+        deadlineDate: "2026-11-06",
+        deadlineTime: "12:00",
+      }),
       moscow,
     );
 
-    expect(input.starts_on).toBe("2026-01-01");
+    expect(input.repeat).toEqual(weekly);
+    expect(input).not.toHaveProperty("deadline_at");
   });
 
-  it("passes the project id from the draft", () => {
-    expect(
-      toSeriesCreateInput(draft({ isRecurring: true, projectId: 10 }), moscow)
-        .project_id,
-    ).toBe(10);
+  it("does not expose the legacy series payload", () => {
+    expect(quickTaskPayload).not.toHaveProperty("toSeriesCreateInput");
   });
 });
 

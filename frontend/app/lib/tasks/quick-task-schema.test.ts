@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { createPresetRepeat } from "./repeat";
 import {
   createQuickTaskDefaults,
   isQuickTaskSubmittable,
@@ -7,16 +8,30 @@ import {
   quickTaskSchema,
 } from "./quick-task-schema";
 import { PRIORITY_OPTIONS, priorityShortLabel } from "./priority";
+import type { TaskRepeat } from "./types";
 
 const now = new Date("2026-11-05T13:07:42Z");
+const timeZone = "Europe/Moscow";
+
+function createBaseDraft(overrides: Record<string, unknown> = {}) {
+  return {
+    ...createQuickTaskDefaults(now, timeZone),
+    title: "Задача",
+    ...overrides,
+  };
+}
 
 describe("quick task defaults", () => {
   it("uses the spec defaults", () => {
-    expect(createQuickTaskDefaults(now, "Europe/Moscow")).toEqual({
+    expect(createQuickTaskDefaults(now, timeZone)).toEqual({
       title: "",
       dueDate: "2026-11-05",
       dueTime: "17:00",
-      isRecurring: false,
+      allDay: false,
+      repeat: null,
+      deadlineEnabled: false,
+      deadlineDate: "2026-11-05",
+      deadlineTime: "17:00",
       priority: "important_not_urgent",
       projectId: null,
       labelIds: [],
@@ -43,6 +58,114 @@ describe("quick task schema", () => {
     ).toBe(false);
     expect(
       quickTaskSchema.safeParse({ ...base, title: "Задача" }).success,
+    ).toBe(true);
+  });
+
+  it("does not require a time for an all-day task", () => {
+    expect(
+      quickTaskSchema.safeParse(
+        createBaseDraft({ allDay: true, dueTime: "" }),
+      ).success,
+    ).toBe(true);
+    expect(
+      quickTaskSchema.safeParse(
+        createBaseDraft({ allDay: false, dueTime: "" }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("validates the deadline date and time for a one-off timed task", () => {
+    const valid = createBaseDraft({
+      dueDate: "2026-11-06",
+      dueTime: "10:00",
+      deadlineEnabled: true,
+      deadlineDate: "2026-11-06",
+      deadlineTime: "18:00",
+    });
+
+    expect(quickTaskSchema.safeParse(valid).success).toBe(true);
+    expect(
+      quickTaskSchema.safeParse({ ...valid, deadlineDate: "06.11.2026" })
+        .success,
+    ).toBe(false);
+    expect(
+      quickTaskSchema.safeParse({ ...valid, deadlineTime: "25:00" }).success,
+    ).toBe(false);
+    expect(
+      quickTaskSchema.safeParse({ ...valid, deadlineTime: "09:00" }).success,
+    ).toBe(false);
+  });
+
+  it("allows an all-day deadline without a time but not before the due date", () => {
+    const base = createBaseDraft({
+      dueDate: "2026-11-06",
+      allDay: true,
+      dueTime: "",
+      deadlineEnabled: true,
+      deadlineDate: "2026-11-06",
+      deadlineTime: "",
+    });
+
+    expect(quickTaskSchema.safeParse(base).success).toBe(true);
+    expect(
+      quickTaskSchema.safeParse({ ...base, deadlineDate: "2026-11-05" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("validates the repeat interval, count and end date", () => {
+    const daily = createPresetRepeat("day");
+
+    expect(
+      quickTaskSchema.safeParse(createBaseDraft({ repeat: daily })).success,
+    ).toBe(true);
+
+    for (const interval of [0, 100]) {
+      const repeat: TaskRepeat = { ...daily, interval };
+
+      expect(
+        quickTaskSchema.safeParse(createBaseDraft({ repeat })).success,
+      ).toBe(false);
+    }
+
+    const afterCount: TaskRepeat = {
+      ...daily,
+      end: { type: "after_count", count: 10 },
+    };
+
+    expect(
+      quickTaskSchema.safeParse(createBaseDraft({ repeat: afterCount })).success,
+    ).toBe(true);
+    expect(
+      quickTaskSchema.safeParse(
+        createBaseDraft({
+          repeat: { ...daily, end: { type: "after_count", count: 0 } },
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      quickTaskSchema.safeParse(
+        createBaseDraft({
+          repeat: { ...daily, end: { type: "after_count", count: 100 } },
+        }),
+      ).success,
+    ).toBe(false);
+
+    expect(
+      quickTaskSchema.safeParse(
+        createBaseDraft({
+          dueDate: "2026-11-06",
+          repeat: { ...daily, end: { type: "until", date: "2026-11-05" } },
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      quickTaskSchema.safeParse(
+        createBaseDraft({
+          dueDate: "2026-11-06",
+          repeat: { ...daily, end: { type: "until", date: "2026-11-06" } },
+        }),
+      ).success,
     ).toBe(true);
   });
 

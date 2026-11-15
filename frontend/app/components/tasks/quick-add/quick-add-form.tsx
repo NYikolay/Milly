@@ -74,17 +74,18 @@ export function QuickAddForm({
         </span>
       </div>
       <QuickAddChips
+        allDay={draft.allDay}
         beforeDueEnabled={draft.beforeDueEnabled}
         chipRefs={chipRefs}
         dueDate={draft.dueDate}
         dueTime={draft.dueTime}
-        isRecurring={draft.isRecurring}
         labels={labels}
         now={now}
         onOpenStep={onOpenStep}
         priority={draft.priority}
         project={project}
         remindersEnabled={draft.remindersEnabled}
+        repeat={draft.repeat}
         scheduledEnabled={draft.scheduledEnabled}
         selectedLabelIds={draft.labelIds}
         timeZone={timeZone}

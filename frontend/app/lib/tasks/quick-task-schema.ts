@@ -1,8 +1,8 @@
 import type { FieldErrors, Resolver } from "react-hook-form";
 import { z } from "zod";
 
-import { getDefaultDue } from "./date-time";
-import type { Priority } from "./types";
+import { getDefaultDue, isValidTime } from "./date-time";
+import type { Priority, TaskRepeat } from "./types";
 
 export type DueUnit = "minutes" | "hours" | "days";
 
@@ -10,7 +10,11 @@ export interface QuickTaskDraft {
   title: string;
   dueDate: string;
   dueTime: string;
-  isRecurring: boolean;
+  allDay: boolean;
+  repeat: TaskRepeat | null;
+  deadlineEnabled: boolean;
+  deadlineDate: string;
+  deadlineTime: string;
   priority: Priority;
   projectId: number | null;
   labelIds: number[];
@@ -26,6 +30,8 @@ export interface QuickTaskDraft {
 const MIN_API_DATE = "2025-01-01";
 const MAX_API_DATE = "2100-12-31";
 const MAX_LABEL_COUNT = 100;
+const MIN_REPEAT_VALUE = 1;
+const MAX_REPEAT_VALUE = 99;
 
 const API_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -52,31 +58,117 @@ const scheduledIntervalSchema = z.union([
   z.literal(7),
 ]);
 
-export const quickTaskSchema: z.ZodType<QuickTaskDraft> = z.object({
-  title: z.string().trim().min(1).max(120),
-  dueDate: dueDateSchema,
-  dueTime: timeSchema,
-  isRecurring: z.boolean(),
-  priority: prioritySchema,
-  projectId: z.number().int().positive().nullable(),
-  labelIds: z
-    .array(z.number().int().positive())
-    .max(MAX_LABEL_COUNT)
-    .refine((labelIds) => new Set(labelIds).size === labelIds.length),
-  remindersEnabled: z.boolean(),
-  beforeDueEnabled: z.boolean(),
-  beforeDueAmount: z.number().int().min(1),
-  beforeDueUnit: z.enum(["minutes", "hours", "days"]),
-  scheduledEnabled: z.boolean(),
-  scheduledIntervalDays: scheduledIntervalSchema,
-  scheduledTime: timeSchema,
+const repeatValueSchema = z
+  .number()
+  .int()
+  .min(MIN_REPEAT_VALUE)
+  .max(MAX_REPEAT_VALUE);
+
+const repeatSchema: z.ZodType<TaskRepeat> = z.object({
+  period: z.enum(["day", "week", "month", "year"]),
+  interval: repeatValueSchema,
+  end: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("never") }),
+    z.object({
+      type: z.literal("after_count"),
+      count: repeatValueSchema,
+    }),
+    z.object({ type: z.literal("until"), date: dueDateSchema }),
+  ]),
 });
+
+export const quickTaskSchema: z.ZodType<QuickTaskDraft> = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    dueDate: dueDateSchema,
+    dueTime: z.string(),
+    allDay: z.boolean(),
+    repeat: repeatSchema.nullable(),
+    deadlineEnabled: z.boolean(),
+    deadlineDate: dueDateSchema,
+    deadlineTime: z.string(),
+    priority: prioritySchema,
+    projectId: z.number().int().positive().nullable(),
+    labelIds: z
+      .array(z.number().int().positive())
+      .max(MAX_LABEL_COUNT)
+      .refine((labelIds) => new Set(labelIds).size === labelIds.length),
+    remindersEnabled: z.boolean(),
+    beforeDueEnabled: z.boolean(),
+    beforeDueAmount: z.number().int().min(1),
+    beforeDueUnit: z.enum(["minutes", "hours", "days"]),
+    scheduledEnabled: z.boolean(),
+    scheduledIntervalDays: scheduledIntervalSchema,
+    scheduledTime: timeSchema,
+  })
+  .superRefine((draft, ctx) => {
+    if (!draft.allDay && !isValidTime(draft.dueTime)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dueTime"],
+        message: "Укажите время",
+      });
+    }
+
+    if (
+      draft.repeat !== null &&
+      draft.repeat.end.type === "until" &&
+      draft.repeat.end.date < draft.dueDate
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["repeat"],
+        message: "Дата окончания не может быть раньше даты задачи",
+      });
+    }
+
+    if (!draft.deadlineEnabled || draft.repeat !== null) {
+      return;
+    }
+
+    if (draft.allDay) {
+      if (draft.deadlineDate < draft.dueDate) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["deadlineDate"],
+          message: "Дедлайн не может быть раньше срока задачи.",
+        });
+      }
+
+      return;
+    }
+
+    if (!isValidTime(draft.deadlineTime)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["deadlineTime"],
+        message: "Укажите время",
+      });
+    }
+
+    if (
+      isValidTime(draft.dueTime) &&
+      isValidTime(draft.deadlineTime) &&
+      `${draft.deadlineDate}T${draft.deadlineTime}` <
+        `${draft.dueDate}T${draft.dueTime}`
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["deadlineDate"],
+        message: "Дедлайн не может быть раньше срока задачи.",
+      });
+    }
+  });
 
 const QUICK_TASK_FIELD_KEYS = [
   "title",
   "dueDate",
   "dueTime",
-  "isRecurring",
+  "allDay",
+  "repeat",
+  "deadlineEnabled",
+  "deadlineDate",
+  "deadlineTime",
   "priority",
   "projectId",
   "labelIds",
@@ -129,7 +221,11 @@ export function createQuickTaskDefaults(
     title: "",
     dueDate: due.date,
     dueTime: due.time,
-    isRecurring: false,
+    allDay: false,
+    repeat: null,
+    deadlineEnabled: false,
+    deadlineDate: due.date,
+    deadlineTime: due.time,
     priority: "important_not_urgent",
     projectId: null,
     labelIds: [],
