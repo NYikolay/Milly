@@ -197,6 +197,72 @@ describe("buildScheduleUpdate", () => {
     });
   });
 
+  it("ignores an empty deadline time instead of throwing", () => {
+    expect(() =>
+      buildScheduleUpdate(
+        source(),
+        draft({ deadlineEnabled: true, deadlineTime: "" }),
+        TIME_ZONE,
+      ),
+    ).not.toThrow();
+    expect(
+      buildScheduleUpdate(
+        source(),
+        draft({ deadlineEnabled: true, deadlineTime: "" }),
+        TIME_ZONE,
+      ),
+    ).toBeNull();
+  });
+
+  it("keeps an existing deadline when the draft deadline time is incomplete", () => {
+    const task = source({ deadline_at: "2026-11-06T12:00:00.000Z" });
+
+    expect(
+      buildScheduleUpdate(
+        task,
+        draft({ deadlineEnabled: true, deadlineTime: "1" }),
+        TIME_ZONE,
+      ),
+    ).toBeNull();
+  });
+
+  it("still sends due changes when the deadline time is invalid", () => {
+    expect(
+      buildScheduleUpdate(
+        source(),
+        draft({
+          dueDate: "2026-11-07",
+          deadlineEnabled: true,
+          deadlineTime: "",
+        }),
+        TIME_ZONE,
+      ),
+    ).toEqual({
+      due_date: "2026-11-07",
+      due_time: "10:00:00",
+      all_day: false,
+    });
+  });
+
+  it("ignores an invalid deadline time for an all-day draft", () => {
+    const task = source({ due_time: null, all_day: true });
+
+    expect(() =>
+      buildScheduleUpdate(
+        task,
+        draft({ allDay: true, deadlineEnabled: true, deadlineTime: "" }),
+        TIME_ZONE,
+      ),
+    ).not.toThrow();
+    expect(
+      buildScheduleUpdate(
+        task,
+        draft({ allDay: true, deadlineEnabled: true, deadlineTime: "" }),
+        TIME_ZONE,
+      ),
+    ).toBeNull();
+  });
+
   it("clamps an until date when the task date moves later", () => {
     const rule = repeat("day", 2, { type: "until", date: "2026-11-10" });
     const task = source({ repeat: rule });
@@ -266,6 +332,22 @@ describe("validateScheduleDraft", () => {
         TIME_ZONE,
       ),
     ).toBe("Укажите время");
+  });
+
+  it("requires a valid deadline time for an all-day task", () => {
+    for (const deadlineTime of ["", "1", "25:00"]) {
+      expect(
+        validateScheduleDraft(
+          draft({
+            allDay: true,
+            deadlineEnabled: true,
+            deadlineTime,
+          }),
+          NOW,
+          TIME_ZONE,
+        ),
+      ).toBe("Укажите время");
+    }
   });
 
   it("allows an all-day deadline on the due date", () => {
@@ -448,6 +530,27 @@ describe("buildScheduleCreateFields", () => {
 
     expect(fields.due_time).toBeNull();
     expect(fields.all_day).toBe(true);
+  });
+
+  it("omits the deadline when the timed deadline time is invalid", () => {
+    for (const deadlineTime of ["", "1", "12:"]) {
+      const fields = buildScheduleCreateFields(
+        draft({ deadlineEnabled: true, deadlineTime }),
+        TIME_ZONE,
+      );
+
+      expect(fields).not.toHaveProperty("deadline_at");
+    }
+  });
+
+  it("omits the deadline when the all-day deadline time is invalid", () => {
+    const fields = buildScheduleCreateFields(
+      draft({ allDay: true, deadlineEnabled: true, deadlineTime: "" }),
+      TIME_ZONE,
+    );
+
+    expect(fields).not.toHaveProperty("deadline_at");
+    expect(fields.due_time).toBeNull();
   });
 });
 

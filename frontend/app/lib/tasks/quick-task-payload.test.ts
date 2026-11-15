@@ -91,6 +91,33 @@ describe("toTaskCreateInput", () => {
     expect(input.repeat).toEqual(weekly);
     expect(input).not.toHaveProperty("deadline_at");
   });
+
+  it("does not submit an invalid timed deadline time", () => {
+    const input = toTaskCreateInput(
+      draft({
+        deadlineEnabled: true,
+        deadlineDate: "2026-11-06",
+        deadlineTime: "",
+      }),
+      moscow,
+    );
+
+    expect(input).not.toHaveProperty("deadline_at");
+  });
+
+  it("does not submit an invalid all-day deadline time", () => {
+    const input = toTaskCreateInput(
+      draft({
+        allDay: true,
+        deadlineEnabled: true,
+        deadlineDate: "2026-11-06",
+        deadlineTime: "",
+      }),
+      moscow,
+    );
+
+    expect(input).not.toHaveProperty("deadline_at");
+  });
 });
 
 describe("buildReminderInputs", () => {

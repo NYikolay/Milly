@@ -126,6 +126,16 @@ export const quickTaskSchema: z.ZodType<QuickTaskDraft> = z
       return;
     }
 
+    if (!isValidTime(draft.deadlineTime)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["deadlineTime"],
+        message: "Укажите время",
+      });
+
+      return;
+    }
+
     if (draft.allDay) {
       if (draft.deadlineDate < draft.dueDate) {
         ctx.addIssue({
@@ -138,17 +148,8 @@ export const quickTaskSchema: z.ZodType<QuickTaskDraft> = z
       return;
     }
 
-    if (!isValidTime(draft.deadlineTime)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["deadlineTime"],
-        message: "Укажите время",
-      });
-    }
-
     if (
       isValidTime(draft.dueTime) &&
-      isValidTime(draft.deadlineTime) &&
       `${draft.deadlineDate}T${draft.deadlineTime}` <
         `${draft.dueDate}T${draft.dueTime}`
     ) {

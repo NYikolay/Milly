@@ -395,6 +395,39 @@ describe("TaskDueSheet", () => {
     expect(scheduleProps().repeatLocked).toBe(true);
   });
 
+  it("tolerates an invalid timed deadline time when applying", () => {
+    const onSave = vi.fn();
+
+    render({ onSave });
+
+    expect(() =>
+      scheduleProps().onApply({
+        ...scheduleProps().value,
+        deadlineEnabled: true,
+        deadlineTime: "",
+      }),
+    ).not.toThrow();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("tolerates an invalid all-day deadline time when applying", () => {
+    const onSave = vi.fn();
+
+    render({
+      task: task({ due_time: null, all_day: true }),
+      onSave,
+    });
+
+    expect(() =>
+      scheduleProps().onApply({
+        ...scheduleProps().value,
+        deadlineEnabled: true,
+        deadlineTime: "",
+      }),
+    ).not.toThrow();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it("shows the update error and pending state", () => {
     const html = render({
       isPending: true,

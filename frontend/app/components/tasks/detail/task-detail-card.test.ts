@@ -130,7 +130,6 @@ describe("TaskDetailCard", () => {
     expect(html).not.toContain("tag.svg");
     expect(html).toContain("tag-raw.svg");
     expect(html).toContain("folder.svg");
-    expect(html).toContain("chevron-right.svg");
     expect(html).toContain("text-app-accent");
     expect(html).toContain("#40DD82");
     expect(html).not.toContain("<button");
@@ -142,6 +141,7 @@ describe("TaskDetailCard", () => {
     expect(html).toContain('aria-label="Изменить срок"');
     expect(html).toMatch(/<button[^>]*aria-label="Изменить срок"[^>]*>/);
     expect(html).toContain("Срок");
+    expect(html).toContain("chevron-right.svg");
   });
 
   it("keeps the due row non-interactive without a handler", () => {
@@ -346,6 +346,7 @@ describe("TaskDetailCard", () => {
 
     expect(section).toContain("Дедлайн");
     expect(section).not.toContain("<button");
+    expect(section).not.toContain("chevron-right.svg");
   });
 
   it("hides the repeat and deadline rows when the task has neither", () => {

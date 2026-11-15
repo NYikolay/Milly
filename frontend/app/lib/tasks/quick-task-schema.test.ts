@@ -96,17 +96,23 @@ describe("quick task schema", () => {
     ).toBe(false);
   });
 
-  it("allows an all-day deadline without a time but not before the due date", () => {
+  it("requires a valid all-day deadline time and keeps the date order", () => {
     const base = createBaseDraft({
       dueDate: "2026-11-06",
       allDay: true,
       dueTime: "",
       deadlineEnabled: true,
       deadlineDate: "2026-11-06",
-      deadlineTime: "",
+      deadlineTime: "17:00",
     });
 
     expect(quickTaskSchema.safeParse(base).success).toBe(true);
+    expect(
+      quickTaskSchema.safeParse({ ...base, deadlineTime: "" }).success,
+    ).toBe(false);
+    expect(
+      quickTaskSchema.safeParse({ ...base, deadlineTime: "25:00" }).success,
+    ).toBe(false);
     expect(
       quickTaskSchema.safeParse({ ...base, deadlineDate: "2026-11-05" })
         .success,

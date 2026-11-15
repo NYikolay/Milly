@@ -48,6 +48,13 @@ describe("SeriesScopeSelector", () => {
     expect(html).toContain("Даты уже созданных задач не изменятся.");
   });
 
+  it("keeps both options reachable with Tab", () => {
+    const html = render();
+
+    expect(html.match(/role="radio"/g)?.length).toBe(2);
+    expect(html).not.toContain('tabindex="-1"');
+  });
+
   it("reports scope changes", () => {
     const onChange = vi.fn();
 

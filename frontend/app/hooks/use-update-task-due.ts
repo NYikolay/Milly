@@ -8,7 +8,11 @@ import {
 import { ApiError } from "~/lib/api/errors";
 import { PROJECTS_QUERY_KEY } from "~/lib/projects/projects-query";
 import { taskDetailQueryKey } from "~/lib/tasks/task-detail-cache";
-import { normalizeTaskTarget, type TaskTarget } from "~/lib/tasks/task-target";
+import {
+  isDetachedTask,
+  normalizeTaskTarget,
+  type TaskTarget,
+} from "~/lib/tasks/task-target";
 import { showRepeatStoppedToast } from "~/lib/tasks/task-toasts";
 import { updateTask, updateTaskOccurrence } from "~/lib/tasks/tasks-api";
 import type {
@@ -93,12 +97,21 @@ export function createUpdateTaskDueMutationOptions({
     },
     onSuccess: (updated, input) => {
       const scope = resolveScope(scopeSource);
-      if (target.kind === "occurrence") {
+      const isDetachedOccurrence =
+        target.kind === "occurrence" && isDetachedTask(updated);
+
+      if (isDetachedOccurrence) {
+        queryClient.removeQueries({ queryKey });
+      } else if (target.kind === "occurrence") {
         queryClient.setQueryData(queryKey, updated);
-      } else if (updated.id !== null && updated.id === target.taskId) {
-        queryClient.setQueryData(taskDetailQueryKey(updated.id), updated);
+        void queryClient.invalidateQueries({ queryKey });
+      } else {
+        if (updated.id !== null && updated.id === target.taskId) {
+          queryClient.setQueryData(taskDetailQueryKey(updated.id), updated);
+        }
+        void queryClient.invalidateQueries({ queryKey });
       }
-      void queryClient.invalidateQueries({ queryKey });
+
       void queryClient.invalidateQueries({ queryKey: ["tasks"] });
       void queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
       haptics.notification("success");

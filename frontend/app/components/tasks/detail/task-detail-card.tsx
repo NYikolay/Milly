@@ -90,10 +90,12 @@ function DetailRow({
           value
         )}
       </span>
-      <AssetIcon
-        className="size-6 shrink-0 text-app-text-secondary"
-        src={chevronRightIcon}
-      />
+      {onClick ? (
+        <AssetIcon
+          className="size-6 shrink-0 text-app-text-secondary"
+          src={chevronRightIcon}
+        />
+      ) : null}
     </>
   );
 

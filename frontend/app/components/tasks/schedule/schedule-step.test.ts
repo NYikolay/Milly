@@ -247,6 +247,32 @@ describe("ScheduleStep", () => {
     expect(onToggleHaptic).toHaveBeenCalledTimes(1);
   });
 
+  it("repairs an invalid deadline time when switching to all-day", () => {
+    const onChange = vi.fn();
+
+    render(
+      { deadlineEnabled: true, deadlineTime: "" },
+      { onChange },
+    );
+    controls.switches["Весь день"](true);
+
+    expect(onChange).toHaveBeenCalledWith({
+      allDay: true,
+      deadlineTime: "17:00",
+    });
+  });
+
+  it("disables apply for an invalid all-day deadline time", () => {
+    const html = render({
+      allDay: true,
+      deadlineEnabled: true,
+      deadlineTime: "",
+    });
+
+    expect(html).toContain("Укажите время");
+    expect(isApplyDisabled(html)).toBe(true);
+  });
+
   it("enables the deadline with the current due date and time", () => {
     const onChange = vi.fn();
 

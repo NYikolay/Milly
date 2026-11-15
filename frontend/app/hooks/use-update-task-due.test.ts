@@ -28,6 +28,7 @@ const OCCURRENCE_TARGET = {
   seriesId: 7,
   occurrenceOn: "2026-11-06",
 } as const;
+const occurrenceKey = taskDetailQueryKey(OCCURRENCE_TARGET);
 
 function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   return {
@@ -307,5 +308,43 @@ describe("createUpdateTaskDueMutationOptions", () => {
     );
     expect(updateTaskMock).not.toHaveBeenCalled();
     expect(onUpdated).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes the occurrence cache when stopping repetition detaches the task", () => {
+    const updated = task({
+      id: 99,
+      series_id: null,
+      occurrence_on: null,
+    });
+    const onUpdated = vi.fn();
+    const previous = task({
+      id: null,
+      series_id: 7,
+      occurrence_on: "2026-11-06",
+    });
+    queryClient.setQueryData(occurrenceKey, previous);
+    const invalidateQueries = vi
+      .spyOn(queryClient, "invalidateQueries")
+      .mockResolvedValue(undefined);
+    const options = createUpdateTaskDueMutationOptions({
+      queryClient,
+      haptics,
+      taskId: OCCURRENCE_TARGET,
+      scope: "all",
+      onUpdated,
+    });
+
+    options.onSuccess(updated, { repeat: null });
+
+    expect(queryClient.getQueryData(occurrenceKey)).toBeUndefined();
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
+      queryKey: occurrenceKey,
+    });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["tasks"] });
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ["projects"],
+    });
+    expect(stopToastMock).toHaveBeenCalledTimes(1);
+    expect(onUpdated).toHaveBeenCalledWith(updated);
   });
 });

@@ -33,6 +33,12 @@ export function normalizeTaskTarget(target: TaskTarget | number): TaskTarget {
     : target;
 }
 
+export function isDetachedTask(
+  task: Pick<TaskResponse, "id" | "series_id">,
+): boolean {
+  return task.id !== null && task.series_id === null;
+}
+
 export function getTaskTarget(task: TaskTargetSource): TaskTarget | null {
   if (task.id !== null) {
     return isValidSeriesId(task.id)

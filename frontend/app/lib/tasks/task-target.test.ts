@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   getTaskTarget,
+  isDetachedTask,
   parseOccurrenceTarget,
   taskDetailQueryKey,
   taskKey,
@@ -71,6 +72,22 @@ describe("getTaskTarget", () => {
         task({ id: null, series_id: 7, occurrence_on: "2026-02-31" }),
       ),
     ).toBeNull();
+  });
+});
+
+describe("isDetachedTask", () => {
+  it("detects a persisted task without a series", () => {
+    expect(isDetachedTask(task())).toBe(true);
+    expect(isDetachedTask(task({ id: 99, series_id: null }))).toBe(true);
+  });
+
+  it("does not treat virtual or attached tasks as detached", () => {
+    expect(
+      isDetachedTask(
+        task({ id: null, series_id: 7, occurrence_on: "2026-11-06" }),
+      ),
+    ).toBe(false);
+    expect(isDetachedTask(task({ id: 99, series_id: 7 }))).toBe(false);
   });
 });
 

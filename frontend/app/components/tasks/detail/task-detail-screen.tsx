@@ -36,6 +36,7 @@ import {
   shouldBlockTaskReactivation,
 } from "~/lib/tasks/task-reactivation";
 import {
+  isDetachedTask,
   taskKey,
   taskTargetPath,
   type TaskTarget,
@@ -71,11 +72,14 @@ export function getDeleteTaskError(
     return DELETE_TASK_ERROR;
   }
 
-  const description = error instanceof ApiError ? error.description : "";
+  const description =
+    error instanceof ApiError &&
+    error.status === 400 &&
+    error.message === "Series occurrence date is not on the recurrence grid"
+      ? error.description
+      : "";
 
-  return description
-    ? `${DELETE_TASKS_ERROR} ${description}`
-    : DELETE_TASKS_ERROR;
+  return description ? `${DELETE_TASKS_ERROR} ${description}` : DELETE_TASKS_ERROR;
 }
 
 export function TaskDetailScreen({
@@ -121,7 +125,7 @@ export function TaskDetailScreen({
       : undefined;
   const dueMutation = useUpdateTaskDue(
     target ?? 0,
-    () => setIsDueOpen(false),
+    handleDueUpdated,
     dueScope,
   );
   useTelegramBackButton(handleBack);
@@ -222,6 +226,20 @@ export function TaskDetailScreen({
   function handleEditScopeChange(scope: TaskEditScope) {
     dueScopeRef.current = scope;
     setEditScope(scope);
+  }
+
+  function handleDueUpdated(updated: TaskResponse) {
+    if (!isMountedRef.current) return;
+
+    setIsDueOpen(false);
+
+    if (
+      isOccurrence &&
+      isDetachedTask(updated) &&
+      updated.id !== null
+    ) {
+      void navigate(`/tasks/${updated.id}`, { replace: true });
+    }
   }
 
   function handleDueSave(input: TaskUpdateInput, scope?: TaskEditScope) {

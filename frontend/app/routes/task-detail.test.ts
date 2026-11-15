@@ -79,7 +79,7 @@ const routeState = vi.hoisted(() => ({
   dueReset: (): void => {},
   duePending: false,
   dueError: false,
-  onUpdated: undefined as (() => void) | undefined,
+  onUpdated: undefined as ((updated: TaskResponse) => void) | undefined,
   viewProps: undefined as TaskDetailViewState | undefined,
   navigate: vi.fn(),
   bottomNavActive: undefined as string | undefined,
@@ -135,7 +135,10 @@ vi.mock("~/hooks/use-task-detail", () => ({
 }));
 
 vi.mock("~/hooks/use-update-task-due", () => ({
-  useUpdateTaskDue: (_target: TaskTarget | number, onUpdated: () => void) => {
+  useUpdateTaskDue: (
+    _target: TaskTarget | number,
+    onUpdated: (updated: TaskResponse) => void,
+  ) => {
     routeState.onUpdated = onUpdated;
 
     return {
@@ -532,19 +535,53 @@ describe("TaskDetail route", () => {
       error: null,
       refetch: vi.fn(),
     };
-    routeState.deleteError = new ApiError("Bad request", {
-      status: 400,
-      code: "bad_request",
-      requestId: "test",
-      description: "Series occurrence date is not on the recurrence grid",
-    });
+    routeState.deleteError = new ApiError(
+      "Series occurrence date is not on the recurrence grid",
+      {
+        status: 400,
+        code: "bad_request",
+        requestId: "test",
+        description: "Эту дату нельзя использовать для усечения серии.",
+      },
+    );
 
     renderRoute();
 
     expect(routeState.scopeProps?.error).toBe(
-      "Не удалось удалить задачи. Попробуйте ещё раз. Series occurrence date is not on the recurrence grid",
+      "Не удалось удалить задачи. Попробуйте ещё раз. Эту дату нельзя использовать для усечения серии.",
     );
     expect(routeState.onDeleted).toBeDefined();
+  });
+
+  it("does not append the raw description for other series failures", () => {
+    for (const error of [
+      new ApiError("Bad request", {
+        status: 400,
+        code: "bad_request",
+        requestId: "test",
+        description: "Bad request details",
+      }),
+      new ApiError("Server error", {
+        status: 500,
+        code: "internal_error",
+        requestId: "test",
+        description: "Internal",
+      }),
+    ]) {
+      routeState.task = {
+        isPending: false,
+        data: task({ series_id: 5 }),
+        error: null,
+        refetch: vi.fn(),
+      };
+      routeState.deleteError = error;
+
+      renderRoute();
+
+      expect(routeState.scopeProps?.error).toBe(
+        "Не удалось удалить задачи. Попробуйте ещё раз.",
+      );
+    }
   });
 
   it("keeps the singular delete error for a one-off task", () => {
@@ -864,5 +901,35 @@ describe("TaskDetail route", () => {
       target: { kind: "occurrence", seriesId: 7, occurrenceOn: "2026-11-06" },
       nextCompleted: true,
     });
+  });
+
+  it("navigates to the detached task after stopping repetition from an occurrence", () => {
+    routeState.task = {
+      isPending: false,
+      data: occurrenceTask(),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderOccurrenceRoute();
+    routeState.onUpdated?.(task({ id: 99, series_id: null }));
+
+    expect(routeState.navigate).toHaveBeenCalledWith("/tasks/99", {
+      replace: true,
+    });
+  });
+
+  it("keeps the occurrence route for an update that stays in the series", () => {
+    routeState.task = {
+      isPending: false,
+      data: occurrenceTask(),
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderOccurrenceRoute();
+    routeState.onUpdated?.(task({ id: 42, series_id: 7 }));
+
+    expect(routeState.navigate).not.toHaveBeenCalled();
   });
 });

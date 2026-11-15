@@ -118,15 +118,15 @@ export function validateScheduleDraft(
   }
 
   if (draft.deadlineEnabled && draft.repeat === null) {
+    if (!isValidTime(draft.deadlineTime)) {
+      return TIME_ERROR;
+    }
+
     if (draft.allDay) {
       if (draft.deadlineDate < draft.dueDate) {
         return DEADLINE_ERROR;
       }
     } else {
-      if (!isValidTime(draft.deadlineTime)) {
-        return TIME_ERROR;
-      }
-
       const dueAt = zonedDateTimeToIso(draft.dueDate, draft.dueTime, timeZone);
       const deadlineAt = zonedDateTimeToIso(
         draft.deadlineDate,
@@ -155,7 +155,11 @@ export function buildScheduleCreateFields(
     repeat: draft.repeat,
   };
 
-  if (draft.deadlineEnabled && draft.repeat === null) {
+  if (
+    draft.deadlineEnabled &&
+    draft.repeat === null &&
+    isValidTime(draft.deadlineTime)
+  ) {
     fields.deadline_at = zonedDateTimeToIso(
       draft.deadlineDate,
       draft.deadlineTime,
@@ -190,18 +194,22 @@ export function buildScheduleUpdate(
   }
 
   if (repeat === null) {
-    const deadlineAt = draft.deadlineEnabled
-      ? zonedDateTimeToIso(draft.deadlineDate, draft.deadlineTime, timeZone)
-      : null;
-    const currentDeadline = task.deadline_at
-      ? new Date(task.deadline_at).getTime()
-      : null;
-    const nextDeadline = deadlineAt
-      ? new Date(deadlineAt).getTime()
-      : null;
+    if (draft.deadlineEnabled && isValidTime(draft.deadlineTime)) {
+      const deadlineAt = zonedDateTimeToIso(
+        draft.deadlineDate,
+        draft.deadlineTime,
+        timeZone,
+      );
+      const currentDeadline = task.deadline_at
+        ? new Date(task.deadline_at).getTime()
+        : null;
+      const nextDeadline = new Date(deadlineAt).getTime();
 
-    if (currentDeadline !== nextDeadline) {
-      update.deadline_at = deadlineAt;
+      if (currentDeadline !== nextDeadline) {
+        update.deadline_at = deadlineAt;
+      }
+    } else if (!draft.deadlineEnabled && task.deadline_at !== null) {
+      update.deadline_at = null;
     }
   } else if (task.deadline_at !== null) {
     update.deadline_at = null;

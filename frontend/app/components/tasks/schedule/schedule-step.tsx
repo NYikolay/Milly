@@ -21,6 +21,7 @@ import {
   formatZonedToday,
   getDefaultDue,
   isPastTimeForToday,
+  isValidTime,
 } from "~/lib/tasks/date-time";
 import {
   clampRepeatUntil,
@@ -98,7 +99,19 @@ export function ScheduleStep({
   }
 
   function handleAllDayChange(checked: boolean) {
-    onChange({ allDay: checked });
+    if (
+      checked &&
+      value.deadlineEnabled &&
+      !isValidTime(value.deadlineTime)
+    ) {
+      onChange({
+        allDay: true,
+        deadlineTime: getDefaultDue(now, timeZone).time,
+      });
+    } else {
+      onChange({ allDay: checked });
+    }
+
     setIsCalendarOpen(checked);
     onToggleHaptic?.();
   }

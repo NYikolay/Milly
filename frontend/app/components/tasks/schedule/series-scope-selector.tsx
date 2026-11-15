@@ -57,7 +57,6 @@ export function SeriesScopeSelector({
               key={option.value}
               onClick={() => selectSeriesScope(option.value, onChange)}
               role="radio"
-              tabIndex={active ? 0 : -1}
               type="button"
             >
               <span className="min-w-0 whitespace-nowrap">{option.label}</span>
