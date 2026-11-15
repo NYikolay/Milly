@@ -412,6 +412,41 @@ def test_production_rejects_bot_secret_equal_to_jwt_secret() -> None:
         )
 
 
+def test_bot_hmac_secret_is_whitespace_normalized() -> None:
+    """Store a padded bot HMAC secret without surrounding whitespace."""
+    settings = Settings(_env_file=None, bot_hmac_secret="  secret-value\n")
+
+    assert settings.bot_hmac_secret is not None
+    assert settings.bot_hmac_secret.get_secret_value() == "secret-value"
+
+
+@pytest.mark.parametrize(
+    ("secret_field", "secret_value"),
+    [
+        ("auth_jwt_secret", "a" * 32),
+        ("telegram_bot_token", f"123:{'b' * 40}"),
+    ],
+)
+def test_production_reuse_checks_compare_normalized_bot_secret(
+    secret_field: str,
+    secret_value: str,
+) -> None:
+    """Reject a padded bot secret that matches another normalized secret."""
+    settings_kwargs: dict[str, Any] = {
+        "app_env": "production",
+        "telegram_bot_token": "123:token",
+        "auth_jwt_secret": "a" * 32,
+        "bot_hmac_secret": f"  {secret_value}\n",
+    }
+    settings_kwargs[secret_field] = secret_value
+
+    with pytest.raises(
+        ValidationError,
+        match="BOT_HMAC_SECRET must differ from other secrets",
+    ):
+        Settings(_env_file=None, **settings_kwargs)
+
+
 def test_invalid_rate_limit_exempt_network_is_rejected() -> None:
     """Reject rate-limit exemptions that are not valid IP networks."""
     with pytest.raises(ValidationError):

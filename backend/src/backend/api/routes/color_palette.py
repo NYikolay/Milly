@@ -33,7 +33,7 @@ async def read_color_palette(
         and label color selection.
 
     Args:
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Palette service resolving active colors.
 
     Returns:

@@ -13,6 +13,7 @@ from fastapi import Request
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import backend.composition.auth as auth_composition
 import backend.composition.task_management as task_management_composition
 import backend.domain.enums as domain_enums
 from backend.api.deps import (
@@ -479,6 +480,44 @@ async def test_build_bot_request_verifier_builds_hmac_adapter() -> None:
 
     assert isinstance(redis_client, redis.asyncio.Redis)
     assert isinstance(verifier, HmacBotRequestVerifier)
+    await redis_client.aclose()
+
+
+async def test_build_bot_request_verifier_uses_normalized_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pass the stripped bot HMAC secret to the verifier adapter."""
+    captured_secrets: list[str] = []
+
+    class RecordingVerifier:
+        """Verifier double capturing the secret supplied by composition."""
+
+        def __init__(
+            self,
+            *,
+            secret: str,
+            max_clock_skew_seconds: int,
+            nonce_store: object,
+        ) -> None:
+            """Record the composition inputs."""
+            captured_secrets.append(secret)
+
+    monkeypatch.setattr(
+        auth_composition,
+        "HmacBotRequestVerifier",
+        RecordingVerifier,
+    )
+    settings = Settings(
+        _env_file=None,
+        bot_hmac_secret=f"  {'b' * 32}\n",
+        redis_url="redis://localhost:6379/0",
+    )
+
+    redis_client, verifier = build_bot_request_verifier(settings)
+
+    assert captured_secrets == ["b" * 32]
+    assert isinstance(verifier, RecordingVerifier)
+    assert redis_client is not None
     await redis_client.aclose()
 
 

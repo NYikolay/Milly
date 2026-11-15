@@ -58,7 +58,7 @@ async def list_projects(
         colors, and include archived projects on request.
 
     Args:
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Project service resolving summaries.
         query: Archive filter plus ``limit`` and ``cursor`` pagination
             parameters.
@@ -133,7 +133,7 @@ async def create_project(
 
     Args:
         payload: Project creation fields.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Project service performing creation.
 
     Returns:
@@ -177,7 +177,7 @@ async def read_project(
 
     Args:
         project_id: Project identifier.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Project service resolving the project.
 
     Returns:
@@ -216,7 +216,7 @@ async def update_project(
     Args:
         project_id: Project identifier.
         payload: Partial project update fields.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Project service performing the update.
 
     Returns:
@@ -258,7 +258,7 @@ async def archive_project(
 
     Args:
         project_id: Project identifier.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Project service performing the archive.
 
     Returns:
@@ -296,7 +296,7 @@ async def unarchive_project(
 
     Args:
         project_id: Project identifier.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Project service performing the unarchive.
 
     Returns:
@@ -335,7 +335,7 @@ async def delete_project(
 
     Args:
         project_id: Project identifier.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Project service performing the deletion.
 
     Returns:

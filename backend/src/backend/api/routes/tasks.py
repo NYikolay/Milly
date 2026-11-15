@@ -85,7 +85,7 @@ async def list_tasks(
         recurrence, repeat period, and text.
 
     Args:
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Task service resolving filtered details.
         filters: Task-list filters plus ``limit`` and ``cursor`` pagination
             parameters.
@@ -155,7 +155,7 @@ async def read_today_progress(
         of them are already completed.
 
     Args:
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Task service resolving today's counts.
 
     Returns:
@@ -200,7 +200,7 @@ async def create_task(
 
     Args:
         payload: Task creation fields, including optional repeat.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Task service performing creation.
 
     Returns:
@@ -257,7 +257,7 @@ async def read_task(
 
     Args:
         task_id: Task identifier.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Task service resolving the task.
 
     Returns:
@@ -297,7 +297,7 @@ async def update_task(
     Args:
         task_id: Task identifier.
         payload: Partial task update fields.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Task mutation service performing the update.
         scope: Edit scope query parameter; required for a series occurrence
             and never read from the request body.
@@ -346,7 +346,7 @@ async def complete_task(
 
     Args:
         task_id: Task identifier.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Task service performing completion.
 
     Returns:
@@ -384,7 +384,7 @@ async def uncomplete_task(
 
     Args:
         task_id: Task identifier.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Task mutation service performing the reopen.
 
     Returns:
@@ -426,7 +426,7 @@ async def delete_task(
 
     Args:
         task_id: Task identifier.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Task mutation service performing the deletion.
         scope: Deletion scope query parameter; required for a series
             occurrence.

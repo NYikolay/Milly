@@ -41,7 +41,7 @@ async def list_labels(
         management.
 
     Args:
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Label service listing owned labels.
         palette_service: Palette service resolving label colors.
 
@@ -86,7 +86,7 @@ async def create_label(
 
     Args:
         payload: Label creation fields.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Label service performing creation.
         palette_service: Palette service resolving the stored color.
 
@@ -133,7 +133,7 @@ async def update_label(
     Args:
         label_id: Label identifier.
         payload: Partial label update fields.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Label service performing the update.
         palette_service: Palette service resolving the stored color.
 
@@ -175,7 +175,7 @@ async def delete_label(
 
     Args:
         label_id: Label identifier.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Label service performing the deletion.
 
     Returns:

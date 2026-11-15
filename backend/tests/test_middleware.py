@@ -296,6 +296,38 @@ async def test_rate_limit_skips_exempt_cidr_but_limits_other_ips() -> None:
         assert (await limited.get("/_test/exempt-cidr")).status_code == 429
 
 
+async def test_rate_limit_ignores_forwarded_for_header() -> None:
+    """Ignore ``X-Forwarded-For`` when choosing the rate-limit bucket."""
+    app = create_app(
+        Settings(
+            _env_file=None,
+            rate_limit_requests=1,
+            rate_limit_window_seconds=60,
+            rate_limit_exempt_networks=["192.0.2.10"],
+            log_json=False,
+        )
+    )
+
+    async def handler() -> dict[str, str]:
+        """Return a successful response."""
+        return {"status": "ok"}
+
+    app.add_api_route("/_test/forwarded", handler, methods=["GET"])
+    transport = ASGITransport(app=app, client=("198.51.100.7", 1000))
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        first = await client.get(
+            "/_test/forwarded",
+            headers={"X-Forwarded-For": "192.0.2.10"},
+        )
+        second = await client.get(
+            "/_test/forwarded",
+            headers={"X-Forwarded-For": "192.0.2.10"},
+        )
+
+    assert first.status_code == 200
+    assert second.status_code == 429
+
+
 async def test_rate_limit_can_be_disabled() -> None:
     """Forward all requests when rate limiting is disabled."""
     app = create_app(

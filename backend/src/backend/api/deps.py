@@ -427,6 +427,8 @@ async def _principal_from_bot(request: Request, service: AuthService) -> Request
         ServiceUnavailableError: If the replay store is unreachable.
 
     Notes:
+        - Missing bot configuration is reported before any header parsing, so
+          an unconfigured deployment always returns ``auth_not_configured``.
         - The exact request body is read before verification and hashed with
           SHA-256; Starlette caches it for the route.
         - The raw path and query string are passed byte-for-byte after
@@ -435,21 +437,36 @@ async def _principal_from_bot(request: Request, service: AuthService) -> Request
           ``user_id`` after a successful lookup.
         - Signatures, bodies, nonces, and the shared secret are never logged.
     """
-    telegram_id = _parse_bot_number(
-        request.headers.get("x-bot-telegram-id"),
-        minimum=1,
-        maximum=_MAX_TELEGRAM_ID,
-        max_digits=19,
-    )
-    timestamp = _parse_bot_number(
-        request.headers.get("x-bot-timestamp"),
-        minimum=0,
-        maximum=10**_MAX_TIMESTAMP_DIGITS - 1,
-        max_digits=_MAX_TIMESTAMP_DIGITS,
-    )
     verifier = request.app.state.bot_request_verifier
     if verifier is None:
         raise AuthNotConfiguredError()
+    try:
+        telegram_id = _parse_bot_number(
+            request.headers.get("x-bot-telegram-id"),
+            minimum=1,
+            maximum=_MAX_TELEGRAM_ID,
+            max_digits=19,
+        )
+    except BotAuthenticationError:
+        logger.warning(
+            "auth.bot_request.rejected",
+            reason="malformed_headers",
+        )
+        raise
+    try:
+        timestamp = _parse_bot_number(
+            request.headers.get("x-bot-timestamp"),
+            minimum=0,
+            maximum=10**_MAX_TIMESTAMP_DIGITS - 1,
+            max_digits=_MAX_TIMESTAMP_DIGITS,
+        )
+    except BotAuthenticationError:
+        logger.warning(
+            "auth.bot_request.rejected",
+            reason="malformed_headers",
+            telegram_id=telegram_id,
+        )
+        raise
     body = await request.body()
     body_sha256 = hashlib.sha256(body).hexdigest()
     raw_path = request.scope.get("raw_path", request.url.path.encode()).decode("latin-1")
@@ -538,7 +555,7 @@ async def get_current_access(
     if not all(present):
         logger.warning(
             "auth.bot_request.rejected",
-            reason="malformed_headers",
+            reason="missing_headers",
         )
         raise BotAuthenticationError("Authentication required")
     return await _principal_from_bot(request, service)

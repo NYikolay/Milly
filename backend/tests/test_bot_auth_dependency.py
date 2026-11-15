@@ -313,7 +313,7 @@ async def test_incomplete_bot_headers_are_401(
     headers: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Reject a partial set of bot headers as a malformed bot request."""
+    """Reject a partial set of bot headers as a missing-header request."""
     recorder = LogRecorder()
     monkeypatch.setattr(deps, "logger", recorder)
     settings = make_settings()
@@ -333,7 +333,46 @@ async def test_incomplete_bot_headers_are_401(
         (
             "warning",
             "auth.bot_request.rejected",
-            {"reason": "malformed_headers"},
+            {"reason": "missing_headers"},
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("header", "expected_fields"),
+    [
+        ("X-Bot-Telegram-Id", {}),
+        ("X-Bot-Timestamp", {"telegram_id": TELEGRAM_ID}),
+    ],
+)
+async def test_malformed_bot_numeric_header_is_logged(
+    header: str,
+    expected_fields: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Log malformed numeric headers and the parsed Telegram id when available."""
+    recorder = LogRecorder()
+    monkeypatch.setattr(deps, "logger", recorder)
+    settings = make_settings()
+    fake_verifier = FakeBotVerifier(
+        BotPrincipal(telegram_id=TELEGRAM_ID, nonce=NONCE, timestamp=TIMESTAMP)
+    )
+    app, _ = make_test_app(settings, user=make_user(), verifier=fake_verifier)
+    headers = {**bot_headers(), header: "not-a-number"}
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/_test/principal", headers=headers)
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
+    assert response.headers["www-authenticate"] == "HMAC"
+    assert fake_verifier.calls == []
+    assert recorder.calls == [
+        (
+            "warning",
+            "auth.bot_request.rejected",
+            {"reason": "malformed_headers", **expected_fields},
         )
     ]
 
@@ -382,6 +421,24 @@ async def test_missing_bot_verifier_is_503() -> None:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.get("/_test/principal", headers=bot_headers())
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "auth_not_configured"
+
+
+async def test_malformed_bot_headers_without_verifier_are_503() -> None:
+    """Check bot configuration before parsing complete but malformed headers."""
+    settings = make_settings()
+    app, _ = make_test_app(settings, user=make_user(), verifier=None)
+    headers = {
+        **bot_headers(),
+        "X-Bot-Telegram-Id": "not-a-number",
+        "X-Bot-Timestamp": "not-a-number",
+    }
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/_test/principal", headers=headers)
 
     assert response.status_code == 503
     assert response.json()["code"] == "auth_not_configured"

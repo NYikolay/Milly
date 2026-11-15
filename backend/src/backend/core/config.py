@@ -79,6 +79,31 @@ class Settings(BaseSettings):
     admin_password: SecretStr | None = None
     admin_session_max_age_seconds: int = Field(default=43_200, gt=0)
 
+    @field_validator("bot_hmac_secret", mode="before")
+    @classmethod
+    def normalize_bot_hmac_secret(cls, value: object) -> object:
+        """
+        Normalize the bot HMAC secret.
+
+        Purpose:
+            Trim surrounding whitespace so the backend and bot sign with the
+            same key, and treat an empty secret as not configured.
+
+        Args:
+            value: Raw field value to normalize.
+
+        Returns:
+            object: The trimmed string, ``None`` for an empty secret, or the
+                value unchanged when it is neither a string nor a
+                ``SecretStr``.
+        """
+        if isinstance(value, SecretStr):
+            value = value.get_secret_value()
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+        return value
+
     @field_validator("database_url", "direct_database_url")
     @classmethod
     def validate_asyncpg_url(cls, value: str) -> str:
@@ -160,13 +185,15 @@ class Settings(BaseSettings):
                 raise ValueError("TELEGRAM_BOT_TOKEN must be a real bot token in production")
 
             jwt_secret = (
-                self.auth_jwt_secret.get_secret_value() if self.auth_jwt_secret is not None else ""
+                self.auth_jwt_secret.get_secret_value().strip()
+                if self.auth_jwt_secret is not None
+                else ""
             )
-            if len(jwt_secret.strip()) < 32 or "change-me" in jwt_secret.lower():
+            if len(jwt_secret) < 32 or "change-me" in jwt_secret.lower():
                 raise ValueError("AUTH_JWT_SECRET must be a strong secret in production")
             if self.bot_hmac_secret is not None:
                 bot_secret = self.bot_hmac_secret.get_secret_value()
-                if len(bot_secret.strip()) < 32 or "change-me" in bot_secret.lower():
+                if len(bot_secret) < 32 or "change-me" in bot_secret.lower():
                     raise ValueError("BOT_HMAC_SECRET must be a strong secret in production")
                 if bot_secret in (jwt_secret, bot_token):
                     raise ValueError("BOT_HMAC_SECRET must differ from other secrets")

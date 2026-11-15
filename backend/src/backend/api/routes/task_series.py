@@ -125,7 +125,7 @@ async def list_series(
         reminders.
 
     Args:
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Series service resolving details.
 
     Returns:
@@ -160,7 +160,7 @@ async def read_series(
 
     Args:
         series_id: Series identifier.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Series service resolving the detail.
 
     Returns:
@@ -198,7 +198,7 @@ async def update_series(
     Args:
         series_id: Series identifier.
         payload: Partial series update fields.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Series service performing the update.
 
     Returns:
@@ -245,7 +245,7 @@ async def delete_series(
 
     Args:
         series_id: Series identifier.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Series service performing the deletion.
 
     Returns:
@@ -288,7 +288,7 @@ async def read_occurrence(
     Args:
         series_id: Series identifier.
         occurrence_on: Original occurrence date on the recurrence grid.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Occurrence service resolving the detail.
 
     Returns:
@@ -329,7 +329,7 @@ async def complete_occurrence(
     Args:
         series_id: Series identifier.
         occurrence_on: Original occurrence date on the recurrence grid.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Occurrence service performing completion.
 
     Returns:
@@ -373,7 +373,7 @@ async def update_occurrence(
         series_id: Series identifier.
         occurrence_on: Original occurrence date on the recurrence grid.
         payload: Partial occurrence update fields.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Occurrence service performing the update.
         scope: Edit scope query parameter; required for every occurrence.
 
@@ -429,7 +429,7 @@ async def delete_occurrence(
     Args:
         series_id: Series identifier.
         occurrence_on: Original occurrence date on the recurrence grid.
-        claims: Verified access-token claims.
+        claims: Verified request principal.
         service: Occurrence service performing the deletion.
         scope: Deletion scope query parameter; required for every occurrence.
 
