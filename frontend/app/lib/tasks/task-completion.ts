@@ -2,12 +2,17 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import { PROJECTS_QUERY_KEY } from "~/lib/projects/projects-query";
 
+import type { TaskTarget } from "./task-target";
 import { isPastDueUncompleteError } from "./task-reactivation";
-import { completeTask, uncompleteTask } from "./tasks-api";
+import {
+  completeTask,
+  completeTaskOccurrence,
+  uncompleteTask,
+} from "./tasks-api";
 import type { TaskResponse } from "./types";
 
 export interface TaskCompletionVariables {
-  taskId: number;
+  target: TaskTarget;
   nextCompleted: boolean;
 }
 
@@ -38,9 +43,13 @@ export interface CreateTaskCompletionMutationOptionsParams<TData> {
   queryClient: QueryClient;
   haptics: TaskCompletionHaptics;
   queryKey: QueryKey;
+  findTask: (
+    data: TData | undefined,
+    target: TaskTarget,
+  ) => TaskResponse | undefined;
   applyOptimistic: (
     data: TData | undefined,
-    taskId: number,
+    target: TaskTarget,
     completedAt: string | null,
   ) => TData | undefined;
   applySuccess: (
@@ -50,18 +59,50 @@ export interface CreateTaskCompletionMutationOptionsParams<TData> {
   onPastDueError?: () => void;
 }
 
+export const UNCOMPLETE_VIRTUAL_TASK_ERROR =
+  "Cannot uncomplete a virtual task";
+
+export function completeTaskTarget(
+  target: TaskTarget,
+): Promise<TaskResponse> {
+  return target.kind === "task"
+    ? completeTask(target.taskId)
+    : completeTaskOccurrence(target.seriesId, target.occurrenceOn);
+}
+
+export function uncompleteTaskTarget(
+  target: TaskTarget,
+  task: Pick<TaskResponse, "id"> | undefined,
+): Promise<TaskResponse> {
+  if (task !== undefined && task.id !== null) {
+    return uncompleteTask(task.id);
+  }
+
+  if (target.kind === "task") {
+    return uncompleteTask(target.taskId);
+  }
+
+  return Promise.reject(new Error(UNCOMPLETE_VIRTUAL_TASK_ERROR));
+}
+
 export function createTaskCompletionMutationOptions<TData>({
   queryClient,
   haptics,
   queryKey,
+  findTask,
   applyOptimistic,
   applySuccess,
   onPastDueError,
 }: CreateTaskCompletionMutationOptionsParams<TData>): TaskCompletionMutationOptions<TData> {
   return {
-    mutationFn: ({ taskId, nextCompleted }) =>
-      nextCompleted ? completeTask(taskId) : uncompleteTask(taskId),
-    onMutate: async ({ taskId, nextCompleted }) => {
+    mutationFn: ({ target, nextCompleted }) =>
+      nextCompleted
+        ? completeTaskTarget(target)
+        : uncompleteTaskTarget(
+            target,
+            findTask(queryClient.getQueryData<TData>(queryKey), target),
+          ),
+    onMutate: async ({ target, nextCompleted }) => {
       haptics.selection();
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<TData>(queryKey);
@@ -69,7 +110,7 @@ export function createTaskCompletionMutationOptions<TData>({
       queryClient.setQueryData<TData>(queryKey, (data) =>
         applyOptimistic(
           data,
-          taskId,
+          target,
           nextCompleted ? new Date().toISOString() : null,
         ),
       );

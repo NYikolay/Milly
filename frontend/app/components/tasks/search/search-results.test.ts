@@ -56,7 +56,7 @@ function render(
       projects: [],
       timeZone: TIME_ZONE,
       now: NOW,
-      pendingTaskId: null,
+      pendingTaskKey: null,
       completionError: null,
       onToggleTask: () => {},
       onOpenTask: () => {},
@@ -138,5 +138,32 @@ describe("SearchResults", () => {
     });
 
     expect(html).toContain('aria-label="Открыть задачу: Открыть меня"');
+  });
+
+  it("marks a virtual occurrence pending by its task key", () => {
+    const html = render({
+      tasks: [
+        task({
+          id: null,
+          series_id: 7,
+          occurrence_on: DATE,
+          title: "Виртуальная",
+        }),
+        task({ id: 2, title: "Обычная" }),
+      ],
+      pendingTaskKey: `occurrence:7:${DATE}`,
+    });
+
+    expect(html.match(/aria-busy="true"/g)?.length).toBe(1);
+    expect(html.match(/role="checkbox"/g)?.length).toBe(2);
+  });
+
+  it("renders an all-day task without a time", () => {
+    const html = render({
+      tasks: [task({ id: 1, all_day: true })],
+    });
+
+    expect(html).toContain("· Весь день");
+    expect(html).not.toContain("· 11:00");
   });
 });

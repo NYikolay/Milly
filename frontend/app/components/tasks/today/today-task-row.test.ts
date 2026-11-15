@@ -184,6 +184,41 @@ describe("TodayTaskRow", () => {
     },
   );
 
+  it("renders «Весь день» instead of the time for an all-day task", () => {
+    const html = render({ task: task({ all_day: true }) });
+
+    expect(html).toContain('text-app-text-secondary">· Весь день');
+    expect(html).not.toContain("· 11:00");
+  });
+
+  it("keeps the time color for an all-day urgent-important task", () => {
+    const html = render({
+      task: task({ all_day: true, priority: "urgent_important" }),
+    });
+
+    expect(html).toContain('text-app-accent">· Весь день');
+  });
+
+  it("renders the repeat icon when repeat is set without a series", () => {
+    const html = render({
+      task: task({
+        series_id: null,
+        repeat: { period: "week", interval: 1, end: { type: "never" } },
+      }),
+    });
+
+    expect(html).toContain("repeat.svg");
+    expect(html).toContain('aria-label="Регулярная задача"');
+  });
+
+  it("marks a pending row as busy", () => {
+    const html = render({ isPending: true });
+
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("opacity-50");
+    expect(html).toContain("disabled");
+  });
+
   it("renders a bottom border only for non-last rows", () => {
     const bordered = render({ isLast: false });
     const last = render({ isLast: true });
@@ -194,15 +229,15 @@ describe("TodayTaskRow", () => {
     expect(last).not.toMatch(/border-b(?!-)/);
   });
 
-  it("renders the recurring icon based on series_id", () => {
+  it("renders the recurring icon based on series_id or repeat", () => {
     const withSeries = render({ task: task({ series_id: 55 }) });
-    const withoutSeries = render({
-      task: task({ series_id: null, recurrence: "regular" }),
+    const withoutRecurrence = render({
+      task: task({ series_id: null, recurrence: "regular", repeat: null }),
     });
 
     expect(withSeries).toContain("repeat.svg");
     expect(withSeries).toContain('aria-label="Регулярная задача"');
-    expect(withoutSeries).not.toContain("repeat.svg");
+    expect(withoutRecurrence).not.toContain("repeat.svg");
   });
 
   it("stretches the divider to the bottom of the row", () => {

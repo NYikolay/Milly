@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { TodayTaskRow } from "~/components/tasks/today/today-task-row";
 import type { ProjectResponse } from "~/lib/projects/types";
 import { formatNumericDate } from "~/lib/tasks/date-time";
+import { taskKey } from "~/lib/tasks/task-target";
 import type { TaskResponse } from "~/lib/tasks/types";
 
 import { SearchEmptyCard } from "./search-empty-card";
@@ -13,7 +14,7 @@ export interface SearchResultsProps {
   projects: ProjectResponse[];
   timeZone: string;
   now: Date;
-  pendingTaskId: number | null;
+  pendingTaskKey: string | null;
   completionError: string | null;
   onToggleTask: (task: TaskResponse, nextCompleted: boolean) => void;
   onOpenTask: (task: TaskResponse) => void;
@@ -25,7 +26,7 @@ export function SearchResults({
   projects,
   timeZone,
   now,
-  pendingTaskId,
+  pendingTaskKey,
   completionError,
   onToggleTask,
   onOpenTask,
@@ -57,23 +58,27 @@ export function SearchResults({
         <SearchEmptyCard />
       ) : (
         <ul className="rounded-[20px] bg-app-card px-[15px] py-[15px]">
-          {tasks.map((task, index) => (
-            <TodayTaskRow
-              isLast={index === tasks.length - 1}
-              isPending={pendingTaskId === task.id}
-              key={task.id}
-              now={now}
-              onOpen={onOpenTask}
-              onToggle={onToggleTask}
-              project={
-                task.project_id === null
-                  ? undefined
-                  : projectsById.get(task.project_id)
-              }
-              task={task}
-              timeZone={timeZone}
-            />
-          ))}
+          {tasks.map((task, index) => {
+            const key = taskKey(task);
+
+            return (
+              <TodayTaskRow
+                isLast={index === tasks.length - 1}
+                isPending={pendingTaskKey === key}
+                key={key}
+                now={now}
+                onOpen={onOpenTask}
+                onToggle={onToggleTask}
+                project={
+                  task.project_id === null
+                    ? undefined
+                    : projectsById.get(task.project_id)
+                }
+                task={task}
+                timeZone={timeZone}
+              />
+            );
+          })}
         </ul>
       )}
     </section>

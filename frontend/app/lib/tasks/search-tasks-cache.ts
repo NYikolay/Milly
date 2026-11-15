@@ -1,9 +1,14 @@
-import { applyCompletionFields, hasCompletionChanged } from "./completion-cache";
+import {
+  applyCompletionFields,
+  hasCompletionChanged,
+  sameTaskTarget,
+} from "./completion-cache";
 import {
   canonicalizeSearchFilters,
   searchFiltersFingerprint,
   type SearchTaskFilters,
 } from "./search-filters";
+import type { TaskTarget } from "./task-target";
 import type { TaskListResponse } from "./types";
 
 export function searchTasksQueryKey(
@@ -24,12 +29,12 @@ export function searchTasksQueryKey(
 
 export function applySearchTaskCompletion(
   data: TaskListResponse | undefined,
-  taskId: number,
+  target: TaskTarget,
   completedAt: string | null,
 ): TaskListResponse | undefined {
   if (!data) return data;
 
-  const current = data.items.find((task) => task.id === taskId);
+  const current = data.items.find((task) => sameTaskTarget(task, target));
 
   if (!current) return data;
 
@@ -38,7 +43,9 @@ export function applySearchTaskCompletion(
   return {
     ...data,
     items: data.items.map((task) =>
-      task.id === taskId ? applyCompletionFields(task, completedAt) : task,
+      sameTaskTarget(task, target)
+        ? applyCompletionFields(task, completedAt)
+        : task,
     ),
   };
 }

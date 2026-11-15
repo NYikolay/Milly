@@ -5,6 +5,7 @@ import {
   applySearchTaskCompletion,
   searchTasksQueryKey,
 } from "./search-tasks-cache";
+import type { TaskTarget } from "./task-target";
 import type { TaskListResponse, TaskResponse } from "./types";
 
 function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
@@ -37,7 +38,22 @@ function data(): TaskListResponse {
   };
 }
 
+function virtualData(): TaskListResponse {
+  return {
+    items: [
+      task({ id: null, series_id: 7, occurrence_on: "2026-11-06" }),
+      task({ id: 2 }),
+    ],
+    next_cursor: "next-page",
+  };
+}
+
 const TODAY = "2026-11-08";
+const OCCURRENCE_TARGET: TaskTarget = {
+  kind: "occurrence",
+  seriesId: 7,
+  occurrenceOn: "2026-11-06",
+};
 
 describe("searchTasksQueryKey", () => {
   it("keeps the search key under the tasks prefix", () => {
@@ -92,29 +108,54 @@ describe("searchTasksQueryKey", () => {
 });
 
 describe("applySearchTaskCompletion", () => {
-  it("completes a task and preserves the cursor", () => {
+  it("completes a persisted task and preserves the cursor", () => {
     const next = applySearchTaskCompletion(
       data(),
-      1,
+      { kind: "task", taskId: 1 },
       "2026-11-06T10:00:00.000Z",
     );
 
     expect(next?.items[0].completed_at).toBe("2026-11-06T10:00:00.000Z");
     expect(next?.items[0].updated_at).toBe("2026-11-06T10:00:00.000Z");
+    expect(next?.items[1].completed_at).toBe("2026-11-06T09:00:00.000Z");
     expect(next?.next_cursor).toBe("next-page");
   });
 
-  it("uncompletes a task", () => {
+  it("uncompletes a persisted task", () => {
     expect(
-      applySearchTaskCompletion(data(), 2, null)?.items[1].completed_at,
+      applySearchTaskCompletion(data(), { kind: "task", taskId: 2 }, null)
+        ?.items[1].completed_at,
     ).toBeNull();
+  });
+
+  it("completes a virtual occurrence without changing identity", () => {
+    const next = applySearchTaskCompletion(
+      virtualData(),
+      OCCURRENCE_TARGET,
+      "2026-11-06T10:00:00.000Z",
+    );
+
+    expect(next?.items[0].id).toBeNull();
+    expect(next?.items[0].completed_at).toBe("2026-11-06T10:00:00.000Z");
+    expect(next?.items[1].completed_at).toBeNull();
+    expect(next?.next_cursor).toBe("next-page");
   });
 
   it("returns the same data for unknown tasks and no-op transitions", () => {
     const unchanged = data();
 
-    expect(applySearchTaskCompletion(unchanged, 99, null)).toBe(unchanged);
-    expect(applySearchTaskCompletion(unchanged, 1, null)).toBe(unchanged);
-    expect(applySearchTaskCompletion(undefined, 1, null)).toBeUndefined();
+    expect(
+      applySearchTaskCompletion(unchanged, { kind: "task", taskId: 99 }, null),
+    ).toBe(unchanged);
+    expect(
+      applySearchTaskCompletion(unchanged, { kind: "task", taskId: 1 }, null),
+    ).toBe(unchanged);
+    expect(
+      applySearchTaskCompletion(
+        undefined,
+        { kind: "task", taskId: 1 },
+        null,
+      ),
+    ).toBeUndefined();
   });
 });

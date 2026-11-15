@@ -1,4 +1,6 @@
+import { taskKeyForTarget } from "./completion-cache";
 import { isPastDueUncompleteError } from "./task-reactivation";
+import type { TaskTarget } from "./task-target";
 
 export const TASK_COMPLETION_ERROR =
   "Не удалось обновить задачу. Попробуйте ещё раз.";
@@ -6,15 +8,15 @@ export const TASK_COMPLETION_ERROR =
 export interface CompletionMutationView {
   isPending: boolean;
   isError: boolean;
-  variables?: { taskId: number };
+  variables?: { target: TaskTarget };
   error?: unknown;
 }
 
-export function getPendingTaskId(
+export function getPendingTaskKey(
   mutation: CompletionMutationView,
-): number | null {
-  return mutation.isPending
-    ? (mutation.variables?.taskId ?? null)
+): string | null {
+  return mutation.isPending && mutation.variables !== undefined
+    ? taskKeyForTarget(mutation.variables.target)
     : null;
 }
 

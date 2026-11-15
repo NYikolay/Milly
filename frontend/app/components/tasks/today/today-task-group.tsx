@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 
 import type { ProjectResponse } from "~/lib/projects/types";
 import { getVisibleTasks } from "~/lib/tasks/today-tasks";
+import { taskKey } from "~/lib/tasks/task-target";
 import type { TaskResponse } from "~/lib/tasks/types";
 
 import { TodayTaskRow } from "./today-task-row";
@@ -16,7 +17,7 @@ export interface TodayTaskGroupProps {
   projectsById: ReadonlyMap<number, ProjectResponse>;
   timeZone: string;
   now: Date;
-  pendingTaskId: number | null;
+  pendingTaskKey: string | null;
   onToggleTask: (task: TaskResponse, nextCompleted: boolean) => void;
   onOpenTask: (task: TaskResponse) => void;
 }
@@ -31,7 +32,7 @@ export function TodayTaskGroup({
   projectsById,
   timeZone,
   now,
-  pendingTaskId,
+  pendingTaskKey,
   onToggleTask,
   onOpenTask,
 }: TodayTaskGroupProps): ReactElement {
@@ -61,23 +62,27 @@ export function TodayTaskGroup({
         id={`${id}-list`}
       >
         {getVisibleTasks(tasks, previewLimit, expanded).map(
-          (task, index, visible) => (
-            <TodayTaskRow
-              isLast={index === visible.length - 1}
-              isPending={pendingTaskId === task.id}
-              key={task.id}
-              now={now}
-              onOpen={onOpenTask}
-              onToggle={onToggleTask}
-              project={
-                task.project_id === null
-                  ? undefined
-                  : projectsById.get(task.project_id)
-              }
-              task={task}
-              timeZone={timeZone}
-            />
-          ),
+          (task, index, visible) => {
+            const key = taskKey(task);
+
+            return (
+              <TodayTaskRow
+                isLast={index === visible.length - 1}
+                isPending={pendingTaskKey === key}
+                key={key}
+                now={now}
+                onOpen={onOpenTask}
+                onToggle={onToggleTask}
+                project={
+                  task.project_id === null
+                    ? undefined
+                    : projectsById.get(task.project_id)
+                }
+                task={task}
+                timeZone={timeZone}
+              />
+            );
+          },
         )}
       </ul>
     </section>

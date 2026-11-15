@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { TaskTarget } from "./task-target";
 import {
   applyTaskCompletion,
   todayProgressQueryKey,
@@ -35,6 +36,22 @@ const data: TodayTasksData = {
   progress: { total: 2, completed: 1, remaining: 1 },
 };
 
+const OCCURRENCE_TARGET: TaskTarget = {
+  kind: "occurrence",
+  seriesId: 7,
+  occurrenceOn: "2026-11-06",
+};
+
+function virtualData(): TodayTasksData {
+  return {
+    tasks: [
+      task({ id: null, series_id: 7, occurrence_on: "2026-11-06" }),
+      task({ id: 2 }),
+    ],
+    progress: { total: 2, completed: 0, remaining: 2 },
+  };
+}
+
 describe("todayProgressQueryKey", () => {
   it("stays under the tasks query prefix so invalidations refresh the card", () => {
     const key = todayProgressQueryKey("Europe/Moscow", "2026-11-06");
@@ -51,10 +68,10 @@ describe("todayProgressQueryKey", () => {
 });
 
 describe("applyTaskCompletion", () => {
-  it("completes a task and increments progress", () => {
+  it("completes a persisted task and increments progress", () => {
     const next = applyTaskCompletion(
       data,
-      1,
+      { kind: "task", taskId: 1 },
       "2026-11-06T10:00:00.000Z",
     );
 
@@ -66,8 +83,8 @@ describe("applyTaskCompletion", () => {
     });
   });
 
-  it("uncompletes a task and decrements progress", () => {
-    const next = applyTaskCompletion(data, 2, null);
+  it("uncompletes a persisted task and decrements progress", () => {
+    const next = applyTaskCompletion(data, { kind: "task", taskId: 2 }, null);
 
     expect(next?.tasks[1].completed_at).toBeNull();
     expect(next?.progress).toEqual({
@@ -77,9 +94,53 @@ describe("applyTaskCompletion", () => {
     });
   });
 
+  it("completes a virtual occurrence by its series and date", () => {
+    const next = applyTaskCompletion(
+      virtualData(),
+      OCCURRENCE_TARGET,
+      "2026-11-06T10:00:00.000Z",
+    );
+
+    expect(next?.tasks[0].id).toBeNull();
+    expect(next?.tasks[0].completed_at).toBe("2026-11-06T10:00:00.000Z");
+    expect(next?.tasks[1].completed_at).toBeNull();
+    expect(next?.progress).toEqual({
+      total: 2,
+      completed: 1,
+      remaining: 1,
+    });
+  });
+
+  it("falls back to series and occurrence for a persisted occurrence entry", () => {
+    const persistedOccurrence = task({
+      id: 42,
+      series_id: 7,
+      occurrence_on: "2026-11-06",
+    });
+    const withOccurrence: TodayTasksData = {
+      tasks: [persistedOccurrence],
+      progress: { total: 1, completed: 0, remaining: 1 },
+    };
+
+    const next = applyTaskCompletion(
+      withOccurrence,
+      OCCURRENCE_TARGET,
+      "2026-11-06T10:00:00.000Z",
+    );
+
+    expect(next?.tasks[0].completed_at).toBe("2026-11-06T10:00:00.000Z");
+    expect(next?.progress.completed).toBe(1);
+  });
+
   it("returns the same data for unknown tasks and no-op transitions", () => {
-    expect(applyTaskCompletion(data, 99, null)).toBe(data);
-    expect(applyTaskCompletion(data, 1, null)).toBe(data);
-    expect(applyTaskCompletion(undefined, 1, null)).toBeUndefined();
+    expect(
+      applyTaskCompletion(data, { kind: "task", taskId: 99 }, null),
+    ).toBe(data);
+    expect(
+      applyTaskCompletion(data, { kind: "task", taskId: 1 }, null),
+    ).toBe(data);
+    expect(
+      applyTaskCompletion(undefined, { kind: "task", taskId: 1 }, null),
+    ).toBeUndefined();
   });
 });

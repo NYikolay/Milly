@@ -82,7 +82,7 @@ function renderView(
       projects: [],
       expanded: { planned: false, completed: false },
       onToggleExpanded: () => {},
-      pendingTaskId: null,
+      pendingTaskKey: null,
       completionError: null,
       onToggleTask: () => {},
       onOpenTask: () => {},
@@ -194,6 +194,23 @@ describe("TodayTasksView", () => {
     });
 
     expect(html).toContain('aria-label="Открыть задачу: Открыть меня"');
+  });
+
+  it("marks a virtual occurrence row pending by its task key", () => {
+    const html = renderView({
+      tasks: [
+        task({
+          id: null,
+          series_id: 7,
+          occurrence_on: "2026-11-05",
+          title: "Виртуальная",
+        }),
+      ],
+      progress: progress(1, 0),
+      pendingTaskKey: "occurrence:7:2026-11-05",
+    });
+
+    expect(html.match(/aria-busy="true"/g)?.length).toBe(1);
   });
 });
 
