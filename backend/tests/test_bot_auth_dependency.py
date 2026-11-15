@@ -338,6 +338,25 @@ async def test_incomplete_bot_headers_are_401(
     ]
 
 
+async def test_oversized_bot_telegram_id_is_401() -> None:
+    """Reject an overlong Telegram id header instead of failing with a 500."""
+    settings = make_settings()
+    fake_verifier = FakeBotVerifier(
+        BotPrincipal(telegram_id=TELEGRAM_ID, nonce=NONCE, timestamp=TIMESTAMP)
+    )
+    app, _ = make_test_app(settings, user=make_user(), verifier=fake_verifier)
+    headers = {**bot_headers(), "X-Bot-Telegram-Id": "1" * 4301}
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/_test/principal", headers=headers)
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
+    assert response.headers["www-authenticate"] == "HMAC"
+    assert fake_verifier.calls == []
+
+
 async def test_missing_credentials_are_401(monkeypatch: pytest.MonkeyPatch) -> None:
     """Reject a request without any credentials using the Bearer challenge."""
     recorder = LogRecorder()

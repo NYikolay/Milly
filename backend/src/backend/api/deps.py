@@ -439,6 +439,7 @@ async def _principal_from_bot(request: Request, service: AuthService) -> Request
         request.headers.get("x-bot-telegram-id"),
         minimum=1,
         maximum=_MAX_TELEGRAM_ID,
+        max_digits=19,
     )
     timestamp = _parse_bot_number(
         request.headers.get("x-bot-timestamp"),
