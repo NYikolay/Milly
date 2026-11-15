@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Literal
 
 from backend.domain.entities import TelegramProfile, User
 
@@ -62,6 +63,24 @@ class TelegramIdentity:
 
     user: User
     profile: TelegramProfile
+
+
+@dataclass(frozen=True)
+class RequestPrincipal:
+    """Authenticated request identity resolved from a JWT or signed bot request."""
+
+    user_id: int
+    telegram_id: int
+    auth_method: Literal["jwt", "bot_hmac"]
+
+
+@dataclass(frozen=True)
+class BotPrincipal:
+    """Verified bot signature data before the user lookup."""
+
+    telegram_id: int
+    nonce: str
+    timestamp: int
 
 
 @dataclass(frozen=True)

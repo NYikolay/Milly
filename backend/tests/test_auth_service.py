@@ -586,6 +586,35 @@ async def test_get_user_delegates_to_repository() -> None:
     assert repository.events == [("get_user_with_profile", 7)]
 
 
+async def test_get_user_by_telegram_id_returns_existing_user() -> None:
+    user = User(id=7)
+    profile = TelegramProfile(
+        id=8,
+        user_id=7,
+        telegram_id=123,
+        first_name="Ivan",
+        is_premium=False,
+    )
+    identity = TelegramIdentity(user=user, profile=profile)
+    repository = FakeAuthRepository(identity=identity)
+    service = make_service(repository)
+
+    result = await service.get_user_by_telegram_id(123)
+
+    assert result is user
+    assert repository.call_names == ["get_identity_by_telegram_id"]
+
+
+async def test_get_user_by_telegram_id_returns_none_for_unknown() -> None:
+    repository = FakeAuthRepository()
+    service = make_service(repository)
+
+    result = await service.get_user_by_telegram_id(999)
+
+    assert result is None
+    assert repository.call_names == ["get_identity_by_telegram_id"]
+
+
 async def test_refresh_rotates_tokens_and_family() -> None:
     """Rotate refresh credentials and revoke the previous session."""
     settings = make_auth_settings()

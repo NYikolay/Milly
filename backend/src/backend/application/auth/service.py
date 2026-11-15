@@ -367,6 +367,28 @@ class AuthService:
         """
         return await self._repository.get_user_with_profile(user_id)
 
+    async def get_user_by_telegram_id(self, telegram_id: int) -> User | None:
+        """
+        Load the user linked to a Telegram identity.
+
+        Purpose:
+            Resolve the principal for an HMAC-authenticated bot request without
+            creating a new user or changing the profile.
+
+        Args:
+            telegram_id: Telegram user identifier from the signed bot header.
+
+        Returns:
+            User | None: The user with its Telegram profile loaded, or ``None``
+                when the identity has never logged in.
+
+        Notes:
+            - Performs no writes and does not commit.
+            - Raw init data and tokens are not involved.
+        """
+        identity = await self._repository.get_identity_by_telegram_id(telegram_id)
+        return identity.user if identity is not None else None
+
     async def update_timezone(self, user_id: int, timezone: str) -> User:
         """
         Update the IANA timezone of the authenticated user.
