@@ -18,8 +18,11 @@ import {
   type TaskCompletionVariables,
 } from "~/lib/tasks/task-completion";
 import { deleteTask, fetchTask } from "~/lib/tasks/tasks-api";
-import { showTaskDeletedToast } from "~/lib/tasks/task-toasts";
-import type { TaskResponse } from "~/lib/tasks/types";
+import {
+  showTaskDeletedToast,
+  showTasksDeletedToast,
+} from "~/lib/tasks/task-toasts";
+import type { TaskDeleteScope, TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 import { useTelegram } from "~/providers/telegram-provider";
 
@@ -68,39 +71,60 @@ export function useToggleTaskDetailCompletion(taskId: number) {
 }
 
 export interface DeleteTaskMutationOptions {
-  mutationFn: () => Promise<void>;
-  onSuccess: () => void;
-  onError: (error: Error) => void;
+  mutationFn: (scope?: TaskDeleteScope) => Promise<void>;
+  onSuccess: (data: void, scope?: TaskDeleteScope) => void;
+  onError: (error: Error, scope?: TaskDeleteScope) => void;
 }
+
+export const DELETE_TASK_SCOPE_REQUIRED_ERROR =
+  "Deletion scope is required for a series task";
 
 export function createDeleteTaskMutationOptions({
   queryClient,
   haptics,
   taskId,
+  isSeries = false,
   onDeleted,
 }: {
   queryClient: QueryClient;
   haptics: TelegramHaptics;
   taskId: number;
+  isSeries?: boolean;
   onDeleted: () => void;
 }): DeleteTaskMutationOptions {
   const queryKey = taskDetailQueryKey(taskId);
 
-  function finishDeletion() {
+  function finishDeletion(scope?: TaskDeleteScope) {
     queryClient.removeQueries({ queryKey });
     void queryClient.invalidateQueries({ queryKey: ["tasks"] });
     void queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
     haptics.notification("success");
-    showTaskDeletedToast();
+
+    if (scope === "this_and_following" || scope === "all") {
+      showTasksDeletedToast();
+    } else {
+      showTaskDeletedToast();
+    }
+
     onDeleted();
   }
 
   return {
-    mutationFn: () => deleteTask(taskId),
-    onSuccess: finishDeletion,
-    onError: (error) => {
+    mutationFn: (scope) => {
+      if (!isSeries) {
+        return deleteTask(taskId);
+      }
+
+      if (scope === undefined) {
+        return Promise.reject(new Error(DELETE_TASK_SCOPE_REQUIRED_ERROR));
+      }
+
+      return deleteTask(taskId, scope);
+    },
+    onSuccess: (_data, scope) => finishDeletion(scope),
+    onError: (error, scope) => {
       if (error instanceof ApiError && error.status === 404) {
-        finishDeletion();
+        finishDeletion(scope);
         return;
       }
       haptics.notification("error");
@@ -108,7 +132,11 @@ export function createDeleteTaskMutationOptions({
   };
 }
 
-export function useDeleteTask(taskId: number, onDeleted: () => void) {
+export function useDeleteTask(
+  taskId: number,
+  onDeleted: () => void,
+  options: { isSeries: boolean } = { isSeries: false },
+) {
   const queryClient = useQueryClient();
   const { haptics } = useTelegram();
 
@@ -117,6 +145,7 @@ export function useDeleteTask(taskId: number, onDeleted: () => void) {
       queryClient,
       haptics,
       taskId,
+      isSeries: options.isSeries,
       onDeleted,
     }),
   );

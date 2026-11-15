@@ -10,6 +10,7 @@ import { useNavigate } from "react-router";
 
 import { BottomNavigationDock } from "~/components/home/bottom-navigation-dock";
 import { DeleteTaskModal } from "~/components/tasks/detail/delete-task-modal";
+import { DeleteTaskScopeSheet } from "~/components/tasks/detail/delete-task-scope-sheet";
 import { TaskDetailError } from "~/components/tasks/detail/task-detail-error";
 import { TaskDetailSkeleton } from "~/components/tasks/detail/task-detail-skeleton";
 import { TaskDetailView } from "~/components/tasks/detail/task-detail-view";
@@ -35,6 +36,7 @@ import {
   shouldBlockTaskReactivation,
 } from "~/lib/tasks/task-reactivation";
 import type {
+  TaskDeleteScope,
   TaskEditScope,
   TaskResponse,
   TaskUpdateInput,
@@ -46,6 +48,30 @@ export interface TaskDetailScreenProps {
   taskId: number;
   isValidId: boolean;
   mode: "view" | "edit";
+}
+
+export const DELETE_TASK_ERROR =
+  "Не удалось удалить задачу. Попробуйте ещё раз.";
+export const DELETE_TASKS_ERROR =
+  "Не удалось удалить задачи. Попробуйте ещё раз.";
+
+export function getDeleteTaskError(
+  error: unknown,
+  isSeries: boolean,
+): string | null {
+  if (error instanceof ApiError && error.status === 404) {
+    return null;
+  }
+
+  if (!isSeries) {
+    return DELETE_TASK_ERROR;
+  }
+
+  const description = error instanceof ApiError ? error.description : "";
+
+  return description
+    ? `${DELETE_TASKS_ERROR} ${description}`
+    : DELETE_TASKS_ERROR;
 }
 
 export function TaskDetailScreen({
@@ -62,6 +88,7 @@ export function TaskDetailScreen({
 
   const taskQuery = useTaskDetail(taskId, isValidId);
   const task = taskQuery.data;
+  const isSeries = task !== undefined && task.series_id !== null;
   const isTaskNotFound =
     taskQuery.error instanceof ApiError && taskQuery.error.status === 404;
   const projectsQuery = useQuery({
@@ -80,7 +107,7 @@ export function TaskDetailScreen({
   const [editScope, setEditScope] = useState<TaskEditScope>("this");
   const dueScopeRef = useRef<TaskEditScope>("this");
   const isMountedRef = useRef(true);
-  const deleteMutation = useDeleteTask(taskId, handleDeleted);
+  const deleteMutation = useDeleteTask(taskId, handleDeleted, { isSeries });
   const dueScope =
     task !== undefined && task.series_id !== null
       ? () => dueScopeRef.current
@@ -227,24 +254,14 @@ export function TaskDetailScreen({
     task?.project_id != null
       ? projectsQuery.data?.find((item) => item.id === task.project_id)
       : undefined;
-  const showSeriesWarning =
-    task !== undefined &&
-    task.series_id !== null &&
-    task.completed_at === null &&
-    new Date(task.due_at) > now;
   const completionError = getCompletionError(toggleMutation);
   const showPastDueWarning =
     task !== undefined &&
     task.completed_at !== null &&
     (isPastDueWarning || isPastDueUncompleteError(toggleMutation.error));
-  const deleteError =
-    deleteMutation.isError &&
-    !(
-      deleteMutation.error instanceof ApiError &&
-      deleteMutation.error.status === 404
-    )
-      ? "Не удалось удалить задачу. Попробуйте ещё раз."
-      : null;
+  const deleteError = deleteMutation.isError
+    ? getDeleteTaskError(deleteMutation.error, isSeries)
+    : null;
   const dueError = dueMutation.isError
     ? "Не удалось изменить срок. Попробуйте ещё раз."
     : null;
@@ -343,14 +360,25 @@ export function TaskDetailScreen({
         onSelect={onSelectTab}
       />
       {task && !isTaskNotFound ? (
-        <DeleteTaskModal
-          error={deleteError}
-          isPending={deleteMutation.isPending}
-          onConfirm={() => deleteMutation.mutate()}
-          onOpenChange={handleDeleteOpenChange}
-          open={isDeleteOpen}
-          showSeriesWarning={showSeriesWarning}
-        />
+        isSeries ? (
+          <DeleteTaskScopeSheet
+            error={deleteError}
+            isPending={deleteMutation.isPending}
+            onConfirm={(scope: TaskDeleteScope) =>
+              deleteMutation.mutate(scope)
+            }
+            onOpenChange={handleDeleteOpenChange}
+            open={isDeleteOpen}
+          />
+        ) : (
+          <DeleteTaskModal
+            error={deleteError}
+            isPending={deleteMutation.isPending}
+            onConfirm={() => deleteMutation.mutate()}
+            onOpenChange={handleDeleteOpenChange}
+            open={isDeleteOpen}
+          />
+        )
       ) : null}
       {task && !isTaskNotFound ? (
         <TaskDueSheet

@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "~/lib/api/errors";
 import { taskDetailQueryKey } from "~/lib/tasks/task-detail-cache";
-import type { TaskResponse } from "~/lib/tasks/types";
+import {
+  showTaskDeletedToast,
+  showTasksDeletedToast,
+} from "~/lib/tasks/task-toasts";
+import { deleteTask } from "~/lib/tasks/tasks-api";
+import type { TaskDeleteScope, TaskResponse } from "~/lib/tasks/types";
 import type { TelegramHaptics } from "~/providers/telegram-provider";
 
 import {
@@ -11,12 +16,19 @@ import {
   createToggleTaskDetailMutationOptions,
 } from "./use-task-detail";
 
-const taskToasts = vi.hoisted(() => ({
+vi.mock("~/lib/tasks/tasks-api", () => ({
+  deleteTask: vi.fn(),
+  fetchTask: vi.fn(),
+}));
+vi.mock("~/lib/tasks/task-toasts", () => ({
   showTaskCreatedToast: vi.fn(),
   showTaskDeletedToast: vi.fn(),
+  showTasksDeletedToast: vi.fn(),
 }));
 
-vi.mock("~/lib/tasks/task-toasts", () => taskToasts);
+const deleteTaskMock = vi.mocked(deleteTask);
+const taskDeletedToastMock = vi.mocked(showTaskDeletedToast);
+const tasksDeletedToastMock = vi.mocked(showTasksDeletedToast);
 
 const TASK_ID = 1;
 const queryKey = taskDetailQueryKey(TASK_ID);
@@ -51,7 +63,9 @@ beforeEach(() => {
     notification: vi.fn(),
     selection: vi.fn(),
   };
-  taskToasts.showTaskDeletedToast.mockClear();
+  deleteTaskMock.mockReset();
+  taskDeletedToastMock.mockReset();
+  tasksDeletedToastMock.mockReset();
 });
 
 describe("createToggleTaskDetailMutationOptions", () => {
@@ -133,6 +147,64 @@ describe("createToggleTaskDetailMutationOptions", () => {
 });
 
 describe("createDeleteTaskMutationOptions", () => {
+  it("deletes a one-off task without a scope", async () => {
+    deleteTaskMock.mockResolvedValue(undefined);
+    const options = createDeleteTaskMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      isSeries: false,
+      onDeleted: vi.fn(),
+    });
+
+    await options.mutationFn();
+
+    expect(deleteTaskMock).toHaveBeenCalledWith(TASK_ID);
+  });
+
+  it("passes every scope when deleting a series task", async () => {
+    deleteTaskMock.mockResolvedValue(undefined);
+    const options = createDeleteTaskMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      isSeries: true,
+      onDeleted: vi.fn(),
+    });
+    const scopes: TaskDeleteScope[] = [
+      "this",
+      "this_and_following",
+      "all",
+    ];
+
+    for (const scope of scopes) {
+      await options.mutationFn(scope);
+    }
+
+    expect(deleteTaskMock).toHaveBeenNthCalledWith(1, TASK_ID, "this");
+    expect(deleteTaskMock).toHaveBeenNthCalledWith(
+      2,
+      TASK_ID,
+      "this_and_following",
+    );
+    expect(deleteTaskMock).toHaveBeenNthCalledWith(3, TASK_ID, "all");
+  });
+
+  it("requires a scope for a series task", async () => {
+    const options = createDeleteTaskMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      isSeries: true,
+      onDeleted: vi.fn(),
+    });
+
+    await expect(options.mutationFn()).rejects.toThrow(
+      "Deletion scope is required for a series task",
+    );
+    expect(deleteTaskMock).not.toHaveBeenCalled();
+  });
+
   it("removes the detail query and reports success on delete", () => {
     const onDeleted = vi.fn();
     queryClient.setQueryData(queryKey, task());
@@ -140,6 +212,7 @@ describe("createDeleteTaskMutationOptions", () => {
       queryClient,
       haptics,
       taskId: TASK_ID,
+      isSeries: false,
       onDeleted,
     });
     const removeQueries = vi.spyOn(queryClient, "removeQueries");
@@ -154,9 +227,58 @@ describe("createDeleteTaskMutationOptions", () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: ["projects"],
     });
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
+      queryKey: ["task-series"],
+    });
     expect(haptics.notification).toHaveBeenCalledWith("success");
-    expect(taskToasts.showTaskDeletedToast).toHaveBeenCalledTimes(1);
+    expect(taskDeletedToastMock).toHaveBeenCalledTimes(1);
+    expect(tasksDeletedToastMock).not.toHaveBeenCalled();
     expect(onDeleted).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the single-task toast for scope=this", () => {
+    const options = createDeleteTaskMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      isSeries: true,
+      onDeleted: vi.fn(),
+    });
+
+    options.onSuccess(undefined, "this");
+
+    expect(taskDeletedToastMock).toHaveBeenCalledTimes(1);
+    expect(tasksDeletedToastMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the plural toast for this_and_following", () => {
+    const options = createDeleteTaskMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      isSeries: true,
+      onDeleted: vi.fn(),
+    });
+
+    options.onSuccess(undefined, "this_and_following");
+
+    expect(tasksDeletedToastMock).toHaveBeenCalledTimes(1);
+    expect(taskDeletedToastMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the plural toast for all", () => {
+    const options = createDeleteTaskMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      isSeries: true,
+      onDeleted: vi.fn(),
+    });
+
+    options.onSuccess(undefined, "all");
+
+    expect(tasksDeletedToastMock).toHaveBeenCalledTimes(1);
+    expect(taskDeletedToastMock).not.toHaveBeenCalled();
   });
 
   it("treats 404 as a successful deletion", () => {
@@ -165,6 +287,31 @@ describe("createDeleteTaskMutationOptions", () => {
       queryClient,
       haptics,
       taskId: TASK_ID,
+      isSeries: true,
+      onDeleted,
+    });
+
+    options.onError(
+      new ApiError("Not found", {
+        status: 404,
+        code: "not_found",
+        requestId: "test",
+      }),
+      "all",
+    );
+
+    expect(haptics.notification).toHaveBeenCalledWith("success");
+    expect(tasksDeletedToastMock).toHaveBeenCalledTimes(1);
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a one-off 404 as a successful deletion", () => {
+    const onDeleted = vi.fn();
+    const options = createDeleteTaskMutationOptions({
+      queryClient,
+      haptics,
+      taskId: TASK_ID,
+      isSeries: false,
       onDeleted,
     });
 
@@ -177,7 +324,7 @@ describe("createDeleteTaskMutationOptions", () => {
     );
 
     expect(haptics.notification).toHaveBeenCalledWith("success");
-    expect(taskToasts.showTaskDeletedToast).toHaveBeenCalledTimes(1);
+    expect(taskDeletedToastMock).toHaveBeenCalledTimes(1);
     expect(onDeleted).toHaveBeenCalledTimes(1);
   });
 
@@ -188,6 +335,7 @@ describe("createDeleteTaskMutationOptions", () => {
       queryClient,
       haptics,
       taskId: TASK_ID,
+      isSeries: true,
       onDeleted,
     });
     const removeQueries = vi.spyOn(queryClient, "removeQueries");
@@ -198,11 +346,13 @@ describe("createDeleteTaskMutationOptions", () => {
         code: "internal_error",
         requestId: "test",
       }),
+      "this_and_following",
     );
 
     expect(removeQueries).not.toHaveBeenCalled();
     expect(haptics.notification).toHaveBeenCalledWith("error");
-    expect(taskToasts.showTaskDeletedToast).not.toHaveBeenCalled();
+    expect(taskDeletedToastMock).not.toHaveBeenCalled();
+    expect(tasksDeletedToastMock).not.toHaveBeenCalled();
     expect(onDeleted).not.toHaveBeenCalled();
   });
 });

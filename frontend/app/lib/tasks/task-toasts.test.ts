@@ -8,6 +8,7 @@ import {
   showTaskPriorityUpdateErrorToast,
   showTaskProjectUpdateErrorToast,
   showRepeatStoppedToast,
+  showTasksDeletedToast,
 } from "./task-toasts";
 
 const sonner = vi.hoisted(() => ({
@@ -35,6 +36,12 @@ describe("task toasts", () => {
     showTaskDeletedToast();
 
     expect(sonner.success).toHaveBeenCalledWith("Задача удалена");
+  });
+
+  it("shows a success toast after deleting several tasks", () => {
+    showTasksDeletedToast();
+
+    expect(sonner.success).toHaveBeenCalledWith("Задачи удалены");
   });
 
   it("shows a success toast after stopping the repeat", () => {

@@ -4,6 +4,7 @@ import { TASK_PAST_DUE_MESSAGE } from "./task-reactivation";
 
 export const TASK_CREATED_TOAST_MESSAGE = "Задача создана";
 export const TASK_DELETED_TOAST_MESSAGE = "Задача удалена";
+export const TASKS_DELETED_TOAST_MESSAGE = "Задачи удалены";
 export const TASK_REPEAT_STOPPED_TOAST_MESSAGE = "Повторение остановлено";
 export const TASK_PRIORITY_UPDATE_ERROR =
   "Не удалось изменить приоритет. Попробуйте ещё раз.";
@@ -18,6 +19,10 @@ export function showTaskCreatedToast(): void {
 
 export function showTaskDeletedToast(): void {
   toast.success(TASK_DELETED_TOAST_MESSAGE);
+}
+
+export function showTasksDeletedToast(): void {
+  toast.success(TASKS_DELETED_TOAST_MESSAGE);
 }
 
 export function showRepeatStoppedToast(): void {
