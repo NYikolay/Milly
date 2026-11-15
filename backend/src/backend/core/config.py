@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 from functools import lru_cache
 from typing import Literal
 
@@ -32,6 +33,7 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limit_requests: int = Field(default=60, gt=0)
     rate_limit_window_seconds: int = Field(default=60, gt=0)
+    rate_limit_exempt_networks: list[str] = []
 
     database_url: str = "postgresql+asyncpg://milly:milly@localhost:6432/milly"
     direct_database_url: str = "postgresql+asyncpg://milly:milly@localhost:5432/milly"
@@ -70,6 +72,9 @@ class Settings(BaseSettings):
     auth_refresh_cookie_secure: bool = True
     auth_refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
 
+    bot_hmac_secret: SecretStr | None = None
+    bot_hmac_clock_skew_seconds: int = Field(default=60, ge=1, le=300)
+
     admin_username: str = Field(default="admin", min_length=1)
     admin_password: SecretStr | None = None
     admin_session_max_age_seconds: int = Field(default=43_200, gt=0)
@@ -96,6 +101,34 @@ class Settings(BaseSettings):
             raise ValueError("PostgreSQL URL must start with postgresql+asyncpg://")
         return value
 
+    @field_validator("rate_limit_exempt_networks")
+    @classmethod
+    def validate_rate_limit_exempt_networks(cls, value: list[str]) -> list[str]:
+        """
+        Validate and normalize rate-limit exemption networks.
+
+        Purpose:
+            Reject malformed IP addresses or CIDR ranges before the rate-limit
+            middleware parses them.
+
+        Args:
+            value: Configured IP addresses or CIDR ranges.
+
+        Returns:
+            list[str]: Normalized network strings produced by
+                ``ipaddress.ip_network(value, strict=False)``.
+
+        Raises:
+            ValueError: If an entry is not a valid IP address or network.
+        """
+        networks: list[str] = []
+        for entry in value:
+            try:
+                networks.append(str(ipaddress.ip_network(entry, strict=False)))
+            except ValueError as exc:
+                raise ValueError(f"Invalid rate-limit exempt network: {entry!r}") from exc
+        return networks
+
     @model_validator(mode="after")
     def validate_production_flags(self) -> Settings:
         """
@@ -103,15 +136,17 @@ class Settings(BaseSettings):
 
         Purpose:
             Prevent production deployments from starting with debug output,
-            development credentials, or an insecure refresh cookie.
+            development credentials, a weak or reused bot HMAC secret, or an
+            insecure refresh cookie.
 
         Returns:
             Settings: The validated settings instance.
 
         Raises:
             ValueError: If production enables debug, lacks a real Telegram bot
-                token or a strong JWT secret, configures a weak admin password,
-                or configures an insecure refresh cookie.
+                token or a strong JWT secret, configures a weak or reused bot
+                HMAC secret, configures a weak admin password, or configures an
+                insecure refresh cookie.
         """
         if self.app_env == "production" and self.debug:
             raise ValueError("DEBUG must be false in production")
@@ -129,6 +164,12 @@ class Settings(BaseSettings):
             )
             if len(jwt_secret.strip()) < 32 or "change-me" in jwt_secret.lower():
                 raise ValueError("AUTH_JWT_SECRET must be a strong secret in production")
+            if self.bot_hmac_secret is not None:
+                bot_secret = self.bot_hmac_secret.get_secret_value()
+                if len(bot_secret.strip()) < 32 or "change-me" in bot_secret.lower():
+                    raise ValueError("BOT_HMAC_SECRET must be a strong secret in production")
+                if bot_secret in (jwt_secret, bot_token):
+                    raise ValueError("BOT_HMAC_SECRET must differ from other secrets")
             if self.admin_password is not None:
                 admin_password = self.admin_password.get_secret_value()
                 if len(admin_password.strip()) < 16 or "change-me" in admin_password.lower():

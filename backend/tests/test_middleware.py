@@ -241,6 +241,61 @@ async def test_rate_limit_window_resets_after_elapsed_time() -> None:
     assert calls == ["/", "/"]
 
 
+async def test_rate_limit_skips_exempt_ip() -> None:
+    """Forward all requests from an explicitly exempt IP address."""
+    app = create_app(
+        Settings(
+            _env_file=None,
+            rate_limit_requests=1,
+            rate_limit_window_seconds=60,
+            rate_limit_exempt_networks=["192.0.2.10"],
+            log_json=False,
+        )
+    )
+
+    async def handler() -> dict[str, str]:
+        """Return a successful response."""
+        return {"status": "ok"}
+
+    app.add_api_route("/_test/exempt", handler, methods=["GET"])
+    transport = ASGITransport(app=app, client=("192.0.2.10", 1000))
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        first = await client.get("/_test/exempt")
+        second = await client.get("/_test/exempt")
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+
+
+async def test_rate_limit_skips_exempt_cidr_but_limits_other_ips() -> None:
+    """Exempt an entire CIDR range while still limiting other client addresses."""
+    app = create_app(
+        Settings(
+            _env_file=None,
+            rate_limit_requests=1,
+            rate_limit_window_seconds=60,
+            rate_limit_exempt_networks=["192.0.2.0/24"],
+            log_json=False,
+        )
+    )
+
+    async def handler() -> dict[str, str]:
+        """Return a successful response."""
+        return {"status": "ok"}
+
+    app.add_api_route("/_test/exempt-cidr", handler, methods=["GET"])
+    exempt_transport = ASGITransport(app=app, client=("192.0.2.55", 1000))
+    limited_transport = ASGITransport(app=app, client=("198.51.100.7", 1000))
+    async with (
+        AsyncClient(transport=exempt_transport, base_url="http://test") as exempt,
+        AsyncClient(transport=limited_transport, base_url="http://test") as limited,
+    ):
+        assert (await exempt.get("/_test/exempt-cidr")).status_code == 200
+        assert (await exempt.get("/_test/exempt-cidr")).status_code == 200
+        assert (await limited.get("/_test/exempt-cidr")).status_code == 200
+        assert (await limited.get("/_test/exempt-cidr")).status_code == 429
+
+
 async def test_rate_limit_can_be_disabled() -> None:
     """Forward all requests when rate limiting is disabled."""
     app = create_app(

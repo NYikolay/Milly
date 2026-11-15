@@ -377,3 +377,42 @@ def test_db_timeouts_must_be_positive(field: str, value: int) -> None:
     settings_kwargs: dict[str, Any] = {field: value}
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **settings_kwargs)
+
+
+def test_bot_hmac_settings_default_to_disabled() -> None:
+    """Keep bot HMAC auth disabled and the rate-limit exemption list empty."""
+    settings = Settings(_env_file=None)
+
+    assert settings.bot_hmac_secret is None
+    assert settings.bot_hmac_clock_skew_seconds == 60
+    assert settings.rate_limit_exempt_networks == []
+
+
+def test_production_rejects_weak_bot_hmac_secret() -> None:
+    """Reject a bot HMAC secret shorter than 32 characters in production."""
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            telegram_bot_token="123:token",
+            auth_jwt_secret="a" * 32,
+            bot_hmac_secret="short",
+        )
+
+
+def test_production_rejects_bot_secret_equal_to_jwt_secret() -> None:
+    """Reject reusing the JWT secret as the bot HMAC secret in production."""
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            telegram_bot_token="123:token",
+            auth_jwt_secret="a" * 32,
+            bot_hmac_secret="a" * 32,
+        )
+
+
+def test_invalid_rate_limit_exempt_network_is_rejected() -> None:
+    """Reject rate-limit exemptions that are not valid IP networks."""
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, rate_limit_exempt_networks=["not-a-network"])

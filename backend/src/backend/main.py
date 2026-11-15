@@ -148,6 +148,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         - Middleware is added innermost first, so ``RequestContextMiddleware``
           remains the outermost layer with ``ErrorEnvelopeMiddleware`` directly
           inside it.
+        - ``RateLimitMiddleware`` forwards clients inside
+          ``RATE_LIMIT_EXEMPT_NETWORKS`` without counting their requests.
     """
     settings = settings or get_settings()
     configure_logging(settings, service="api")
@@ -189,6 +191,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             RateLimitMiddleware,
             max_requests=settings.rate_limit_requests,
             window_seconds=settings.rate_limit_window_seconds,
+            exempt_networks=settings.rate_limit_exempt_networks,
         )
     app.add_middleware(ErrorEnvelopeMiddleware, settings=settings)
     app.add_middleware(RequestContextMiddleware)

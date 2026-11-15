@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import ipaddress
 import math
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from uuid import uuid4
 
 import structlog
@@ -291,25 +292,28 @@ class RateLimitMiddleware:
         *,
         max_requests: int,
         window_seconds: float,
+        exempt_networks: Sequence[str] = (),
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """
         Initialize the per-client rate limit middleware.
 
         Purpose:
-            Store the wrapped application, the fixed-window allowance, and the
-            clock used to open new windows.
+            Store the wrapped application, the fixed-window allowance, the
+            exempt client networks, and the clock used to open new windows.
 
         Args:
             app: Next ASGI application in the middleware stack.
             max_requests: Maximum accepted requests per client and window.
             window_seconds: Length of the fixed window in seconds.
+            exempt_networks: IP addresses or CIDR ranges whose requests are
+                never counted. Defaults to an empty sequence.
             clock: Monotonic clock returning seconds. Defaults to
                 ``time.monotonic``.
 
         Raises:
-            ValueError: If `max_requests` is less than 1 or `window_seconds` is
-                not positive.
+            ValueError: If `max_requests` is less than 1, `window_seconds` is
+                not positive, or an exempt network is malformed.
 
         Notes:
             - Counters live in process memory; separate workers do not share
@@ -325,6 +329,9 @@ class RateLimitMiddleware:
         self.max_requests = max_requests
         self.window_seconds = window_seconds
         self.clock = clock
+        self._exempt_networks = tuple(
+            ipaddress.ip_network(value, strict=False) for value in exempt_networks
+        )
         self._windows: dict[str, tuple[float, int]] = {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -355,13 +362,20 @@ class RateLimitMiddleware:
             - Expired windows are pruned once the tracked-client map exceeds a
               safety cap; the oldest tracked client is then evicted to bound
               memory.
+            - Clients inside a configured exemption network are forwarded
+              without being counted.
         """
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
         client = scope.get("client")
-        key = client[0] if client is not None else "unknown"
+        client_ip = client[0] if client is not None else None
+        if self._is_exempt(client_ip):
+            await self.app(scope, receive, send)
+            return
+
+        key = client_ip if client_ip is not None else "unknown"
         now = self.clock()
 
         window_start, count = self._windows.get(key, (now, 0))
@@ -379,6 +393,37 @@ class RateLimitMiddleware:
             raise RateLimitedError(headers={"Retry-After": str(retry_after)})
 
         await self.app(scope, receive, send)
+
+    def _is_exempt(self, client_ip: str | None) -> bool:
+        """
+        Return whether a client address is exempt from rate limiting.
+
+        Purpose:
+            Match a client address against the configured exemption networks
+            before the request is counted.
+
+        Args:
+            client_ip: Client address from the ASGI scope, if any.
+
+        Returns:
+            bool: ``True`` when the address is valid and contained in an exempt
+                network, ``False`` otherwise.
+
+        Notes:
+            - ``None`` and malformed addresses are never exempt.
+            - IPv4 networks are only compared with IPv4 addresses and IPv6
+              networks only with IPv6 addresses.
+        """
+        if client_ip is None:
+            return False
+        try:
+            address = ipaddress.ip_address(client_ip)
+        except ValueError:
+            return False
+        return any(
+            network.version == address.version and address in network
+            for network in self._exempt_networks
+        )
 
     def _prune(self, now: float) -> None:
         """
