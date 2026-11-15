@@ -13,3 +13,9 @@ class AuthNotConfiguredError(SemanticAppError):
 
 class RefreshTokenGraceError(UnauthorizedError):
     """Raised when a just-rotated refresh token is reused within the grace window."""
+
+
+class BotAuthenticationError(UnauthorizedError):
+    """Raised when a signed bot request cannot be authenticated."""
+
+    _default_headers = {"WWW-Authenticate": "HMAC"}

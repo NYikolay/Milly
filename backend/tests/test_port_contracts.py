@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 
 from backend.application.ports import auth as auth_ports
+from backend.application.ports import bot_auth as bot_auth_ports
 from backend.application.ports import collaborators
 from backend.application.ports import task_management as ports
 from backend.application.ports.unit_of_work import UnitOfWork
@@ -376,6 +377,12 @@ def test_token_verifier_is_a_narrow_port() -> None:
     assert _methods(auth_ports.TokenVerifier) == {"verify_access_token"}
 
 
+def test_bot_auth_ports_expose_expected_methods() -> None:
+    """Bot request verification and nonce consumption are narrow ports."""
+    assert _methods(bot_auth_ports.BotRequestVerifier) == {"verify"}
+    assert _methods(bot_auth_ports.NonceStore) == {"consume"}
+
+
 def test_every_port_method_documents_its_contract() -> None:
     """Every protocol method carries an English contract docstring."""
     protocols = [
@@ -393,6 +400,8 @@ def test_every_port_method_documents_its_contract() -> None:
         auth_ports.InitDataValidator,
         auth_ports.TokenIssuer,
         auth_ports.TokenVerifier,
+        bot_auth_ports.BotRequestVerifier,
+        bot_auth_ports.NonceStore,
     ]
     for protocol in protocols:
         for name in _methods(protocol):
