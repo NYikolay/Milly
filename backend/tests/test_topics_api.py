@@ -15,6 +15,7 @@ from backend.domain.enums import TopicIconColor, TopicName
 
 NOW = datetime(2026, 11, 15, 10, 0, tzinfo=UTC)
 USER_ID = 7
+NON_ASCII_DIGITS = "\u0661\u0662\u0663"
 
 
 def _claims() -> AccessTokenClaims:
@@ -250,6 +251,15 @@ async def test_create_topic_without_profile_returns_unauthorized(
                 "chat_id": -100,
                 "message_thread_id": 1,
                 "icon_custom_emoji_id": "abc",
+            },
+            "body.icon_custom_emoji_id",
+        ),
+        (
+            {
+                "name": "reminder",
+                "chat_id": -100,
+                "message_thread_id": 1,
+                "icon_custom_emoji_id": NON_ASCII_DIGITS,
             },
             "body.icon_custom_emoji_id",
         ),

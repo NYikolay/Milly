@@ -18,7 +18,7 @@ class TopicCreate(BaseModel):
         default=None,
         min_length=1,
         max_length=32,
-        pattern=r"^\d+$",
+        pattern=r"^[0-9]+$",
     )
 
 
