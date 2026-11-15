@@ -20,7 +20,7 @@ from backend.api.errors.middleware import (
 )
 from backend.api.router import api_router
 from backend.api.routes import health
-from backend.composition.auth import build_token_verifier
+from backend.composition.auth import build_bot_request_verifier, build_token_verifier
 from backend.core.config import Settings, get_settings
 from backend.core.logging import configure_logging
 from backend.core.middleware import (
@@ -63,11 +63,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     Purpose:
         Log application lifecycle events, start the task broker, and release it
-        together with the shared database when the application stops.
+        together with the shared database and bot Redis client when the
+        application stops.
 
     Args:
-        app: Application whose state provides the settings and the database
-            instance created during assembly.
+        app: Application whose state provides the settings, the database
+            instance, and the optional bot Redis client created during
+            assembly.
 
     Yields:
         None: Control returns to the server while the application runs.
@@ -75,9 +77,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     Notes:
         - ``app.startup`` is emitted after the broker starts and carries the
           environment, debug, docs, and rate-limit flags.
-        - ``app.shutdown`` is emitted before the broker and database are
-          released.
-        - ``app.state.settings``, ``app.state.token_verifier``, and
+        - ``app.shutdown`` is emitted before the broker, Redis client, and
+          database are released.
+        - ``app.state.settings``, ``app.state.token_verifier``,
+          ``app.state.bot_redis``, ``app.state.bot_request_verifier``, and
           ``app.state.db`` are set by ``create_app`` before startup; the
           database is created during application assembly, not by the lifespan.
         - The broker singleton is created when ``backend.tasks.broker`` is
@@ -85,7 +88,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
           imported only by the worker and scheduler entrypoints.
         - Unit tests using the ASGI transport without a lifespan neither start
           the broker nor dispose the database.
-        - The database is disposed even if broker shutdown fails.
+        - The bot Redis client is closed only when bot authentication is
+          configured.
+        - Redis and the database are released even if broker shutdown fails,
+          and the database is disposed even if closing Redis fails.
     """
     settings = app.state.settings
     database: Database = app.state.db
@@ -109,7 +115,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
             await broker.shutdown()
         finally:
-            await database.dispose()
+            try:
+                bot_redis = getattr(app.state, "bot_redis", None)
+                if bot_redis is not None:
+                    await bot_redis.aclose()
+            finally:
+                await database.dispose()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -137,6 +148,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         - ``app.state.token_verifier`` is built eagerly through the composition
           root so protected routes verify bearer tokens without importing
           concrete infrastructure.
+        - ``app.state.bot_redis`` and ``app.state.bot_request_verifier`` are
+          built eagerly; both are ``None`` when ``BOT_HMAC_SECRET`` is not
+          configured.
         - ``app.state.db`` is created during application assembly and disposed
           by the lifespan.
         - The admin panel is mounted only when both ``ADMIN_PASSWORD`` and
@@ -165,6 +179,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.token_verifier = build_token_verifier(settings)
+    app.state.bot_redis, app.state.bot_request_verifier = build_bot_request_verifier(settings)
 
     database = Database(settings)
     app.state.db = database

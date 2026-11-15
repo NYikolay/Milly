@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+import redis.asyncio
 from fastapi import Request
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,7 +39,11 @@ from backend.application.task_management.series import SeriesService
 from backend.application.task_management.task_mutations import TaskMutationService
 from backend.application.task_management.task_occurrences import TaskOccurrenceService
 from backend.application.task_management.tasks import TaskService
-from backend.composition.auth import build_auth_service, build_token_verifier
+from backend.composition.auth import (
+    build_auth_service,
+    build_bot_request_verifier,
+    build_token_verifier,
+)
 from backend.composition.task_management import (
     TaskManagementAdapters,
     _build_task_management_adapters,
@@ -50,6 +55,7 @@ from backend.composition.task_management import (
 )
 from backend.core.config import Settings
 from backend.domain.entities import TaskSeries
+from backend.infrastructure.auth.bot_hmac import HmacBotRequestVerifier
 from backend.infrastructure.auth.tokens import JwtTokenVerifier, create_access_token
 from backend.infrastructure.persistence.sqlalchemy.account_repository import (
     SqlAlchemyAccountRepository,
@@ -90,12 +96,13 @@ class RecordingSession:
 
 
 class FakeState:
-    """Application-state double exposing settings and the token verifier."""
+    """Application-state double exposing settings and the auth dependencies."""
 
     def __init__(self, settings: Settings) -> None:
-        """Store the settings and verifier read by the auth dependencies."""
+        """Store the settings and adapters read by the auth dependencies."""
         self.settings = settings
         self.token_verifier = build_token_verifier(settings)
+        self.bot_request_verifier = None
 
 
 class FakeApp:
@@ -104,6 +111,7 @@ class FakeApp:
     def __init__(self, settings: Settings) -> None:
         """Build the state container with the supplied settings."""
         self.state = FakeState(settings)
+        self.headers: dict[str, str] = {}
         self.app = self
 
     def __getattr__(self, name: str) -> object:
@@ -429,8 +437,9 @@ def test_auth_composition_builds_a_token_verifier() -> None:
 
 
 async def test_current_access_uses_the_app_state_token_verifier() -> None:
-    """The bearer dependency verifies tokens through the composed port."""
+    """The bearer branch verifies tokens through the composed port."""
     settings = make_settings()
+    service = build_auth_service(make_session(), settings)
     token, _ = create_access_token(
         7,
         11,
@@ -439,14 +448,38 @@ async def test_current_access_uses_the_app_state_token_verifier() -> None:
         now=datetime.now(UTC),
     )
 
-    claims = await get_current_access(
+    principal = await get_current_access(
         make_request(settings),
         HTTPAuthorizationCredentials(scheme="Bearer", credentials=token),
+        service,
     )
 
-    assert claims.user_id == 7
-    assert claims.session_id == 11
-    assert claims.telegram_id == 7007
+    assert principal.user_id == 7
+    assert principal.telegram_id == 7007
+    assert principal.auth_method == "jwt"
+
+
+def test_build_bot_request_verifier_returns_none_without_secret() -> None:
+    """Skip Redis and the HMAC adapter when no bot secret is configured."""
+    redis_client, verifier = build_bot_request_verifier(make_settings())
+
+    assert redis_client is None
+    assert verifier is None
+
+
+async def test_build_bot_request_verifier_builds_hmac_adapter() -> None:
+    """Build the Redis nonce store and HMAC verifier when a secret is set."""
+    settings = Settings(
+        _env_file=None,
+        bot_hmac_secret="b" * 32,
+        redis_url="redis://localhost:6379/0",
+    )
+
+    redis_client, verifier = build_bot_request_verifier(settings)
+
+    assert isinstance(redis_client, redis.asyncio.Redis)
+    assert isinstance(verifier, HmacBotRequestVerifier)
+    await redis_client.aclose()
 
 
 def test_taskiq_entrypoints_use_the_composition_root() -> None:

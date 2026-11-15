@@ -5,13 +5,17 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 
+import redis.asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.application.auth.service import AuthService
 from backend.application.ports.auth import TokenVerifier
+from backend.application.ports.bot_auth import BotRequestVerifier
 from backend.core.config import Settings
 from backend.domain.auth.models import AuthSettings
+from backend.infrastructure.auth.bot_hmac import HmacBotRequestVerifier
 from backend.infrastructure.auth.init_data import PydanticInitDataValidator
+from backend.infrastructure.auth.nonce_store import RedisNonceStore
 from backend.infrastructure.auth.tokens import JwtTokenIssuer, JwtTokenVerifier
 from backend.infrastructure.persistence.sqlalchemy.auth_repository import (
     SqlAlchemyAuthRepository,
@@ -20,7 +24,11 @@ from backend.infrastructure.persistence.sqlalchemy.unit_of_work import (
     SqlAlchemyUnitOfWork,
 )
 
-__all__ = ["build_auth_service", "build_token_verifier"]
+__all__ = [
+    "build_auth_service",
+    "build_bot_request_verifier",
+    "build_token_verifier",
+]
 
 
 def _auth_settings(settings: Settings) -> AuthSettings:
@@ -120,3 +128,44 @@ def build_token_verifier(settings: Settings) -> TokenVerifier:
           issuer, and leeway on each verification; it performs no I/O.
     """
     return JwtTokenVerifier(settings)
+
+
+def build_bot_request_verifier(
+    settings: Settings,
+) -> tuple[redis.asyncio.Redis | None, BotRequestVerifier | None]:
+    """
+    Build the Redis-backed verifier for signed bot requests.
+
+    Purpose:
+        Select the HMAC verifier and its replay store in the composition root
+        while keeping bot authentication disabled when no secret is configured.
+
+    Args:
+        settings: Application settings with the optional bot HMAC secret, the
+            accepted clock skew, and the Redis URL.
+
+    Returns:
+        tuple[redis.asyncio.Redis | None, BotRequestVerifier | None]: The Redis
+            client owning the nonce store and the HMAC verifier, or
+            ``(None, None)`` when ``bot_hmac_secret`` is not configured.
+
+    Notes:
+        - The Redis client connects lazily; no network I/O happens during
+          application assembly.
+        - The returned client must be closed by the application lifespan.
+        - The HMAC secret is unwrapped only when building the verifier and is
+          never logged.
+    """
+    if settings.bot_hmac_secret is None:
+        return None, None
+    redis_client = redis.asyncio.Redis.from_url(
+        settings.redis_url,
+        decode_responses=True,
+    )
+    nonce_store = RedisNonceStore(redis_client)
+    verifier = HmacBotRequestVerifier(
+        secret=settings.bot_hmac_secret.get_secret_value(),
+        max_clock_skew_seconds=settings.bot_hmac_clock_skew_seconds,
+        nonce_store=nonce_store,
+    )
+    return redis_client, verifier

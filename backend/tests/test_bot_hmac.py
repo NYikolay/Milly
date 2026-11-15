@@ -349,3 +349,33 @@ async def test_redis_nonce_store_maps_redis_error_to_service_unavailable(
 
     assert [event for _, event, _ in recorder.calls] == ["auth.bot_nonce_store.unavailable"]
     assert "redis://" not in repr(recorder.calls)
+
+
+async def test_verifier_logs_nonce_store_outage_from_redis_adapter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Log a rejection when the wrapped Redis store reports an outage."""
+    recorder = LogRecorder()
+    monkeypatch.setattr(bot_hmac, "logger", recorder)
+    monkeypatch.setattr(nonce_store, "logger", LogRecorder())
+    store = RedisNonceStore(cast(redis.asyncio.Redis, FailingRedis()))
+    verifier = HmacBotRequestVerifier(
+        secret=SECRET,
+        max_clock_skew_seconds=60,
+        nonce_store=store,
+        clock=lambda: datetime.fromtimestamp(1794744000, tz=UTC),
+    )
+
+    with pytest.raises(
+        ServiceUnavailableError,
+        match="Authentication replay store is unavailable",
+    ):
+        await verify_request(verifier, signature=signature_for())
+
+    assert recorder.calls == [
+        (
+            "error",
+            "auth.bot_request.rejected",
+            {"reason": "nonce_store_unavailable", "telegram_id": TELEGRAM_ID},
+        )
+    ]

@@ -19,7 +19,12 @@ from backend.api.deps import (
 from backend.application.auth.service import AuthService
 from backend.core.config import Settings
 from backend.core.errors import UnauthorizedError
-from backend.domain.auth.models import AccessTokenClaims, LoginResult, TokenPair
+from backend.domain.auth.models import (
+    AccessTokenClaims,
+    LoginResult,
+    RequestPrincipal,
+    TokenPair,
+)
 from backend.domain.entities import TelegramProfile, User
 from backend.main import create_app
 
@@ -487,7 +492,7 @@ async def test_current_user_dependency_returns_domain_user() -> None:
     service = FakeAuthService(_login_result())
 
     user = await get_current_user(
-        claims=_claims(),
+        principal=RequestPrincipal(user_id=1, telegram_id=123, auth_method="jwt"),
         service=cast(AuthService, service),
     )
 

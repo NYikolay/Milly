@@ -1,10 +1,16 @@
+import hashlib
 from collections.abc import AsyncIterator
 from typing import Annotated
 
+import structlog
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.application.auth.errors import (
+    AuthNotConfiguredError,
+    BotAuthenticationError,
+)
 from backend.application.auth.service import AuthService
 from backend.application.ports.auth import TokenVerifier
 from backend.application.task_management.labels import LabelService
@@ -23,8 +29,10 @@ from backend.core.config import Settings
 from backend.core.errors import UnauthorizedError
 from backend.db.probe import DatabaseProbe
 from backend.db.session import Database
-from backend.domain.auth.models import AccessTokenClaims
+from backend.domain.auth.models import RequestPrincipal
 from backend.domain.entities import User
+
+logger = structlog.get_logger(__name__)
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
@@ -310,49 +318,236 @@ async def get_auth_service(request: Request, session: SessionDep) -> AuthService
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 security = HTTPBearer(auto_error=False)
 
+_BOT_HEADERS = (
+    "x-bot-telegram-id",
+    "x-bot-timestamp",
+    "x-bot-nonce",
+    "x-bot-signature",
+)
+_MAX_TELEGRAM_ID = 2**63 - 1
+_MAX_TIMESTAMP_DIGITS = 12
+
+
+def _parse_bot_number(
+    raw: str | None,
+    *,
+    minimum: int,
+    maximum: int,
+    max_digits: int | None = None,
+) -> int:
+    """
+    Parse a decimal bot header value within the configured bounds.
+
+    Purpose:
+        Reject malformed Telegram identifiers and timestamps before signature
+        verification so invalid headers never reach the verifier or Redis.
+
+    Args:
+        raw: Raw header value, or ``None`` when the header is missing.
+        minimum: Smallest accepted numeric value.
+        maximum: Largest accepted numeric value.
+        max_digits: Maximum accepted number of digits, or ``None`` to accept
+            any length.
+
+    Returns:
+        int: Parsed header value.
+
+    Raises:
+        BotAuthenticationError: If the value is missing, contains anything
+            other than ASCII decimal digits, is longer than ``max_digits``, or
+            is outside the accepted range.
+    """
+    if raw is None or not raw.isascii() or not raw.isdigit():
+        raise BotAuthenticationError("Authentication required")
+    if max_digits is not None and len(raw) > max_digits:
+        raise BotAuthenticationError("Authentication required")
+    value = int(raw)
+    if value < minimum or value > maximum:
+        raise BotAuthenticationError("Authentication required")
+    return value
+
+
+async def _principal_from_bearer(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials,
+) -> RequestPrincipal:
+    """
+    Verify a bearer token and convert its claims into a request principal.
+
+    Purpose:
+        Keep the JWT branch of the access dependency free of bot headers and
+        database access.
+
+    Args:
+        request: Incoming request carrying the application token verifier.
+        credentials: Parsed bearer credentials.
+
+    Returns:
+        RequestPrincipal: Verified JWT identity with ``auth_method`` ``"jwt"``.
+
+    Raises:
+        AuthNotConfiguredError: If no JWT secret is configured.
+        UnauthorizedError: If the token fails verification.
+
+    Notes:
+        - Reads ``request.app.state.token_verifier`` built during application
+          assembly; no database session is opened.
+        - Raw tokens are never logged.
+    """
+    verifier: TokenVerifier = request.app.state.token_verifier
+    claims = verifier.verify_access_token(credentials.credentials)
+    return RequestPrincipal(
+        user_id=claims.user_id,
+        telegram_id=claims.telegram_id,
+        auth_method="jwt",
+    )
+
+
+async def _principal_from_bot(request: Request, service: AuthService) -> RequestPrincipal:
+    """
+    Verify signed bot headers and resolve the linked application user.
+
+    Purpose:
+        Authenticate a backend-to-backend bot request through the composed
+        verifier and attach its persisted user as the request principal.
+
+    Args:
+        request: Incoming request carrying the bot verifier and raw request
+            data covered by the signature.
+        service: Authentication service used to resolve the Telegram identity.
+
+    Returns:
+        RequestPrincipal: Verified bot identity with ``auth_method``
+            ``"bot_hmac"`` and the persisted user identifier.
+
+    Raises:
+        AuthNotConfiguredError: If no bot request verifier is configured.
+        BotAuthenticationError: If the headers are malformed or the Telegram
+            identity has no user.
+        ServiceUnavailableError: If the replay store is unreachable.
+
+    Notes:
+        - The exact request body is read before verification and hashed with
+          SHA-256; Starlette caches it for the route.
+        - The raw path and query string are passed byte-for-byte after
+          Latin-1 decoding.
+        - Structlog context binds ``auth_method``, ``telegram_id``, and
+          ``user_id`` after a successful lookup.
+        - Signatures, bodies, nonces, and the shared secret are never logged.
+    """
+    telegram_id = _parse_bot_number(
+        request.headers.get("x-bot-telegram-id"),
+        minimum=1,
+        maximum=_MAX_TELEGRAM_ID,
+    )
+    timestamp = _parse_bot_number(
+        request.headers.get("x-bot-timestamp"),
+        minimum=0,
+        maximum=10**_MAX_TIMESTAMP_DIGITS - 1,
+        max_digits=_MAX_TIMESTAMP_DIGITS,
+    )
+    verifier = request.app.state.bot_request_verifier
+    if verifier is None:
+        raise AuthNotConfiguredError()
+    body = await request.body()
+    body_sha256 = hashlib.sha256(body).hexdigest()
+    raw_path = request.scope.get("raw_path", request.url.path.encode()).decode("latin-1")
+    raw_query = request.scope.get("query_string", b"").decode("latin-1")
+    principal = await verifier.verify(
+        method=request.method,
+        raw_path=raw_path,
+        raw_query=raw_query,
+        telegram_id=telegram_id,
+        timestamp=timestamp,
+        nonce=request.headers.get("x-bot-nonce", ""),
+        body_sha256=body_sha256,
+        signature_header=request.headers.get("x-bot-signature", ""),
+    )
+    user = await service.get_user_by_telegram_id(principal.telegram_id)
+    if user is None:
+        logger.warning(
+            "auth.bot_request.rejected",
+            reason="unknown_telegram_id",
+            telegram_id=principal.telegram_id,
+        )
+        raise BotAuthenticationError("Authentication required")
+    structlog.contextvars.bind_contextvars(
+        auth_method="bot_hmac",
+        telegram_id=principal.telegram_id,
+        user_id=user.id,
+    )
+    return RequestPrincipal(
+        user_id=user.id,
+        telegram_id=principal.telegram_id,
+        auth_method="bot_hmac",
+    )
+
 
 async def get_current_access(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-) -> AccessTokenClaims:
+    service: AuthServiceDep,
+) -> RequestPrincipal:
     """
-    Verify the bearer access token and return its claims.
+    Authenticate a request through a bearer token or signed bot headers.
 
     Purpose:
-        Authenticate protected endpoints without opening a database session by
-        verifying the JWT through the application token verifier.
+        Give every protected endpoint one dependency that accepts either a
+        Mini App JWT or an HMAC-signed bot request and returns a uniform
+        ``RequestPrincipal``.
 
     Args:
-        request: Incoming request carrying the application token verifier.
+        request: Incoming request carrying the composed verifiers.
         credentials: Parsed bearer credentials, or ``None`` when the header is
             missing or malformed.
+        service: Authentication service used to resolve bot Telegram identities.
 
     Returns:
-        AccessTokenClaims: Verified identity and session claims.
+        RequestPrincipal: Verified identity with the authentication method.
 
     Raises:
-        AuthNotConfiguredError: If no JWT secret is configured.
-        UnauthorizedError: If the Authorization header is missing or the token
+        AuthNotConfiguredError: If the selected verifier is not configured.
+        BotAuthenticationError: If bot headers are partial, malformed, the
+            signature is invalid, or the Telegram identity has no user.
+        UnauthorizedError: If credentials are missing or ambiguous, or the JWT
             fails verification.
+        ServiceUnavailableError: If the bot replay store is unreachable.
 
     Notes:
         - ``HTTPBearer(auto_error=False)`` lets the dependency raise the project
-          error so the unified envelope and Bearer challenge are preserved.
-        - The verifier is built once during application assembly through the
-          composition root and stored on ``app.state.token_verifier``.
-        - Raw tokens are never logged.
+          error so the unified envelope and challenge header are preserved.
+        - Bearer and bot headers together are rejected as ambiguous.
+        - A request without credentials keeps the Bearer challenge and is not
+          logged as a bot rejection.
+        - The JWT branch performs no database access; the bot branch resolves
+          the user through the request-scoped auth service.
+        - Raw tokens, signatures, bodies, nonces, and secrets are never logged.
     """
-    if credentials is None:
+    present = [request.headers.get(name) is not None for name in _BOT_HEADERS]
+    if credentials is not None and any(present):
+        logger.warning(
+            "auth.bot_request.rejected",
+            reason="ambiguous_credentials",
+        )
+        raise UnauthorizedError("Ambiguous authentication")
+    if credentials is not None:
+        return await _principal_from_bearer(request, credentials)
+    if not any(present):
         raise UnauthorizedError("Authentication required")
-    verifier: TokenVerifier = request.app.state.token_verifier
-    return verifier.verify_access_token(credentials.credentials)
+    if not all(present):
+        logger.warning(
+            "auth.bot_request.rejected",
+            reason="malformed_headers",
+        )
+        raise BotAuthenticationError("Authentication required")
+    return await _principal_from_bot(request, service)
 
 
-CurrentAccessDep = Annotated[AccessTokenClaims, Depends(get_current_access)]
+CurrentAccessDep = Annotated[RequestPrincipal, Depends(get_current_access)]
 
 
 async def get_current_user(
-    claims: CurrentAccessDep,
+    principal: CurrentAccessDep,
     service: AuthServiceDep,
 ) -> User:
     """
@@ -360,10 +555,10 @@ async def get_current_user(
 
     Purpose:
         Resolve the current principal for endpoints that need persisted profile
-        data rather than only token claims.
+        data rather than only the access identity.
 
     Args:
-        claims: Verified access-token claims.
+        principal: Verified request identity from either authentication method.
         service: Authentication service used to load the user.
 
     Returns:
@@ -374,7 +569,7 @@ async def get_current_user(
         UnauthorizedError: If the user no longer exists or has no Telegram
             profile.
     """
-    user = await service.get_user(claims.user_id)
+    user = await service.get_user(principal.user_id)
     if user is None or user.telegram_profile is None:
         raise UnauthorizedError("Authentication required")
     return user

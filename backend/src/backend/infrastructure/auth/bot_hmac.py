@@ -210,6 +210,9 @@ class HmacBotRequestVerifier:
               checks succeed.
             - Rejections log a closed reason code without the signature, body,
               or shared secret.
+            - A replay-store outage is logged as ``nonce_store_unavailable``;
+              ``ServiceUnavailableError`` from a store that already wraps the
+              failure is logged and re-raised unchanged.
         """
         signature_match = _SIGNATURE_PATTERN.fullmatch(signature_header)
         if signature_match is None or _NONCE_PATTERN.fullmatch(nonce) is None:
@@ -238,6 +241,13 @@ class HmacBotRequestVerifier:
                 nonce=nonce,
                 ttl_seconds=2 * self._max_clock_skew_seconds + 1,
             )
+        except ServiceUnavailableError:
+            logger.error(
+                "auth.bot_request.rejected",
+                reason="nonce_store_unavailable",
+                telegram_id=telegram_id,
+            )
+            raise
         except RedisError:
             logger.error(
                 "auth.bot_request.rejected",
