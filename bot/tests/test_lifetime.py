@@ -1,6 +1,10 @@
 import asyncio
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
 
 from src.core.config import Environment, Settings
 from src.core.lifetime import on_shutdown, on_startup
@@ -79,3 +83,35 @@ def test_local_shutdown_keeps_webhook_untouched(
     asyncio.run(on_shutdown(bot, make_settings()))
 
     assert bot.delete_webhook_calls == []
+
+
+def test_shutdown_closes_backend_client(
+    make_settings: Callable[..., Settings],
+) -> None:
+    bot = FakeBot()
+    client = SimpleNamespace(close=AsyncMock())
+
+    asyncio.run(on_shutdown(bot, make_settings(), backend_client=client))
+
+    client.close.assert_awaited_once()
+
+
+def test_shutdown_closes_backend_client_when_webhook_deletion_fails(
+    make_settings: Callable[..., Settings],
+) -> None:
+    class FailingBot(FakeBot):
+        async def delete_webhook(self, **kwargs: Any) -> bool:
+            raise RuntimeError("telegram unavailable")
+
+    client = SimpleNamespace(close=AsyncMock())
+
+    with pytest.raises(RuntimeError, match="telegram unavailable"):
+        asyncio.run(
+            on_shutdown(
+                FailingBot(),
+                production_settings(make_settings),
+                backend_client=client,
+            ),
+        )
+
+    client.close.assert_awaited_once()

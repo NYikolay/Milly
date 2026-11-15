@@ -4,6 +4,7 @@ import structlog
 from aiogram import Bot, Dispatcher
 
 from src.core.config import Environment, Settings
+from src.services.backend_client import BackendClient
 
 logger = structlog.get_logger(__name__)
 
@@ -43,42 +44,66 @@ async def on_startup(bot: Bot, dispatcher: Dispatcher, settings: Settings) -> No
         logger.info("webhook_removed")
 
 
-async def on_shutdown(bot: Bot, settings: Settings) -> None:
+async def on_shutdown(
+    bot: Bot,
+    settings: Settings,
+    backend_client: BackendClient | None = None,
+) -> None:
     """
     Run shutdown actions for the current environment.
 
     Purpose:
         In production, deletes the registered webhook. In local mode, does
-        nothing because long polling leaves no webhook to remove.
+        nothing because long polling leaves no webhook to remove. Always closes
+        the backend client when one was created.
 
     Args:
         bot: Bot whose webhook is deleted.
         settings: Application settings with the current environment.
+        backend_client: Optional signed backend client to close.
 
     Notes:
+        - The backend client is closed in a ``finally`` block, so its session is
+          released even when webhook deletion fails.
         - Redis storage is intentionally not closed here; the dispatcher handles
           it automatically during shutdown.
     """
-    if settings.environment is Environment.PRODUCTION:
-        await bot.delete_webhook()
-        logger.info("webhook_deleted")
+    try:
+        if settings.environment is Environment.PRODUCTION:
+            await bot.delete_webhook()
+            logger.info("webhook_deleted")
+    finally:
+        if backend_client is not None:
+            await backend_client.close()
 
 
-def register_lifetime(dispatcher: Dispatcher, settings: Settings) -> None:
+def register_lifetime(
+    dispatcher: Dispatcher,
+    settings: Settings,
+    backend_client: BackendClient | None = None,
+) -> None:
     """
     Register startup and shutdown handlers on the dispatcher.
 
     Purpose:
-        Binds ``settings`` into the lifetime handlers via ``functools.partial``
-        and attaches them to the dispatcher's startup and shutdown signals.
+        Binds ``settings`` and the optional backend client into the lifetime
+        handlers via ``functools.partial`` and attaches them to the dispatcher's
+        startup and shutdown signals.
 
     Args:
         dispatcher: Dispatcher that will process updates and emit lifecycle
             signals.
         settings: Application settings passed to the lifetime handlers.
+        backend_client: Optional signed backend client closed during shutdown.
 
     Notes:
         - Register the hooks on the same dispatcher that processes updates.
     """
     dispatcher.startup.register(partial(on_startup, settings=settings))
-    dispatcher.shutdown.register(partial(on_shutdown, settings=settings))
+    dispatcher.shutdown.register(
+        partial(
+            on_shutdown,
+            settings=settings,
+            backend_client=backend_client,
+        ),
+    )
