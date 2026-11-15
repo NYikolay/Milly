@@ -275,6 +275,40 @@ forwarded-заголовкам и соответствующая настрой�
 `AUTH_REFRESH_COOKIE_SAMESITE=none`. Реальные значения не коммитятся: их
 задают через окружение или secret manager.
 
+## Аутентификация запросов бота
+
+Бот использует те же защищённые пути, что и frontend, но вместо Bearer JWT
+отправляет HMAC-подпись:
+
+| Заголовок | Значение |
+| --- | --- |
+| `X-Bot-Telegram-Id` | Telegram ID пользователя |
+| `X-Bot-Timestamp` | Unix seconds |
+| `X-Bot-Nonce` | Одноразовый `[A-Za-z0-9_-]{16,64}` |
+| `X-Bot-Signature` | `v1=<HMAC-SHA256 hex>` |
+
+Каноническая строка: `v1\nMETHOD\nRAW_PATH\nRAW_QUERY\nTELEGRAM_ID\nTIMESTAMP\nNONCE\nSHA256(body)`.
+Подпись — HMAC-SHA256 от этой строки. Timestamp проверяется с окном
+`BOT_HMAC_CLOCK_SKEW_SECONDS`, nonce хранится в Redis.
+
+`BOT_HMAC_SECRET` должен совпадать с `BACKEND_HMAC_SECRET` в боте. Пустой
+секрет выключает bot-auth. Секрет не должен совпадать с `AUTH_JWT_SECRET`
+или `TELEGRAM_BOT_TOKEN`.
+
+IP бота исключается из общего rate limit через
+`RATE_LIMIT_EXEMPT_NETWORKS` (JSON-список IP/CIDR). Код не доверяет
+`X-Forwarded-For`: API должен видеть реальный source IP. Если перед API
+стоит reverse proxy, нужен отдельный trusted-proxy механизм либо в
+исключения попадает IP прокси. HMAC не заменяет TLS.
+
+Ошибки bot-auth используют общий конверт: битые, просроченные или неверно
+подписанные заголовки, повтор nonce и неизвестный `telegram_id` (пользователь
+не создаётся) возвращают `401 unauthorized` с `WWW-Authenticate: HMAC`.
+Незаданный `BOT_HMAC_SECRET` даёт `503 auth_not_configured`, недоступный
+Redis nonce-store — `503 service_unavailable`. Запрос без bot-заголовков
+по-прежнему получает Bearer-челлендж; одновременная передача Bearer и
+bot-заголовков отклоняется как `401 unauthorized`.
+
 ## Управление задачами
 
 Все маршруты находятся под `API_V1_STR` (по умолчанию `/api/v1`) и требуют
@@ -806,6 +840,8 @@ docker compose config --quiet
 - Redis: `REDIS_URL`, `REDIS_PASSWORD`, `REDIS_HOST_PORT` (host-порт dev
   Compose, по умолчанию `6380`);
 - Telegram Mini App auth: `TELEGRAM_*`, `AUTH_*`;
+- bot auth: `BOT_HMAC_SECRET`, `BOT_HMAC_CLOCK_SKEW_SECONDS`,
+  `RATE_LIMIT_EXEMPT_NETWORKS`;
 - админка: `ADMIN_USERNAME`, `ADMIN_PASSWORD`,
   `ADMIN_SESSION_MAX_AGE_SECONDS`;
 - `PROVIDER_BASE_URL`, `PROVIDER_API_KEY` — зарезервированы для будущих
