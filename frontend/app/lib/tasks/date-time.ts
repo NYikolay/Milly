@@ -73,6 +73,19 @@ export function formatNumericDate(date: string): string {
   return `${pad(day)}.${pad(month)}.${String(year).padStart(4, "0")}`;
 }
 
+export function formatScheduleDate(date: string): string {
+  const { year, month, day } = parseDate(date);
+  const formatted = new Intl.DateTimeFormat("ru-RU", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, day, 12)));
+
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
+
 function getZonedParts(now: Date, timeZone: string): ZonedParts {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -242,6 +255,38 @@ export function formatDueChip(
   }
 
   return `На ${formatNumericDate(date)}, ${time}`;
+}
+
+export function formatAllDayChip(
+  date: string,
+  timeZone: string,
+  now: Date,
+): string {
+  const { year, month, day } = getZonedNow(now, timeZone);
+  const today = formatDate(year, month, day);
+
+  if (date === today) {
+    return "Сегодня";
+  }
+
+  if (date === addDays(today, 1)) {
+    return "Завтра";
+  }
+
+  return `На ${formatNumericDate(date)}`;
+}
+
+export function formatDeadlineChip(
+  iso: string,
+  timeZone: string,
+  now: Date,
+): string {
+  return formatDueChip(
+    formatZonedDate(iso, timeZone),
+    formatZonedTime(iso, timeZone),
+    timeZone,
+    now,
+  );
 }
 
 export function formatDueHint(

@@ -44,6 +44,12 @@ export interface TaskCreateInput {
   title: string;
   description?: string | null;
   priority?: Priority;
+  due_date?: string;
+  due_time?: string | null;
+  all_day?: boolean;
+  timezone?: string | null;
+  deadline_at?: string | null;
+  repeat?: TaskRepeat | null;
   due_at: string;
   project_id?: number | null;
   label_ids?: number[];
