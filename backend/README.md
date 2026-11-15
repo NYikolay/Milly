@@ -293,7 +293,11 @@ forwarded-заголовкам и соответствующая настрой�
 
 `BOT_HMAC_SECRET` должен совпадать с `BACKEND_HMAC_SECRET` в боте. Пустой
 секрет выключает bot-auth. Секрет не должен совпадать с `AUTH_JWT_SECRET`
-или `TELEGRAM_BOT_TOKEN`.
+или `TELEGRAM_BOT_TOKEN`. В production заданный `BOT_HMAC_SECRET` должен
+быть не короче 32 символов (после обрезки пробелов по краям) и не содержать
+`change-me` без учёта регистра; проверки длины, `change-me` и несовпадения
+с другими секретами выполняются только в production, и при нарушении
+backend не стартует.
 
 IP бота исключается из общего rate limit через
 `RATE_LIMIT_EXEMPT_NETWORKS` (JSON-список IP/CIDR). Код не доверяет
@@ -311,10 +315,12 @@ bot-заголовков отклоняется как `401 unauthorized`.
 
 ## Управление задачами
 
-Все маршруты находятся под `API_V1_STR` (по умолчанию `/api/v1`) и требуют
-access-токен в `Authorization: Bearer`. Ошибки используют общий конверт из
-раздела «Ошибки API». Часовой пояс пользователя, по которому считаются
-локальные дни и слоты `scheduled`-напоминаний, хранится в профиле:
+Все маршруты находятся под `API_V1_STR` (по умолчанию `/api/v1`). Frontend
+аутентифицируется access-токеном в `Authorization: Bearer`, бот — заголовками
+HMAC (см. [«Аутентификация запросов бота»](#аутентификация-запросов-бота)).
+Ошибки используют общий конверт из раздела «Ошибки API». Часовой пояс
+пользователя, по которому считаются локальные дни и слоты
+`scheduled`-напоминаний, хранится в профиле:
 
 ```text
 PATCH /api/v1/auth/me/timezone
@@ -840,8 +846,8 @@ docker compose config --quiet
 - Redis: `REDIS_URL`, `REDIS_PASSWORD`, `REDIS_HOST_PORT` (host-порт dev
   Compose, по умолчанию `6380`);
 - Telegram Mini App auth: `TELEGRAM_*`, `AUTH_*`;
-- bot auth: `BOT_HMAC_SECRET`, `BOT_HMAC_CLOCK_SKEW_SECONDS`,
-  `RATE_LIMIT_EXEMPT_NETWORKS`;
+- bot auth: `BOT_HMAC_SECRET`, `BOT_HMAC_CLOCK_SKEW_SECONDS` (по умолчанию
+  `60`, допустимо `1..300`), `RATE_LIMIT_EXEMPT_NETWORKS`;
 - админка: `ADMIN_USERNAME`, `ADMIN_PASSWORD`,
   `ADMIN_SESSION_MAX_AGE_SECONDS`;
 - `PROVIDER_BASE_URL`, `PROVIDER_API_KEY` — зарезервированы для будущих
