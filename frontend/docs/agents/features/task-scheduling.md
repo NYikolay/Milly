@@ -58,7 +58,7 @@
 - «Весь день»: включение ставит `allDay = true` и раскрывает календарь;
   выключение возвращает время (из `due_time`, затем из последнего
   значения драфта, иначе следующий час `getDefaultDue`). Для all-day
-  `due_time` не отправляется (`null`), `due_at` считает backend.
+  `due_time` отправляется как `null`, `due_at` считает backend.
 - Дедлайн доступен только при `repeat === null` (`allowDeadline`).
   Включение раскрывает строку даты дедлайна с `Calendar` (`minDate` —
   дата срока); значения по умолчанию — дата срока и время срока, для
@@ -130,7 +130,8 @@
   конца дня.
 - `useUpdateTaskDue` выбирает `updateTask` или `updateTaskOccurrence`,
   передаёт `scope` (`this`/`all` для серии, ничего для разовой); при
-  изменении `repeat` всегда `all`. При `this` из тела удаляются
+  изменении `repeat` у экземпляра серии всегда `all`, у разовой задачи
+  `scope` не передаётся. При `this` из тела удаляются
   `project_id`, `timezone`, `repeat`, `deadline_at`. Оптимистичного
   обновления нет.
 - Успех: success haptic, закрытие шторки, обновление/инвалидация
@@ -158,7 +159,7 @@
   область. Метки и напоминания сохраняют сериализацию
   (`task-labels`/`task-reminders`).
 - `/tasks/:id/project` селектора не показывает: проект меняется только
-  у всей серии, под списком видно «Проект меняется у всех задач серии»,
+  у всей серии, над списком видно «Проект меняется у всех задач серии»,
   запрос всегда `scope=all`.
 - Для виртуального экземпляра `this` материализует его и применяет
   переопределения; `all` материализует выбранный и обновляет серию;
@@ -169,8 +170,8 @@
 
 - Быстрое создание использует только `POST /tasks`. Payload:
   `due_date`, `timezone`, `all_day`, `due_time` (`HH:mm:00` для timed,
-  `null` для all-day), `repeat` (если задан) и `deadline_at` только при
-  `deadlineEnabled && repeat === null`. Чип даты: timed —
+  `null` для all-day), `repeat` (всегда; `null` для разовой) и
+  `deadline_at` только при `deadlineEnabled && repeat === null`. Чип даты: timed —
   `formatDueChip`; all-day — «Сегодня»/«Завтра»/«На DD.MM.YYYY» без
   времени; при `repeat !== null` на чипе `repeat.svg`. После успеха —
   прежние haptics/toast и инвалидация `["tasks"]`, `["projects"]`;
@@ -242,7 +243,7 @@
 ## Поиск
 
 - `TaskListQuery.recurrence`: `all | recurring | one_off`; старые
-  `one_off | regular | periodic` не отправляются.
+  `regular`/`periodic` не отправляются.
   `SearchRecurrenceFilter` — `all | recurring | one_off`, подписи
   «Повторяющиеся»/«Разовые». `repeat_period` поддержан в API-клиенте,
   отдельного UI-фильтра по периоду нет. `searchFiltersFingerprint`

@@ -8,13 +8,14 @@
   показывает «Без проекта» или выбранный проект. Создание — единственный
   запрос `POST /tasks` (и для разовой, и для повторяющейся задачи);
   `POST /task-series` не используется. Payload содержит `due_date`,
-  `due_time`, `all_day`, `timezone`, `deadline_at`, `repeat`, а также
-  `project_id` (`null` для «Без проекта»), `title`, `priority`,
-  `label_ids`, `reminders_enabled` и `reminders`. `["projects"]`
-  инвалидируется после создания и перезапрашивается при `404` или архивном
-  `400` с выбранным проектом. Обязательный `AuthUser.timezone`
-  используется для расчёта `due_at` и поля `timezone`. Для all-day
-  `due_time` не отправляется (`null`); для timed — `HH:mm:00`.
+  `due_time`, `all_day`, `timezone`, `deadline_at`, `repeat` (`null` для
+  разовой), а также `project_id` (`null` для «Без проекта»), `title`,
+  `priority`, `label_ids`, `reminders_enabled` и `reminders`.
+  `["projects"]` инвалидируется после создания и перезапрашивается при
+  `404` или архивном `400` с выбранным проектом. Обязательный
+  `AuthUser.timezone` используется для расчёта `due_at` и поля
+  `timezone`. `due_time` отправляется всегда: `null` для all-day,
+  `HH:mm:00` для timed.
   `deadline_at` уходит только при включённом дедлайне и `repeat === null`.
   Шторки «Метки» и «Проект» имеют поле «Поиск» с фильтрацией по названию;
   проекты показываются круглым бейджем `28×28` с белой иконкой,

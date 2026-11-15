@@ -97,7 +97,8 @@
   `buildScheduleUpdate`, `scheduleUpdateRequiresAllScope`). Шторка
   редактирования — `useUpdateTaskDue`: выбирает `updateTask` или
   `updateTaskOccurrence`, передаёт `scope` (`this`/`all`; изменение
-  `repeat` всегда `all`), без оптимистичного обновления; успех
+  `repeat` у экземпляра серии всегда `all`, у разовой задачи `scope` не
+  передаётся), без оптимистичного обновления; успех
   инвалидирует детальный ключ, `["tasks"]` и `["projects"]`, ошибка даёт
   error haptic, `404` инвалидирует детали. Остановка повторения
   (`repeat: null` + `scope=all`) показывает toast «Повторение

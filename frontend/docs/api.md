@@ -358,10 +358,10 @@ erDiagram
 | --- | --- | --- |
 | `PATCH /tasks/{id}` разовой задачи | отсутствует | нет |
 | `PATCH /tasks/{id}` экземпляра серии | `this`, `all` | да |
-| `PATCH /tasks/{series_id}/occurrences/{occurrence_on}` | `this`, `all` | да |
+| `PATCH /task-series/{series_id}/occurrences/{occurrence_on}` | `this`, `all` | да |
 | `DELETE /tasks/{id}` разовой задачи | отсутствует или `this` | нет |
 | `DELETE /tasks/{id}` экземпляра серии | `this`, `this_and_following`, `all` | да |
-| `DELETE /tasks/{series_id}/occurrences/{occurrence_on}` | `this`, `this_and_following`, `all` | да |
+| `DELETE /task-series/{series_id}/occurrences/{occurrence_on}` | `this`, `this_and_following`, `all` | да |
 
 `this_and_following` в `PATCH` — `422 validation_error`: редактирования
 «This and following» нет. Отсутствие обязательного `scope` — `400` с
