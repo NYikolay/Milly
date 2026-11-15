@@ -17,6 +17,7 @@ from backend.domain.entities import (
     TaskSeries,
     TelegramProfile,
     User,
+    UserTopic,
 )
 from backend.models.auth_session import AuthSession as AuthSessionRow
 from backend.models.color_palette import ColorPalette as ColorPaletteRow
@@ -28,6 +29,7 @@ from backend.models.task_reminder import TaskReminder as TaskReminderRow
 from backend.models.task_series import TaskSeries as TaskSeriesRow
 from backend.models.telegram_profile import TelegramProfile as TelegramProfileRow
 from backend.models.user import User as UserRow
+from backend.models.user_topic import UserTopic as UserTopicRow
 from tests.task_management_fakes import (
     FakeTaskManagementRepository,
     fixed_now,
@@ -96,6 +98,7 @@ def test_fake_repository_round_trips_exclusions() -> None:
         (Task, TaskRow),
         (TaskReminder, TaskReminderRow),
         (ReminderDelivery, ReminderDeliveryRow),
+        (UserTopic, UserTopicRow),
     ],
 )
 def test_domain_entity_has_every_orm_column(entity: type, row: type) -> None:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 
 
 class Priority(StrEnum):
@@ -61,3 +61,24 @@ class DeliveryStatus(StrEnum):
     SENT = "sent"
     FAILED = "failed"
     CANCELLED = "cancelled"
+
+
+class TopicName(StrEnum):
+    """Fixed Telegram forum topic names for a user."""
+
+    REMINDER = "reminder"
+    FINANCE = "finance"
+    SUPPORT = "support"
+    TASKS = "tasks"
+    WORKSPACES = "workspaces"
+
+
+class TopicIconColor(IntEnum):
+    """Allowed Telegram forum topic icon colors from the Bot API."""
+
+    BLUE = 7322096
+    YELLOW = 16766590
+    PURPLE = 13338331
+    GREEN = 9367192
+    PINK = 16749490
+    RED = 16478047

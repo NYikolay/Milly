@@ -218,3 +218,19 @@ class SeriesLabel:
     label_id: int
     user_id: int
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+
+@dataclass
+class UserTopic:
+    """Telegram forum topic registered for an application user."""
+
+    user_id: int
+    telegram_profile_id: int
+    name: str
+    chat_id: int
+    message_thread_id: int
+    id: int = 0
+    icon_color: int | None = None
+    icon_custom_emoji_id: str | None = None
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))

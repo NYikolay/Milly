@@ -13,6 +13,7 @@ from backend.models.task_series import TaskSeries
 from backend.models.task_series_exclusion import TaskSeriesExclusion
 from backend.models.telegram_profile import TelegramProfile
 from backend.models.user import User
+from backend.models.user_topic import UserTopic
 
 __all__ = [
     "AuthSession",
@@ -28,4 +29,5 @@ __all__ = [
     "TaskSeriesExclusion",
     "TelegramProfile",
     "User",
+    "UserTopic",
 ]
