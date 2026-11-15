@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 
 import chevronDownIcon from "~/assets/icons/chevron-down.svg";
+import chevronLeftIcon from "~/assets/icons/chevron-left.svg";
 import clockIcon from "~/assets/icons/clock.svg";
 import deadlineIcon from "~/assets/icons/deadline.svg";
 import repeatIcon from "~/assets/icons/repeat.svg";
@@ -18,6 +19,7 @@ import {
   formatScheduleDate,
   formatZonedTimeOfDay,
   formatZonedToday,
+  getDefaultDue,
   isPastTimeForToday,
 } from "~/lib/tasks/date-time";
 import {
@@ -36,6 +38,8 @@ const MAX_DATE = "2100-12-31";
 const ROW_CLASSES =
   "flex w-full items-center justify-between gap-[15px] text-left active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent";
 
+export type ScheduleStepView = "date" | "repeat";
+
 export interface ScheduleStepProps {
   value: ScheduleDraft;
   timeZone: string;
@@ -47,6 +51,8 @@ export interface ScheduleStepProps {
   onToggleHaptic?: () => void;
   isPending?: boolean;
   error?: string | null;
+  step?: ScheduleStepView;
+  onStepChange?: (step: ScheduleStepView) => void;
 }
 
 export function ScheduleStep({
@@ -60,8 +66,11 @@ export function ScheduleStep({
   onToggleHaptic,
   isPending = false,
   error = null,
+  step,
+  onStepChange,
 }: ScheduleStepProps): ReactElement {
-  const [step, setStep] = useState<"date" | "repeat">("date");
+  const [internalStep, setInternalStep] = useState<ScheduleStepView>("date");
+  const activeStep = step ?? internalStep;
   const [isCalendarOpen, setIsCalendarOpen] = useState(value.allDay);
   const [isDeadlineCalendarOpen, setIsDeadlineCalendarOpen] = useState(false);
   const [isRepeatMenuOpen, setIsRepeatMenuOpen] = useState(false);
@@ -80,6 +89,11 @@ export function ScheduleStep({
   const validationError = validateScheduleDraft(value, now, timeZone);
   const displayedError = error ?? validationError;
   const isApplyDisabled = isPending || validationError !== null;
+
+  function changeStep(next: ScheduleStepView) {
+    setInternalStep(next);
+    onStepChange?.(next);
+  }
 
   function handleAllDayChange(checked: boolean) {
     onChange({ allDay: checked });
@@ -113,11 +127,22 @@ export function ScheduleStep({
   function handleCustomRepeat() {
     setRepeatDraft(value.repeat ?? createPresetRepeat("day"));
     setIsRepeatMenuOpen(false);
-    setStep("repeat");
+    changeStep("repeat");
   }
 
   function handleDeadlineEnabledChange(checked: boolean) {
-    onChange({ deadlineEnabled: checked });
+    if (checked) {
+      onChange({
+        deadlineEnabled: true,
+        deadlineDate: value.dueDate,
+        deadlineTime: value.allDay
+          ? getDefaultDue(now, timeZone).time
+          : value.dueTime,
+      });
+    } else {
+      onChange({ deadlineEnabled: false });
+    }
+
     setIsDeadlineCalendarOpen(checked);
     onToggleHaptic?.();
   }
@@ -130,16 +155,30 @@ export function ScheduleStep({
     onApply(value);
   }
 
-  if (step === "repeat") {
+  if (activeStep === "repeat") {
     return (
       <div className="flex flex-1 flex-col">
+        {step === undefined ? (
+          <div className="flex items-center gap-[15px] pb-[15px]">
+            <button
+              aria-label="Назад"
+              className="-ml-[10px] flex size-11 shrink-0 items-center justify-center rounded-full text-app-text active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+              onClick={() => changeStep("date")}
+              type="button"
+            >
+              <AssetIcon className="size-6" src={chevronLeftIcon} />
+            </button>
+            <h2 className="text-[17px] font-semibold leading-[1.4] text-app-text">
+              Повтор задачи
+            </h2>
+          </div>
+        ) : null}
         <RepeatSettingsStep
           dueDate={value.dueDate}
           onApply={(repeat) => {
             onChange({ repeat });
-            setStep("date");
+            changeStep("date");
           }}
-          onBack={() => setStep("date")}
           onChange={setRepeatDraft}
           repeat={repeatDraft}
         />
@@ -302,6 +341,16 @@ export function ScheduleStep({
                   />
                 </div>
               ) : null}
+              {value.allDay ? null : (
+                <div className="mt-[10px] flex min-h-11 items-center justify-between gap-[15px]">
+                  <span className="text-[16px] text-app-text">Время</span>
+                  <TimeInput
+                    ariaLabel="Время дедлайна"
+                    onChange={(deadlineTime) => onChange({ deadlineTime })}
+                    value={value.deadlineTime}
+                  />
+                </div>
+              )}
             </>
           ) : null}
         </div>

@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import chevronDownIcon from "~/assets/icons/chevron-down.svg";
-import chevronLeftIcon from "~/assets/icons/chevron-left.svg";
 import { Calendar } from "~/components/tasks/quick-add/calendar";
 import { AssetIcon } from "~/components/ui/asset-icon";
 import {
@@ -89,7 +88,6 @@ export interface RepeatSettingsStepProps {
   dueDate: string;
   onChange: (repeat: TaskRepeat) => void;
   onApply: (repeat: TaskRepeat) => void;
-  onBack: () => void;
 }
 
 export function RepeatSettingsStep({
@@ -97,7 +95,6 @@ export function RepeatSettingsStep({
   dueDate,
   onChange,
   onApply,
-  onBack,
 }: RepeatSettingsStepProps): ReactElement {
   const [isUntilOpen, setIsUntilOpen] = useState(
     repeat.end.type === "until",
@@ -177,19 +174,6 @@ export function RepeatSettingsStep({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center gap-[15px] pb-[15px]">
-        <button
-          aria-label="Назад"
-          className="-ml-[10px] flex size-11 shrink-0 items-center justify-center rounded-full text-app-text active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
-          onClick={onBack}
-          type="button"
-        >
-          <AssetIcon className="size-6" src={chevronLeftIcon} />
-        </button>
-        <h2 className="text-[17px] font-semibold leading-[1.4] text-app-text">
-          Повтор задачи
-        </h2>
-      </div>
       <div className="flex flex-col gap-[5px] pb-[15px]">
         <span className="text-[15px] text-app-text">Интервал</span>
         <p className="text-[13px] leading-[1.4] text-app-text-secondary">

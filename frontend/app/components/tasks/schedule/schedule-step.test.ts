@@ -1,9 +1,11 @@
 import { createElement } from "react";
+import type { ButtonHTMLAttributes } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import type { CalendarProps } from "~/components/tasks/quick-add/calendar";
 import type { SwitchProps } from "~/components/ui/switch";
+import type { TimeInputProps } from "~/components/ui/time-input";
 import { createPresetRepeat } from "~/lib/tasks/repeat";
 import type { ScheduleDraft } from "~/lib/tasks/schedule";
 
@@ -12,8 +14,26 @@ import type { ScheduleStepProps } from "./schedule-step";
 
 const controls = vi.hoisted(() => ({
   switches: {} as Record<string, (checked: boolean) => void>,
+  times: {} as Record<string, (value: string) => void>,
   calendar: undefined as CalendarProps | undefined,
+  primaryAction: undefined as (() => void) | undefined,
 }));
+
+vi.mock("~/components/ui/bottom-sheet", async (importActual) => {
+  const actual = await importActual<
+    typeof import("~/components/ui/bottom-sheet")
+  >();
+
+  return {
+    ...actual,
+    BottomSheetPrimaryAction: (
+      props: ButtonHTMLAttributes<HTMLButtonElement>,
+    ) => {
+      controls.primaryAction = props.onClick as (() => void) | undefined;
+      return createElement(actual.BottomSheetPrimaryAction, props);
+    },
+  };
+});
 
 vi.mock("~/components/ui/switch", async (importActual) => {
   const actual = await importActual<typeof import("~/components/ui/switch")>();
@@ -23,6 +43,20 @@ vi.mock("~/components/ui/switch", async (importActual) => {
     Switch: (props: SwitchProps) => {
       controls.switches[props.label] = props.onCheckedChange;
       return createElement(actual.Switch, props);
+    },
+  };
+});
+
+vi.mock("~/components/ui/time-input", async (importActual) => {
+  const actual = await importActual<
+    typeof import("~/components/ui/time-input")
+  >();
+
+  return {
+    ...actual,
+    TimeInput: (props: TimeInputProps) => {
+      controls.times[props.ariaLabel ?? "Время"] = props.onChange;
+      return createElement(actual.TimeInput, props);
     },
   };
 });
@@ -58,7 +92,9 @@ function render(
   props: Partial<ScheduleStepProps> = {},
 ): string {
   controls.switches = {};
+  controls.times = {};
   controls.calendar = undefined;
+  controls.primaryAction = undefined;
 
   return renderToStaticMarkup(
     createElement(ScheduleStep, {
@@ -211,13 +247,78 @@ describe("ScheduleStep", () => {
     expect(onToggleHaptic).toHaveBeenCalledTimes(1);
   });
 
-  it("enables the deadline from the switch", () => {
+  it("enables the deadline with the current due date and time", () => {
     const onChange = vi.fn();
 
-    render({}, { onChange });
+    render(
+      { dueDate: "2026-11-10", dueTime: "17:00" },
+      { onChange },
+    );
     controls.switches["Дедлайн"](true);
 
-    expect(onChange).toHaveBeenCalledWith({ deadlineEnabled: true });
+    expect(onChange).toHaveBeenCalledWith({
+      deadlineEnabled: true,
+      deadlineDate: "2026-11-10",
+      deadlineTime: "17:00",
+    });
+  });
+
+  it("uses the next-hour default for an all-day deadline", () => {
+    const onChange = vi.fn();
+
+    render({ allDay: true, dueDate: "2026-11-10" }, { onChange });
+    controls.switches["Дедлайн"](true);
+
+    expect(onChange).toHaveBeenCalledWith({
+      deadlineEnabled: true,
+      deadlineDate: "2026-11-10",
+      deadlineTime: "17:00",
+    });
+  });
+
+  it("shows the deadline time editor for timed deadlines", () => {
+    const html = render({ deadlineEnabled: true });
+
+    expect(html).toContain('aria-label="Время дедлайна"');
+    expect(controls.times["Время дедлайна"]).toBeTypeOf("function");
+  });
+
+  it("hides the deadline time editor for all-day deadlines", () => {
+    const html = render({ allDay: true, deadlineEnabled: true });
+
+    expect(html).not.toContain('aria-label="Время дедлайна"');
+    expect(controls.times["Время дедлайна"]).toBeUndefined();
+  });
+
+  it("patches the deadline time", () => {
+    const onChange = vi.fn();
+
+    render({ deadlineEnabled: true }, { onChange });
+    controls.times["Время дедлайна"]("18:00");
+
+    expect(onChange).toHaveBeenCalledWith({ deadlineTime: "18:00" });
+  });
+
+  it("renders repeat settings without a duplicate header when controlled", () => {
+    const html = render({}, { step: "repeat" });
+
+    expect(html).toContain("Интервал");
+    expect(html).toContain("Окончание");
+    expect(html).not.toContain("Повтор задачи");
+    expect(html).not.toContain('aria-label="Назад"');
+  });
+
+  it("returns to the date step through onStepChange after applying repeat settings", () => {
+    const onChange = vi.fn();
+    const onStepChange = vi.fn();
+
+    render({}, { step: "repeat", onChange, onStepChange });
+    controls.primaryAction?.();
+
+    expect(onChange).toHaveBeenCalledWith({
+      repeat: createPresetRepeat("day"),
+    });
+    expect(onStepChange).toHaveBeenCalledWith("date");
   });
 
   it("selects a date from the calendar", () => {

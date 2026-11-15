@@ -6,7 +6,12 @@ import { describe, expect, it, vi } from "vitest";
 import { createPresetRepeat } from "~/lib/tasks/repeat";
 import type { TaskRepeat } from "~/lib/tasks/types";
 
-import { RepeatMenu } from "./repeat-menu";
+import {
+  getNextRepeatMenuIndex,
+  handleRepeatMenuKeyDown,
+  RepeatMenu,
+  RepeatMenuContent,
+} from "./repeat-menu";
 import type { RepeatMenuProps } from "./repeat-menu";
 
 function render(
@@ -131,7 +136,7 @@ describe("RepeatMenu", () => {
 
   it("uses the listbox role and closes with Escape", () => {
     const onClose = vi.fn();
-    const element = RepeatMenu({
+    const element = RepeatMenuContent({
       repeat: null,
       onSelectPreset: () => {},
       onCustom: () => {},
@@ -155,10 +160,41 @@ describe("RepeatMenu", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("handles Escape before focus moves from the repeat trigger", () => {
+    const onClose = vi.fn();
+    const preventDefault = vi.fn();
+    const stopPropagation = vi.fn();
+
+    const nextIndex = handleRepeatMenuKeyDown(
+      { key: "Escape", preventDefault, stopPropagation },
+      -1,
+      onClose,
+    );
+
+    expect(nextIndex).toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves the roving focus with arrow keys", () => {
+    expect(getNextRepeatMenuIndex(0, 1)).toBe(1);
+    expect(getNextRepeatMenuIndex(0, -1)).toBe(5);
+    expect(getNextRepeatMenuIndex(-1, 1)).toBe(0);
+    expect(getNextRepeatMenuIndex(-1, -1)).toBe(5);
+  });
+
+  it("exposes a single tab stop for the active option", () => {
+    const html = render(createPresetRepeat("week"));
+
+    expect(html.match(/tabindex="0"/g)).toHaveLength(1);
+    expect(html.match(/tabindex="-1"/g)).toHaveLength(5);
+  });
+
   it("selects the off preset through onSelectPreset(null)", () => {
     const onSelectPreset = vi.fn();
     const onClose = vi.fn();
-    const element = RepeatMenu({
+    const element = RepeatMenuContent({
       repeat: createPresetRepeat("day"),
       onSelectPreset,
       onCustom: () => {},
@@ -173,7 +209,7 @@ describe("RepeatMenu", () => {
 
   it("selects a preset through onSelectPreset(period)", () => {
     const onSelectPreset = vi.fn();
-    const element = RepeatMenu({
+    const element = RepeatMenuContent({
       repeat: null,
       onSelectPreset,
       onCustom: () => {},
@@ -188,7 +224,7 @@ describe("RepeatMenu", () => {
   it("opens the custom step", () => {
     const onCustom = vi.fn();
     const onClose = vi.fn();
-    const element = RepeatMenu({
+    const element = RepeatMenuContent({
       repeat: null,
       onSelectPreset: () => {},
       onCustom,

@@ -45,7 +45,6 @@ function render(
       dueDate: "2026-11-05",
       onChange: () => {},
       onApply: () => {},
-      onBack: () => {},
       ...props,
     }),
   );
@@ -62,11 +61,11 @@ function radioChecked(html: string, label: string): boolean {
 }
 
 describe("RepeatSettingsStep", () => {
-  it("renders the header, interval and period controls", () => {
+  it("renders the interval and period controls", () => {
     const html = render(buildRepeat({ interval: 14 }));
 
-    expect(html).toContain("Повтор задачи");
-    expect(html).toContain('aria-label="Назад"');
+    expect(html).not.toContain("Повтор задачи");
+    expect(html).not.toContain('aria-label="Назад"');
     expect(html).toContain('value="14"');
     expect(html).toContain("День");
     expect(html).toContain("Повторять задачу с интервалом");
