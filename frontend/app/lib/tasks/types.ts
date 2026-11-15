@@ -8,6 +8,23 @@ export type TaskRecurrence = "one_off" | "regular" | "periodic";
 
 export type SeriesFrequency = "daily" | "periodic";
 
+export type RepeatPeriod = "day" | "week" | "month" | "year";
+
+export type RepeatEnd =
+  | { type: "never" }
+  | { type: "after_count"; count: number }
+  | { type: "until"; date: string };
+
+export interface TaskRepeat {
+  period: RepeatPeriod;
+  interval: number;
+  end: RepeatEnd;
+}
+
+export type TaskEditScope = "this" | "all";
+
+export type TaskDeleteScope = "this" | "this_and_following" | "all";
+
 export interface LabelRef {
   id: number;
   name: string;
