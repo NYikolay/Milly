@@ -1,0 +1,203 @@
+import { createElement, isValidElement } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+import { createPresetRepeat } from "~/lib/tasks/repeat";
+import type { TaskRepeat } from "~/lib/tasks/types";
+
+import { RepeatMenu } from "./repeat-menu";
+import type { RepeatMenuProps } from "./repeat-menu";
+
+function render(
+  repeat: TaskRepeat | null = null,
+  props: Partial<RepeatMenuProps> = {},
+): string {
+  return renderToStaticMarkup(
+    createElement(RepeatMenu, {
+      repeat,
+      onSelectPreset: () => {},
+      onCustom: () => {},
+      onClose: () => {},
+      ...props,
+    }),
+  );
+}
+
+function textOf(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node);
+  }
+
+  if (Array.isArray(node)) {
+    return node.map(textOf).join("");
+  }
+
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return textOf(node.props.children);
+  }
+
+  return "";
+}
+
+function findButton(
+  node: ReactNode,
+  label: string,
+): ReactElement<{ onClick: () => void }> | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findButton(child, label);
+
+      if (found) {
+        return found;
+      }
+    }
+
+    return null;
+  }
+
+  if (!isValidElement<{ children?: ReactNode; onClick?: () => void }>(node)) {
+    return null;
+  }
+
+  if (node.type === "button" && textOf(node.props.children).trim() === label) {
+    return node as ReactElement<{ onClick: () => void }>;
+  }
+
+  const children = node.props.children;
+
+  if (Array.isArray(children)) {
+    for (const child of children) {
+      const found = findButton(child, label);
+
+      if (found) {
+        return found;
+      }
+    }
+
+    return null;
+  }
+
+  return findButton(children, label);
+}
+
+function optionSelected(html: string, label: string): boolean {
+  return new RegExp(
+    `<button(?=[^>]*aria-selected="true")[^>]*>(?:(?!</button>).)*${label}`,
+    "s",
+  ).test(html);
+}
+
+describe("RepeatMenu", () => {
+  it("renders six options including the off preset", () => {
+    const html = render();
+
+    expect(html.match(/role="option"/g)).toHaveLength(6);
+    expect(html).toContain("Не повторяется");
+    expect(html).toContain("Каждый день");
+    expect(html).toContain("Каждую неделю");
+    expect(html).toContain("Каждый месяц");
+    expect(html).toContain("Каждый год");
+    expect(html).toContain("Настроить…");
+  });
+
+  it("marks the off preset when there is no repeat", () => {
+    const html = render(null);
+
+    expect(optionSelected(html, "Не повторяется")).toBe(true);
+    expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
+  });
+
+  it("marks the active preset", () => {
+    const html = render(createPresetRepeat("week"));
+
+    expect(optionSelected(html, "Каждую неделю")).toBe(true);
+    expect(optionSelected(html, "Не повторяется")).toBe(false);
+    expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
+  });
+
+  it("marks the custom option for a non-preset repeat", () => {
+    const html = render({
+      period: "day",
+      interval: 14,
+      end: { type: "never" },
+    });
+
+    expect(optionSelected(html, "Настроить…")).toBe(true);
+    expect(html).toMatch(
+      /<button(?=[^>]*aria-selected="true")[^>]*>(?:(?!<\/button>).)*text-app-accent/s,
+    );
+  });
+
+  it("uses the listbox role and closes with Escape", () => {
+    const onClose = vi.fn();
+    const element = RepeatMenu({
+      repeat: null,
+      onSelectPreset: () => {},
+      onCustom: () => {},
+      onClose,
+    }) as ReactElement<{
+      role: string;
+      onKeyDown: (event: {
+        key: string;
+        preventDefault: () => void;
+        stopPropagation: () => void;
+      }) => void;
+    }>;
+
+    expect(element.props.role).toBe("listbox");
+    element.props.onKeyDown({
+      key: "Escape",
+      preventDefault: () => {},
+      stopPropagation: () => {},
+    });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("selects the off preset through onSelectPreset(null)", () => {
+    const onSelectPreset = vi.fn();
+    const onClose = vi.fn();
+    const element = RepeatMenu({
+      repeat: createPresetRepeat("day"),
+      onSelectPreset,
+      onCustom: () => {},
+      onClose,
+    });
+
+    findButton(element, "Не повторяется")?.props.onClick();
+
+    expect(onSelectPreset).toHaveBeenCalledWith(null);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("selects a preset through onSelectPreset(period)", () => {
+    const onSelectPreset = vi.fn();
+    const element = RepeatMenu({
+      repeat: null,
+      onSelectPreset,
+      onCustom: () => {},
+      onClose: () => {},
+    });
+
+    findButton(element, "Каждый месяц")?.props.onClick();
+
+    expect(onSelectPreset).toHaveBeenCalledWith("month");
+  });
+
+  it("opens the custom step", () => {
+    const onCustom = vi.fn();
+    const onClose = vi.fn();
+    const element = RepeatMenu({
+      repeat: null,
+      onSelectPreset: () => {},
+      onCustom,
+      onClose,
+    });
+
+    findButton(element, "Настроить…")?.props.onClick();
+
+    expect(onCustom).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

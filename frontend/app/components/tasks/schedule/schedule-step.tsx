@@ -1,0 +1,328 @@
+import { useEffect, useState } from "react";
+import type { ReactElement } from "react";
+
+import chevronDownIcon from "~/assets/icons/chevron-down.svg";
+import clockIcon from "~/assets/icons/clock.svg";
+import deadlineIcon from "~/assets/icons/deadline.svg";
+import repeatIcon from "~/assets/icons/repeat.svg";
+import { Calendar } from "~/components/tasks/quick-add/calendar";
+import { AssetIcon } from "~/components/ui/asset-icon";
+import {
+  BottomSheetFooter,
+  BottomSheetPrimaryAction,
+} from "~/components/ui/bottom-sheet";
+import { Switch } from "~/components/ui/switch";
+import { TimeInput } from "~/components/ui/time-input";
+import { cn } from "~/lib/cn";
+import {
+  formatScheduleDate,
+  formatZonedTimeOfDay,
+  formatZonedToday,
+  isPastTimeForToday,
+} from "~/lib/tasks/date-time";
+import {
+  clampRepeatUntil,
+  createPresetRepeat,
+  formatRepeatSummary,
+} from "~/lib/tasks/repeat";
+import { validateScheduleDraft } from "~/lib/tasks/schedule";
+import type { ScheduleDraft } from "~/lib/tasks/schedule";
+import type { RepeatPeriod, TaskRepeat } from "~/lib/tasks/types";
+
+import { RepeatMenu } from "./repeat-menu";
+import { RepeatSettingsStep } from "./repeat-settings-step";
+
+const MAX_DATE = "2100-12-31";
+const ROW_CLASSES =
+  "flex w-full items-center justify-between gap-[15px] text-left active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent";
+
+export interface ScheduleStepProps {
+  value: ScheduleDraft;
+  timeZone: string;
+  now: Date;
+  allowDeadline: boolean;
+  repeatLocked?: boolean;
+  onChange: (patch: Partial<ScheduleDraft>) => void;
+  onApply: (value: ScheduleDraft) => void;
+  onToggleHaptic?: () => void;
+  isPending?: boolean;
+  error?: string | null;
+}
+
+export function ScheduleStep({
+  value,
+  timeZone,
+  now,
+  allowDeadline,
+  repeatLocked = false,
+  onChange,
+  onApply,
+  onToggleHaptic,
+  isPending = false,
+  error = null,
+}: ScheduleStepProps): ReactElement {
+  const [step, setStep] = useState<"date" | "repeat">("date");
+  const [isCalendarOpen, setIsCalendarOpen] = useState(value.allDay);
+  const [isDeadlineCalendarOpen, setIsDeadlineCalendarOpen] = useState(false);
+  const [isRepeatMenuOpen, setIsRepeatMenuOpen] = useState(false);
+  const [repeatDraft, setRepeatDraft] = useState<TaskRepeat>(
+    () => value.repeat ?? createPresetRepeat("day"),
+  );
+
+  useEffect(() => {
+    setIsCalendarOpen(value.allDay);
+  }, [value.allDay]);
+
+  const today = formatZonedToday(now, timeZone);
+  const selectedDate = value.dueDate < today ? today : value.dueDate;
+  const minTime =
+    selectedDate === today ? formatZonedTimeOfDay(now, timeZone) : undefined;
+  const validationError = validateScheduleDraft(value, now, timeZone);
+  const displayedError = error ?? validationError;
+  const isApplyDisabled = isPending || validationError !== null;
+
+  function handleAllDayChange(checked: boolean) {
+    onChange({ allDay: checked });
+    setIsCalendarOpen(checked);
+    onToggleHaptic?.();
+  }
+
+  function handleDueDateChange(dueDate: string) {
+    onChange({
+      dueDate,
+      ...(value.repeat === null
+        ? {}
+        : { repeat: clampRepeatUntil(value.repeat, dueDate) }),
+    });
+  }
+
+  function handleTimeChange(time: string) {
+    if (isPastTimeForToday(selectedDate, time, timeZone, now)) {
+      return;
+    }
+
+    onChange({ dueTime: time });
+  }
+
+  function handleRepeatPreset(period: RepeatPeriod | null) {
+    onChange({ repeat: period === null ? null : createPresetRepeat(period) });
+    setIsRepeatMenuOpen(false);
+    onToggleHaptic?.();
+  }
+
+  function handleCustomRepeat() {
+    setRepeatDraft(value.repeat ?? createPresetRepeat("day"));
+    setIsRepeatMenuOpen(false);
+    setStep("repeat");
+  }
+
+  function handleDeadlineEnabledChange(checked: boolean) {
+    onChange({ deadlineEnabled: checked });
+    setIsDeadlineCalendarOpen(checked);
+    onToggleHaptic?.();
+  }
+
+  function handleApply() {
+    if (isApplyDisabled) {
+      return;
+    }
+
+    onApply(value);
+  }
+
+  if (step === "repeat") {
+    return (
+      <div className="flex flex-1 flex-col">
+        <RepeatSettingsStep
+          dueDate={value.dueDate}
+          onApply={(repeat) => {
+            onChange({ repeat });
+            setStep("date");
+          }}
+          onBack={() => setStep("date")}
+          onChange={setRepeatDraft}
+          repeat={repeatDraft}
+        />
+      </div>
+    );
+  }
+
+  const repeatSummary = repeatLocked
+    ? "Повторение отключено"
+    : formatRepeatSummary(value.repeat);
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="flex min-h-[43px] items-center justify-between gap-[15px]">
+        <span className="flex items-center gap-[10px] text-[15px] text-app-text">
+          <AssetIcon className="size-5 text-app-text-secondary" src={clockIcon} />
+          Весь день
+        </span>
+        <Switch
+          checked={value.allDay}
+          label="Весь день"
+          onCheckedChange={handleAllDayChange}
+        />
+      </div>
+      <div className="mt-[15px]">
+        <button
+          aria-expanded={isCalendarOpen}
+          aria-label="Дата задачи"
+          className={cn(ROW_CLASSES, "min-h-[35px]")}
+          onClick={() => setIsCalendarOpen((current) => !current)}
+          type="button"
+        >
+          <span className="flex min-w-0 items-center gap-[10px]">
+            <AssetIcon
+              className={cn(
+                "size-5 shrink-0 text-app-text-secondary transition-transform",
+                isCalendarOpen && "rotate-180",
+              )}
+              src={chevronDownIcon}
+            />
+            <span className="truncate text-[15px] text-app-text-secondary">
+              {formatScheduleDate(selectedDate)}
+            </span>
+          </span>
+          {value.allDay ? null : (
+            <span className="shrink-0 text-[15px] text-app-accent">
+              {value.dueTime}
+            </span>
+          )}
+        </button>
+        {isCalendarOpen ? (
+          <div className="pt-[15px]">
+            <Calendar
+              maxDate={MAX_DATE}
+              minDate={today}
+              onSelect={handleDueDateChange}
+              today={today}
+              value={selectedDate}
+            />
+          </div>
+        ) : null}
+        {value.allDay || !isCalendarOpen ? null : (
+          <div className="mt-[15px] flex min-h-11 items-center justify-between gap-[15px] border-t border-app-stroke pt-[17px]">
+            <span className="text-[16px] text-app-text">Время</span>
+            <TimeInput
+              min={minTime}
+              onChange={handleTimeChange}
+              value={value.dueTime}
+            />
+          </div>
+        )}
+      </div>
+      <div className="mt-[15px] border-t border-app-stroke pt-[15px]">
+        <button
+          aria-expanded={!repeatLocked && isRepeatMenuOpen}
+          aria-label={repeatSummary}
+          className={cn(ROW_CLASSES, "min-h-[51px]")}
+          disabled={repeatLocked}
+          onClick={() => setIsRepeatMenuOpen((current) => !current)}
+          type="button"
+        >
+          <span className="flex min-w-0 items-center gap-[10px]">
+            <AssetIcon className="size-5 shrink-0 text-app-text-secondary" src={repeatIcon} />
+            <span className="truncate text-[15px] text-app-text">
+              {repeatSummary}
+            </span>
+          </span>
+          <span aria-hidden="true" className="flex shrink-0 items-center">
+            <AssetIcon className="size-[15px] rotate-180" src={chevronDownIcon} />
+            <AssetIcon className="-ml-[9px] size-[15px]" src={chevronDownIcon} />
+          </span>
+        </button>
+        {!repeatLocked && isRepeatMenuOpen ? (
+          <RepeatMenu
+            onClose={() => setIsRepeatMenuOpen(false)}
+            onCustom={handleCustomRepeat}
+            onSelectPreset={handleRepeatPreset}
+            repeat={value.repeat}
+          />
+        ) : null}
+        {allowDeadline && value.repeat !== null ? (
+          <p className="pt-[10px] text-[13px] leading-[1.4] text-app-text-secondary">
+            У повторяющихся задач дедлайна нет
+          </p>
+        ) : null}
+      </div>
+      {allowDeadline && value.repeat === null ? (
+        <div className="mt-[15px] border-t border-app-stroke pt-[15px]">
+          <div className="flex min-h-[51px] items-center justify-between gap-[15px]">
+            <span className="flex items-center gap-[10px] text-[15px] text-app-text">
+              <AssetIcon
+                className="size-5 text-app-text-secondary"
+                src={deadlineIcon}
+              />
+              Дедлайн
+            </span>
+            <Switch
+              checked={value.deadlineEnabled}
+              label="Дедлайн"
+              onCheckedChange={handleDeadlineEnabledChange}
+            />
+          </div>
+          {value.deadlineEnabled ? (
+            <>
+              <button
+                aria-expanded={isDeadlineCalendarOpen}
+                aria-label="Дата дедлайна"
+                className={cn(ROW_CLASSES, "min-h-[35px]")}
+                onClick={() =>
+                  setIsDeadlineCalendarOpen((current) => !current)
+                }
+                type="button"
+              >
+                <span className="flex min-w-0 items-center gap-[10px]">
+                  <AssetIcon
+                    className={cn(
+                      "size-5 shrink-0 text-app-text-secondary transition-transform",
+                      isDeadlineCalendarOpen && "rotate-180",
+                    )}
+                    src={chevronDownIcon}
+                  />
+                  <span className="truncate text-[15px] text-app-text-secondary">
+                    {formatScheduleDate(value.deadlineDate)}
+                  </span>
+                </span>
+                {value.allDay ? null : (
+                  <span className="shrink-0 text-[15px] text-app-accent">
+                    {value.deadlineTime}
+                  </span>
+                )}
+              </button>
+              {isDeadlineCalendarOpen ? (
+                <div className="pt-[15px]">
+                  <Calendar
+                    maxDate={MAX_DATE}
+                    minDate={selectedDate}
+                    onSelect={(deadlineDate) => onChange({ deadlineDate })}
+                    today={today}
+                    value={value.deadlineDate}
+                  />
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {displayedError ? (
+        <p
+          className="pt-[10px] text-[13px] leading-[1.4] text-app-destructive"
+          role="alert"
+        >
+          {displayedError}
+        </p>
+      ) : null}
+      <BottomSheetFooter>
+        <BottomSheetPrimaryAction
+          aria-busy={isPending || undefined}
+          disabled={isApplyDisabled}
+          onClick={handleApply}
+        >
+          Готово
+        </BottomSheetPrimaryAction>
+      </BottomSheetFooter>
+    </div>
+  );
+}
