@@ -39,6 +39,8 @@ src/
     logging.py           # setup_logging
   handlers/              # root router, common (/start, /help), errors
   middlewares/logging.py # LoggingMiddleware
+  middlewares/services.py # ServicesMiddleware
+  services/backend_client.py # signed backend client
   services/signing.py    # HMAC-подписи запросов к backend
   filters/ keyboards/ states/ utils/  # пока пустые пакеты
 tests/

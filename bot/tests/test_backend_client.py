@@ -5,6 +5,7 @@ from typing import Any
 
 import aiohttp
 import pytest
+from structlog.testing import capture_logs
 from yarl import URL
 
 from src.services.backend_client import BackendApiError, BackendClient
@@ -186,6 +187,33 @@ def test_client_raises_backend_api_error_from_envelope() -> None:
     assert error.message == "Task not found"
     assert error.description == "Задача не найдена"
     assert error.request_id == "req-9"
+
+
+def test_client_logs_non_2xx_completion_as_warning() -> None:
+    """Log non-2xx responses as warning ``backend.request.completed`` events."""
+    payload = {
+        "error": True,
+        "code": "not_found",
+        "message": "Task not found",
+        "description": "Задача не найдена",
+        "request_id": "req-9",
+    }
+    fake_session = FakeSession(FakeResponse(404, payload))
+    client = make_client(fake_session)
+
+    with capture_logs() as logs:
+        with pytest.raises(BackendApiError):
+            asyncio.run(client.request("GET", "/tasks/1", telegram_id=123))
+
+    assert len(logs) == 1
+    record = logs[0]
+    assert record["event"] == "backend.request.completed"
+    assert record["log_level"] == "warning"
+    assert record["method"] == "GET"
+    assert record["path"] == "/tasks/1"
+    assert record["status"] == 404
+    assert record["request_id"] == "req-9"
+    assert isinstance(record["duration_ms"], float)
 
 
 def test_client_does_not_retry_non_idempotent_requests() -> None:

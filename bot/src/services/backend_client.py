@@ -138,6 +138,9 @@ class BackendClient:
             - The JSON body is encoded with compact separators and UTF-8, and
               those exact bytes are both sent and hashed for the signature.
             - Requests are never retried, including non-idempotent methods.
+            - Responses are logged as ``backend.request.completed`` (warning
+              for non-2xx) and transport failures as ``backend.request.failed``;
+              secrets, signatures, headers, and bodies are never logged.
         """
         if not path.startswith("/"):
             raise ValueError("path must start with '/'")
@@ -179,7 +182,7 @@ class BackendClient:
             )
         except Exception as exc:
             logger.warning(
-                "backend_request_failed",
+                "backend.request.failed",
                 method=method,
                 path=path,
                 error=type(exc).__name__,
@@ -188,17 +191,26 @@ class BackendClient:
             raise
 
         request_id = response.headers.get("X-Request-ID", "")
+        if not 200 <= response.status < 300:
+            error = await self._build_api_error(response, request_id)
+            logger.warning(
+                "backend.request.completed",
+                method=method,
+                path=path,
+                status=response.status,
+                request_id=error.request_id,
+                duration_ms=_elapsed_ms(started_at),
+            )
+            raise error
+
         logger.info(
-            "backend_request",
+            "backend.request.completed",
             method=method,
             path=path,
             status=response.status,
             request_id=request_id,
             duration_ms=_elapsed_ms(started_at),
         )
-
-        if not 200 <= response.status < 300:
-            raise await self._build_api_error(response, request_id)
 
         if response.status == 204:
             return None
