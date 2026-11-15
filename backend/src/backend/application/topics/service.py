@@ -88,7 +88,8 @@ class TopicService:
 
         Raises:
             UnauthorizedError: If the user has no Telegram profile.
-            ConflictError: If the user already registered this topic name.
+            ConflictError: If the user already registered this topic name or
+                the Telegram thread is already registered.
 
         Notes:
             - The profile identifier is derived server-side, never from the

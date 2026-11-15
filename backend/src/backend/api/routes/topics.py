@@ -14,9 +14,13 @@ _LIST_ERRORS = {
     ErrorCode.UNAUTHORIZED: "The bearer token or bot signature is missing or invalid.",
 }
 _CREATE_ERRORS = {
-    **_LIST_ERRORS,
+    ErrorCode.UNAUTHORIZED: (
+        "The bearer token or bot signature is missing or invalid, "
+        "or the user has no Telegram profile."
+    ),
     ErrorCode.CONFLICT: (
-        "A topic with the requested name or Telegram thread is already registered for the user."
+        "A topic with the requested name already exists for the user, "
+        "or the Telegram thread is already registered."
     ),
 }
 

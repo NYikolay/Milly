@@ -144,7 +144,7 @@ class SqlAlchemyTopicRepository:
                 self._session.add(row)
                 await self._session.flush()
         except IntegrityError as exc:
-            constraint = getattr(exc.orig, "constraint_name", None)
+            constraint = getattr(exc.driver_exception, "constraint_name", None)
             if constraint == _USER_NAME_CONSTRAINT:
                 raise ConflictError(_TOPIC_EXISTS) from exc
             if constraint == _THREAD_CONSTRAINT:

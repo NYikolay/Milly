@@ -6,7 +6,7 @@ from typing import Any, cast
 
 import pytest
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import EmulatedDBAPIException, IntegrityError
 
 from backend.core.errors import ConflictError
 from backend.domain.entities import UserTopic
@@ -156,11 +156,11 @@ def _topic() -> UserTopic:
 
 
 def _integrity_error(constraint: str) -> IntegrityError:
-    """Build an IntegrityError that mimics a PostgreSQL unique violation."""
+    """Build the real asyncpg-shaped IntegrityError with a driver constraint name."""
     return IntegrityError(
         "INSERT INTO user_topics",
         {},
-        _UniqueViolation(constraint),
+        EmulatedDBAPIException("duplicate key", _UniqueViolation(constraint)),
     )
 
 
