@@ -1,10 +1,17 @@
 # Экран «Приоритет задачи» (`/tasks/:id/priority`)
 
 - `/tasks/:id/priority` («Приоритет задачи») открывается из строки
-  «Приоритет» на `/tasks/:id` и использует `GET /tasks/{id}` с детальным
-  ключом `["tasks","detail",id]` и `PATCH /tasks/{id}`. Loader/action нет:
+  «Приоритет» на `/tasks/:id` и использует `GET /tasks/{id}` (или
+  occurrence) с детальным ключом `["tasks","detail",...]` и
+  `PATCH /tasks/{id}` (или occurrence со `scope`). Loader/action нет:
   данные загружаются React Query после `AuthGate`; невалидный `id`
-  показывает «Задача не найдена» без запроса. `meta` — «Приоритет — Milly».
+  показывает «Задача не найдена» без запроса; виртуальный экземпляр
+  открывается по
+  `/tasks/series/:seriesId/occurrences/:occurrenceOn/priority`.
+  `meta` — «Приоритет — Milly».
+- Для экземпляра серии вверху контента показывается
+  `SeriesScopeSelector` («Эта задача» по умолчанию / «Все задачи»);
+  выбранная область уходит query-параметром `scope` в `PATCH`.
 - Экран показывает заголовок «Приоритет задачи», подсказку «Выберите
   приоритет задачи по Матрице Эйзенхауэра», карточку из четырёх
   `PRIORITY_OPTIONS` в фиксированном порядке и пояснение про матрицу.
@@ -16,10 +23,10 @@
   оптимистично меняет `priority` в детальном кэше через
   `applyTaskDetailPriority` и немедленно возвращает назад: `navigate(-1)`
   при наличии истории, иначе `/tasks/{id}`. Отдельной кнопки сохранения и
-  pending-состояния нет. Успех заменяет детальный кэш ответом backend (если
-  `updated.id === taskId`) и вызывает success haptic; `onSettled`
-  инвалидирует детальный ключ, `["tasks"]` и `["task-series"]`, но не
-  `["projects"]`.
+  pending-состояния нет. Успех заменяет детальный кэш ответом backend
+  (для occurrence — всегда, для persisted — если `updated.id === taskId`)
+  и вызывает success haptic; `onSettled` инвалидирует детальный ключ и
+  `["tasks"]`, но не `["projects"]`; `["task-series"]` не используется.
 - Выбор текущего приоритета `PATCH` не отправляет и только возвращает
   назад. Для невалидного `id` виден только экран «Задача не найдена» без
   вариантов выбора; `/tasks` — fallback возврата без истории, а не
@@ -40,5 +47,7 @@
 
 ## Связанные общие правила
 
+- Области изменения серии и occurrence — в
+  `docs/agents/features/task-scheduling.md`.
 - Строка «Приоритет» на деталях — в `docs/agents/features/task-detail.md`.
 - Проверки — в `docs/agents/qa.md` (раздел «`/tasks/:id/priority`»).

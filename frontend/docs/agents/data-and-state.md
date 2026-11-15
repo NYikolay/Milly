@@ -28,10 +28,9 @@
   закэшированный `["labels"]` в порядке backend (`lower(name)`, затем
   `id`), инвалидирует `["labels"]`, вызывает success haptic и toast
   «Метка создана»; ошибка вызывает error haptic и передаёт ошибку в UI,
-  кэш меток не меняется. Создание метки не меняет задачу: `["tasks"]`,
-  `["tasks","detail",id]` и `["task-series"]` не трогаются,
-  `PATCH /tasks/{id}` не отправляется, созданная метка не назначается
-  задаче автоматически.
+  кэш меток не меняется. Создание метки не меняет задачу: `["tasks"]` и
+  `["tasks","detail",...]` не трогаются, `PATCH /tasks/{id}` не
+  отправляется, созданная метка не назначается задаче автоматически.
 - Обзор проектов — `app/lib/projects/`: `fetchProjectOverview` выполняет
   `GET /projects?limit=100&include_archived=true` и возвращает `items`
   (`next_cursor` игнорируется, пагинации сверх 100 нет), ключ —
@@ -50,7 +49,7 @@
   в модалке без toast). `404` считается успехом: архив/восстановление не
   откатывают кэш и не показывают error-toast, удаление закрывает модалку,
   даёт success haptic и toast «Проект удалён». `onSettled` инвалидирует
-  `["projects"]`, `["tasks"]` и `["task-series"]`.
+  `["projects"]` и `["tasks"]`; `["task-series"]` не используется.
 - Создание проекта — `createProject` (`POST /projects`, тело
   `{ name, description, color_id, icon }`) и `useCreateProject`: успех
   вставляет проект в закэшированные `["projects"]` и
@@ -58,7 +57,7 @@
   затем архивные; внутри — `lower(name)`, затем `id`), отсутствующий кэш
   не создаёт; затем инвалидирует `["projects"]` (префикс покрывает обзор),
   вызывает success haptic, toast «Проект создан» и колбэк перехода.
-  `["tasks"]`, `["task-series"]` и детали задач не инвалидируются; ошибка
+  `["tasks"]` и детали задач не инвалидируются; ошибка
   вызывает error haptic, кэш проектов не меняется и не инвалидируется.
 - Редактирование проекта — `fetchProject` (`GET /projects/{id}`) и
   `projectDetailQueryOptions` с ключом `["projects","detail",projectId]`
@@ -73,21 +72,55 @@
   заменяет `["projects","detail",id]` ответом, вставляет/заменяет проект
   в `["projects"]` и `["projects","overview"]` через
   `insertProjectSorted` (если кэш есть), инвалидирует `["projects"]`,
-  вызывает success haptic и toast «Проект изменён»; `["tasks"]` и
-  `["task-series"]` не инвалидируются. Ошибка вызывает error haptic и не
+  вызывает success haptic и toast «Проект изменён»; `["tasks"]` не
+  инвалидируется. Ошибка вызывает error haptic и не
   меняет кэш проектов; при `404` дополнительно инвалидируются детальный
   ключ и `["projects"]`.
 - Редактирование названия/описания задачи — `updateTask`
   (`PATCH /tasks/{id}`, тело только `title`/`description`) и
-  `useUpdateTaskContent`: при успехе обновляет `["tasks","detail",id]`
-  ответом (если `updated.id === taskId`) и всегда инвалидирует детальный
-  ключ, `["tasks"]` и `["task-series"]`, вызывает success haptic и колбэк
+  `useUpdateTaskContent`: для экземпляра серии тело уходит с выбранной
+  областью `scope=this|all` (или `updateTaskOccurrence`), `this`
+  отфильтровывает `project_id`/`timezone`/`repeat`/`deadline_at`. При
+  успехе обновляет детальный ключ ответом (для occurrence — всегда, для
+  persisted — если `updated.id === taskId`) и всегда инвалидирует
+  детальный ключ и `["tasks"]`, вызывает success haptic и колбэк
   возврата; `["projects"]` не инвалидируется. Ошибка вызывает error
   haptic; при `404` дополнительно инвалидируется детальный ключ. Чистая
   модель `app/lib/tasks/task-edit.ts`: `TASK_TITLE_MAX_LENGTH = 120`,
   `TASK_DESCRIPTION_MAX_LENGTH = 5000`, `taskEditSchema`/`taskEditResolver`,
   `buildTaskEditInput` (trim названия, пустое описание — `null`),
   `isTaskEditSubmittable`, `describeTaskEditError`.
+- Расписание задачи — `app/lib/tasks/repeat.ts` (`TaskRepeat`, пресеты,
+  summary, подсказки, `clampRepeatUntil`, `isRepeatEqual`) и
+  `app/lib/tasks/schedule.ts` (`ScheduleSource`/`ScheduleDraft`,
+  `getScheduleDraft`, `validateScheduleDraft`, `buildScheduleCreateFields`,
+  `buildScheduleUpdate`, `scheduleUpdateRequiresAllScope`). Шторка
+  редактирования — `useUpdateTaskDue`: выбирает `updateTask` или
+  `updateTaskOccurrence`, передаёт `scope` (`this`/`all`; изменение
+  `repeat` всегда `all`), без оптимистичного обновления; успех
+  инвалидирует детальный ключ, `["tasks"]` и `["projects"]`, ошибка даёт
+  error haptic, `404` инвалидирует детали. Остановка повторения
+  (`repeat: null` + `scope=all`) показывает toast «Повторение
+  остановлено».
+- Идентификация задач — `app/lib/tasks/task-target.ts`:
+  `TaskTarget` (`task`/`occurrence`), `taskKey` (`task:42` /
+  `occurrence:7:2026-11-06`), `taskPath` (`/tasks/42` /
+  `/tasks/series/7/occurrences/2026-11-06`), `taskDetailQueryKey`,
+  `parseTaskIdTarget`/`parseOccurrenceTarget`. Детальный ключ persisted —
+  `["tasks","detail",id]`, виртуального —
+  `["tasks","detail","occurrence",seriesId,date]`; `id = null` никогда не
+  попадает в `/tasks/:id`.
+- Завершение задач — `task-completion.ts`/`completion-cache.ts`: persisted
+  — `POST /tasks/{id}/complete|uncomplete`, виртуальный —
+  `POST occurrence/complete` (идемпотентно), optimistic ставит
+  `completed_at`, после ответа строка/детали заменяются persisted-версией
+  по `taskKey` с fallback на `(series_id, occurrence_on)`; снятие
+  завершения виртуального невозможно до материализации. `onSettled`
+  инвалидирует `["tasks"]` и `["projects"]`.
+- Поиск — `TaskListQuery.recurrence: "all"|"recurring"|"one_off"` и
+  `repeat_period` (только клиент, без UI); `SearchRecurrenceFilter` и
+  `searchFiltersFingerprint` используют новые значения, старые
+  `regular`/`periodic` не отправляются.
 - Auth-слой — `app/lib/auth/` (`token-store`, `auth-api`, `bootstrap-auth`,
   `auth-events`, `failure`, `timeouts`) и `app/providers/auth-provider.tsx`. `AuthGate`
   в `app/routes/_app.tsx` оборачивает `Outlet`.
