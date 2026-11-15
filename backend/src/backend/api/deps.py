@@ -20,11 +20,13 @@ from backend.application.task_management.series import SeriesService
 from backend.application.task_management.task_mutations import TaskMutationService
 from backend.application.task_management.task_occurrences import TaskOccurrenceService
 from backend.application.task_management.tasks import TaskService
+from backend.application.topics.service import TopicService
 from backend.composition.auth import build_auth_service
 from backend.composition.task_management import (
     TaskManagementServices,
     build_task_management_services,
 )
+from backend.composition.topics import build_topic_service
 from backend.core.config import Settings
 from backend.core.errors import UnauthorizedError
 from backend.db.probe import DatabaseProbe
@@ -289,6 +291,30 @@ TaskOccurrenceServiceDep = Annotated[
     TaskOccurrenceService,
     Depends(get_task_occurrence_service),
 ]
+
+
+async def get_topic_service(session: SessionDep) -> TopicService:
+    """
+    Build the topic service for the current request.
+
+    Purpose:
+        Keep topic routes on the same request-scoped session and transaction
+        boundary as the other protected routes.
+
+    Args:
+        session: Request-scoped database session.
+
+    Returns:
+        TopicService: Topic service backed by the request session.
+
+    Notes:
+        - The service does not commit; ``SessionDep`` owns the transaction
+          boundary.
+    """
+    return build_topic_service(session)
+
+
+TopicServiceDep = Annotated[TopicService, Depends(get_topic_service)]
 
 
 async def get_auth_service(request: Request, session: SessionDep) -> AuthService:

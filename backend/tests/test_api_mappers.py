@@ -18,6 +18,7 @@ from backend.api.mappers.task_management import (
     task_list_response,
     task_response,
 )
+from backend.api.mappers.topics import topic_response
 from backend.api.pagination import MAX_DB_ID, encode_cursor, filter_fingerprint
 from backend.api.queries.projects import (
     encode_project_cursor,
@@ -38,8 +39,16 @@ from backend.domain.entities import (
     Task,
     TaskReminder,
     TaskSeries,
+    UserTopic,
 )
-from backend.domain.enums import Priority, ReminderKind, RepeatEndType, RepeatPeriod
+from backend.domain.enums import (
+    Priority,
+    ReminderKind,
+    RepeatEndType,
+    RepeatPeriod,
+    TopicIconColor,
+    TopicName,
+)
 from backend.domain.task_management.models import (
     ProjectListCursor,
     ProjectPage,
@@ -59,6 +68,32 @@ DUE_DATE = date(2026, 11, 4)
 DUE_TIME = time(15, 0)
 DUE_AT = datetime(2026, 11, 4, 15, 0, tzinfo=UTC)
 NEXT_RUN_AT = datetime(2026, 11, 4, 14, 30, tzinfo=UTC)
+
+
+def test_topic_response_maps_enum_and_timestamp_fields() -> None:
+    """Map a domain topic to the public response with enum values."""
+    topic = UserTopic(
+        id=1,
+        user_id=7,
+        telegram_profile_id=11,
+        name="reminder",
+        chat_id=-1001234567890,
+        message_thread_id=42,
+        icon_color=7322096,
+        icon_custom_emoji_id="5368324170671202286",
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+    response = topic_response(topic)
+
+    assert response.id == 1
+    assert response.name is TopicName.REMINDER
+    assert response.chat_id == -1001234567890
+    assert response.message_thread_id == 42
+    assert response.icon_color is TopicIconColor.BLUE
+    assert response.icon_custom_emoji_id == "5368324170671202286"
+    assert response.created_at == NOW
 
 
 def _color(color_id: int = 1) -> ColorPalette:

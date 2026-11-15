@@ -36,6 +36,7 @@ EXPECTED_PATHS = frozenset(
         "/api/v1/tasks/{task_id}",
         "/api/v1/tasks/{task_id}/complete",
         "/api/v1/tasks/{task_id}/uncomplete",
+        "/api/v1/topics",
         "/health/live",
         "/health/ready",
     }
@@ -62,6 +63,7 @@ EXPECTED_OPERATION_IDS = {
     "get /api/v1/tasks": "tasks-list_tasks",
     "get /api/v1/tasks/today/progress": "tasks-read_today_progress",
     "get /api/v1/tasks/{task_id}": "tasks-read_task",
+    "get /api/v1/topics": "topics-list_topics",
     "get /health/live": "health-live",
     "get /health/ready": "health-ready",
     "patch /api/v1/auth/me/timezone": "auth-update_timezone",
@@ -85,6 +87,7 @@ EXPECTED_OPERATION_IDS = {
     "post /api/v1/tasks": "tasks-create_task",
     "post /api/v1/tasks/{task_id}/complete": "tasks-complete_task",
     "post /api/v1/tasks/{task_id}/uncomplete": "tasks-uncomplete_task",
+    "post /api/v1/topics": "topics-create_topic",
 }
 
 EXPECTED_ERROR_STATUSES = {
@@ -104,6 +107,7 @@ EXPECTED_ERROR_STATUSES = {
     "get /api/v1/tasks": _AUTH_ERROR_STATUSES,
     "get /api/v1/tasks/today/progress": _AUTH_ERROR_STATUSES,
     "get /api/v1/tasks/{task_id}": _AUTH_ERROR_STATUSES,
+    "get /api/v1/topics": _AUTH_ERROR_STATUSES,
     "get /health/live": _BASE_ERROR_STATUSES,
     "get /health/ready": _BASE_ERROR_STATUSES,
     "patch /api/v1/auth/me/timezone": _AUTH_ERROR_STATUSES,
@@ -125,6 +129,7 @@ EXPECTED_ERROR_STATUSES = {
     "post /api/v1/tasks": _AUTH_ERROR_STATUSES,
     "post /api/v1/tasks/{task_id}/complete": _AUTH_ERROR_STATUSES,
     "post /api/v1/tasks/{task_id}/uncomplete": _AUTH_ERROR_STATUSES,
+    "post /api/v1/topics": _CONFLICT_ERROR_STATUSES,
 }
 
 EXPECTED_QUERY_PARAMETERS = {
@@ -164,6 +169,7 @@ EXPECTED_SUCCESS_SCHEMAS = {
     "get /api/v1/tasks": {"200": "TaskListResponse"},
     "get /api/v1/tasks/today/progress": {"200": "TodayProgressResponse"},
     "get /api/v1/tasks/{task_id}": {"200": "TaskResponse"},
+    "get /api/v1/topics": {"200": "TopicListResponse"},
     "get /health/live": {"200": "Response Health-Live"},
     "get /health/ready": {"200": "HealthResponse"},
     "patch /api/v1/auth/me/timezone": {"200": "UserResponse"},
@@ -185,6 +191,7 @@ EXPECTED_SUCCESS_SCHEMAS = {
     "post /api/v1/tasks": {"201": "TaskResponse"},
     "post /api/v1/tasks/{task_id}/complete": {"200": "TaskResponse"},
     "post /api/v1/tasks/{task_id}/uncomplete": {"200": "TaskResponse"},
+    "post /api/v1/topics": {"201": "TopicResponse"},
 }
 
 

@@ -107,6 +107,8 @@ curl -fsS http://localhost:8000/openapi.json -o openapi.json
 | `task-series-complete_occurrence` | `POST /api/v1/task-series/{series_id}/occurrences/{occurrence_on}/complete` |
 | `task-series-update_occurrence` | `PATCH /api/v1/task-series/{series_id}/occurrences/{occurrence_on}` |
 | `task-series-delete_occurrence` | `DELETE /api/v1/task-series/{series_id}/occurrences/{occurrence_on}` |
+| `topics-list_topics` | `GET /api/v1/topics` |
+| `topics-create_topic` | `POST /api/v1/topics` |
 | `health-live` | `GET /health/live` |
 | `health-ready` | `GET /health/ready` |
 
@@ -2233,3 +2235,17 @@ POST /api/v1/projects/10/archive
   для очистки нужен пустой массив.
 - Повторное удаление проекта, задачи или серии даёт `404`; повторное удаление
   метки — `204`.
+
+## 16. Топики пользователя
+
+Бот создаёт форумный топик в Telegram и регистрирует его в backend.
+Backend не вызывает `createForumTopic`.
+
+- `POST /api/v1/topics` — сохранить топик; тело содержит `name`
+  (`reminder`, `finance`, `support`, `tasks`, `workspaces`), `chat_id`,
+  `message_thread_id` и опциональные `icon_color` / `icon_custom_emoji_id`.
+- `GET /api/v1/topics` — вернуть топики текущего пользователя.
+- Повторный `name` для того же пользователя возвращает `409 conflict`.
+- `chat_id` может быть отрицательным для супергрупп; `message_thread_id`
+  всегда больше нуля.
+- `telegram_profile_id` определяется сервером по текущему пользователю.
