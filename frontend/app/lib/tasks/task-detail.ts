@@ -4,7 +4,6 @@ import {
   formatAllDayChip,
   formatDeadlineChip,
   formatDueChip,
-  formatZonedDate,
   formatZonedDateTime,
   formatZonedTime,
 } from "./date-time";
@@ -58,15 +57,13 @@ export function formatTaskDueValue(
   timeZone: string,
   now: Date,
 ): string {
-  const date = task.due_date ?? formatZonedDate(task.due_at, timeZone);
-
   if (task.all_day) {
-    return formatAllDayChip(date, timeZone, now);
+    return formatAllDayChip(task.due_date, timeZone, now);
   }
 
   const time = task.due_time ?? formatZonedTime(task.due_at, timeZone);
 
-  return formatDueChip(date, time.slice(0, 5), timeZone, now);
+  return formatDueChip(task.due_date, time.slice(0, 5), timeZone, now);
 }
 
 export function formatTaskRepeatSummary(repeat: TaskRepeat | null): string {

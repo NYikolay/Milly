@@ -15,8 +15,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-06",
+    due_time: "11:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-06T08:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -232,7 +241,7 @@ describe("TodayTaskRow", () => {
   it("renders the recurring icon based on series_id or repeat", () => {
     const withSeries = render({ task: task({ series_id: 55 }) });
     const withoutRecurrence = render({
-      task: task({ series_id: null, recurrence: "regular", repeat: null }),
+      task: task({ series_id: null, repeat: null }),
     });
 
     expect(withSeries).toContain("repeat.svg");

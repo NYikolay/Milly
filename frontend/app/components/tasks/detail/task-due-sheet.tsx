@@ -8,11 +8,13 @@ import {
 import { SeriesScopeSelector } from "~/components/tasks/schedule/series-scope-selector";
 import { BottomSheet } from "~/components/ui/bottom-sheet";
 import {
+  buildScheduleUpdate,
+  getScheduleDraft,
   scheduleUpdateRequiresAllScope,
+  type ScheduleDraft,
+  type ScheduleSource,
   type TaskScheduleUpdate,
 } from "~/lib/tasks/schedule";
-import { buildTaskDueUpdate, getTaskDueDraft } from "~/lib/tasks/task-due";
-import type { ScheduleDraft } from "~/lib/tasks/schedule";
 import type {
   TaskEditScope,
   TaskRepeat,
@@ -40,6 +42,32 @@ export interface TaskDueSheetProps {
 interface TaskDueScopeSource {
   series_id: number | null;
   repeat?: TaskRepeat | null;
+}
+
+function toScheduleSource(task: TaskResponse): ScheduleSource {
+  return {
+    due_date: task.due_date,
+    due_time: task.due_time,
+    all_day: task.all_day,
+    deadline_at: task.deadline_at,
+    repeat: task.repeat,
+  };
+}
+
+function getTaskDueDraft(
+  task: TaskResponse,
+  timeZone: string,
+  now: Date,
+): ScheduleDraft {
+  return getScheduleDraft(toScheduleSource(task), timeZone, now);
+}
+
+function buildTaskDueUpdate(
+  task: TaskResponse,
+  draft: ScheduleDraft,
+  timeZone: string,
+): TaskScheduleUpdate | null {
+  return buildScheduleUpdate(toScheduleSource(task), draft, timeZone);
 }
 
 export function shouldShowTaskDueScopeSelector(

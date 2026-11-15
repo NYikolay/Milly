@@ -253,8 +253,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Записаться к доктору",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "15:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T12:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -759,12 +768,14 @@ describe("TaskDetail route", () => {
   it("saves due changes through the mutation", () => {
     renderRoute();
     routeState.dueProps?.onSave({
-      due_at: "2026-11-09T13:00:00.000Z",
-      recurrence: "regular",
+      due_date: "2026-11-09",
+      due_time: "16:00:00",
+      all_day: false,
     });
     expect(routeState.dueMutate).toHaveBeenCalledWith({
-      due_at: "2026-11-09T13:00:00.000Z",
-      recurrence: "regular",
+      due_date: "2026-11-09",
+      due_time: "16:00:00",
+      all_day: false,
     });
   });
 

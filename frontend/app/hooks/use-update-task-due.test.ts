@@ -37,8 +37,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
+    due_date: "2026-11-08",
+    due_time: "16:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
     due_at: "2026-11-08T13:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -164,7 +173,7 @@ describe("createUpdateTaskDueMutationOptions", () => {
   });
 
   it("updates the detail cache, invalidates related keys and reports success", () => {
-    const updated = task({ recurrence: "regular" });
+    const updated = task({ title: "Обновлённая задача" });
     const onUpdated = vi.fn();
     queryClient.setQueryData(queryKey, task());
     const invalidateQueries = vi

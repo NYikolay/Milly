@@ -289,27 +289,6 @@ export function formatDeadlineChip(
   );
 }
 
-export function formatDueHint(
-  date: string,
-  time: string,
-  timeZone: string,
-  now: Date,
-  isRecurring: boolean,
-): string {
-  if (isRecurring) {
-    return `С ${formatNumericDate(date)}, ежедневно в ${time}`;
-  }
-
-  const { year, month, day } = getZonedNow(now, timeZone);
-  const today = formatDate(year, month, day);
-
-  if (date === today) {
-    return `Сегодня, ${time}`;
-  }
-
-  return `На ${formatNumericDate(date)}, ${time}`;
-}
-
 export function formatMonthTitle(year: number, month: number): string {
   const title = MONTH_TITLES[month - 1] ?? "";
 

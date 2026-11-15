@@ -5,7 +5,6 @@ import {
   formatAllDayChip,
   formatDeadlineChip,
   formatDueChip,
-  formatDueHint,
   formatMonthTitle,
   formatNumericDate,
   formatScheduleDate,
@@ -157,30 +156,6 @@ describe("date formatting", () => {
     );
   });
 
-  it("formats the recurring and one-off hints", () => {
-    expect(
-      formatDueHint("2026-11-11", "16:00", "Europe/Moscow", now, true),
-    ).toBe("С 11.11.2026, ежедневно в 16:00");
-    expect(
-      formatDueHint("2026-11-05", "16:00", "Europe/Moscow", now, false),
-    ).toBe("Сегодня, 16:00");
-    expect(
-      formatDueHint("2026-11-11", "16:00", "Europe/Moscow", now, false),
-    ).toBe("На 11.11.2026, 16:00");
-  });
-
-  it("uses the numeric date in the one-off hint for tomorrow", () => {
-    const hint = formatDueHint(
-      "2026-11-06",
-      "16:00",
-      "Europe/Moscow",
-      now,
-      false,
-    );
-
-    expect(hint).toBe("На 06.11.2026, 16:00");
-    expect(hint).not.toContain("Завтра");
-  });
 });
 
 describe("formatZonedTimeOfDay", () => {

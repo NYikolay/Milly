@@ -121,11 +121,11 @@ describe("createCreateProjectMutationOptions", () => {
     });
   });
 
-  it("does not touch tasks or series caches", () => {
+  it("does not touch tasks or unrelated caches", () => {
     const tasksKey = ["tasks"] as const;
-    const seriesKey = ["task-series"] as const;
+    const labelsKey = ["labels"] as const;
     queryClient.setQueryData(tasksKey, [{ id: 1 }]);
-    queryClient.setQueryData(seriesKey, [{ id: 2 }]);
+    queryClient.setQueryData(labelsKey, [{ id: 2 }]);
     const options = createCreateProjectMutationOptions({
       queryClient,
       haptics,
@@ -136,7 +136,7 @@ describe("createCreateProjectMutationOptions", () => {
     options.onSuccess(project());
 
     expect(queryClient.getQueryData(tasksKey)).toEqual([{ id: 1 }]);
-    expect(queryClient.getQueryData(seriesKey)).toEqual([{ id: 2 }]);
+    expect(queryClient.getQueryData(labelsKey)).toEqual([{ id: 2 }]);
   });
 
   it("reports an error without touching caches or invalidating", () => {

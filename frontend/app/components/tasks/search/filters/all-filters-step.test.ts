@@ -13,7 +13,7 @@ describe("AllFiltersStep", () => {
         filters: {
           ...createDefaultSearchFilters(),
           projectIds: [1],
-          recurrence: "regular",
+          recurrence: "recurring",
         },
         onOpenStep: vi.fn(),
         onApply: vi.fn(),

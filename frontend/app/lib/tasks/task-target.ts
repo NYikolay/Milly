@@ -40,16 +40,18 @@ export function getTaskTarget(task: TaskTargetSource): TaskTarget | null {
       : null;
   }
 
+  const occurrenceOn = task.occurrence_on;
+
   if (
     task.series_id !== null &&
     isValidSeriesId(task.series_id) &&
-    task.occurrence_on !== undefined &&
-    isValidOccurrenceDate(task.occurrence_on)
+    occurrenceOn !== null &&
+    isValidOccurrenceDate(occurrenceOn)
   ) {
     return {
       kind: "occurrence",
       seriesId: task.series_id,
-      occurrenceOn: task.occurrence_on,
+      occurrenceOn,
     };
   }
 

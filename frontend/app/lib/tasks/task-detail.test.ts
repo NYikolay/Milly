@@ -25,13 +25,17 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     title: "Задача",
     description: null,
     priority: "neither",
-    recurrence: "one_off",
-    due_at: "2026-11-08T13:00:00.000Z",
     due_date: "2026-11-08",
     due_time: "16:00:00",
     all_day: false,
+    timezone: "Europe/Moscow",
+    due_at: "2026-11-08T13:00:00.000Z",
     deadline_at: null,
     repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
     completed_at: null,
     reminders_enabled: true,
     labels: [],
@@ -153,15 +157,6 @@ describe("formatTaskDueValue", () => {
     ).toBe("На 10.11.2026");
   });
 
-  it("falls back to due_at when the schedule fields are absent", () => {
-    expect(
-      formatTaskDueValue(
-        { due_at: "2026-11-10T13:00:00.000Z" },
-        "Europe/Moscow",
-        NOW,
-      ),
-    ).toBe("На 10.11.2026, 16:00");
-  });
 });
 
 describe("formatTaskRepeatSummary", () => {

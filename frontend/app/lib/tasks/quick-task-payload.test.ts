@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import * as quickTaskPayload from "./quick-task-payload";
 import { createQuickTaskDefaults } from "./quick-task-schema";
 import {
   buildReminderInputs,
@@ -91,10 +90,6 @@ describe("toTaskCreateInput", () => {
 
     expect(input.repeat).toEqual(weekly);
     expect(input).not.toHaveProperty("deadline_at");
-  });
-
-  it("does not expose the legacy series payload", () => {
-    expect(quickTaskPayload).not.toHaveProperty("toSeriesCreateInput");
   });
 });
 

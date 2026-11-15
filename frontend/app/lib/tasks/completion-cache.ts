@@ -51,7 +51,7 @@ function sameOccurrence(a: TaskResponse, b: TaskResponse): boolean {
     a.series_id !== null &&
     b.series_id !== null &&
     a.series_id === b.series_id &&
-    a.occurrence_on !== undefined &&
+    a.occurrence_on !== null &&
     a.occurrence_on === b.occurrence_on
   );
 }

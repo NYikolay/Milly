@@ -76,6 +76,40 @@ describe("searchFiltersReducer", () => {
     expect(applied.applied.labelIds).toEqual([1, 3]);
   });
 
+  it("applies recurring and one-off recurrence values", () => {
+    const opened = searchFiltersReducer(createSearchFiltersState(), {
+      type: "open",
+      step: "recurrence",
+    });
+    const recurring = searchFiltersReducer(opened, {
+      type: "applyStep",
+      patch: { recurrence: "recurring" },
+    });
+
+    expect(recurring.applied.recurrence).toBe("recurring");
+    expect(recurring.step).toBeNull();
+
+    const oneOff = searchFiltersReducer(
+      searchFiltersReducer(createSearchFiltersState(), {
+        type: "open",
+        step: "recurrence",
+      }),
+      { type: "applyStep", patch: { recurrence: "one_off" } },
+    );
+
+    expect(oneOff.applied.recurrence).toBe("one_off");
+  });
+
+  it("patches recurrence in both applied and draft", () => {
+    const state = searchFiltersReducer(createSearchFiltersState(), {
+      type: "patchAll",
+      patch: { recurrence: "one_off" },
+    });
+
+    expect(state.draft.recurrence).toBe("one_off");
+    expect(state.applied.recurrence).toBe("one_off");
+  });
+
   it("applies the draft to the list and closes", () => {
     const state = searchFiltersReducer(
       { ...createSearchFiltersState(), step: "all", draft: { ...createSearchFiltersState().draft, labelIds: [1] } },

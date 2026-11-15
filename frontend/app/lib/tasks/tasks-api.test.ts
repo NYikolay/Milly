@@ -4,7 +4,6 @@ import { apiRequest } from "~/lib/api/client";
 import {
   completeTask,
   completeTaskOccurrence,
-  createSeries,
   createTask,
   deleteTask,
   deleteTaskOccurrence,
@@ -16,7 +15,7 @@ import {
   updateTask,
   updateTaskOccurrence,
 } from "./tasks-api";
-import type { SeriesCreateInput, TaskCreateInput } from "./types";
+import type { TaskCreateInput } from "./types";
 
 vi.mock("~/lib/api/client", () => ({ apiRequest: vi.fn() }));
 
@@ -24,23 +23,14 @@ const apiRequestMock = vi.mocked(apiRequest);
 
 const taskInput: TaskCreateInput = {
   title: "Позвонить врачу",
-  due_at: "2026-11-06T07:00:00.000Z",
+  due_date: "2026-11-06",
+  due_time: "07:00:00",
+  all_day: false,
+  timezone: "Europe/Moscow",
   priority: "important_not_urgent",
   label_ids: [3],
   reminders_enabled: true,
   reminders: [{ kind: "before_due", enabled: true, offset_minutes: 60 }],
-};
-
-const seriesInput: SeriesCreateInput = {
-  title: "Зарядка",
-  priority: "important_not_urgent",
-  frequency: "daily",
-  time_of_day: "07:00:00",
-  timezone: "Europe/Moscow",
-  starts_on: "2026-11-06",
-  label_ids: [],
-  reminders_enabled: false,
-  reminders: [],
 };
 
 beforeEach(() => apiRequestMock.mockReset());
@@ -80,16 +70,6 @@ describe("tasks API", () => {
       signal: undefined,
     });
     expect(input).not.toHaveProperty("due_at");
-  });
-
-  it("creates a daily series with POST /task-series", async () => {
-    apiRequestMock.mockResolvedValue({ id: 7 });
-    await createSeries(seriesInput);
-    expect(apiRequestMock).toHaveBeenCalledWith("/task-series", {
-      method: "POST",
-      body: seriesInput,
-      signal: undefined,
-    });
   });
 });
 
@@ -167,13 +147,13 @@ describe("tasks list API", () => {
       project_ids: [3, 1],
       priorities: ["neither", "urgent_important"],
       status: "open",
-      recurrence: "regular",
+      recurrence: "one_off",
       limit: 100,
       q: "созвон",
     });
 
     expect(apiRequest).toHaveBeenCalledWith(
-      "/tasks?date=2026-11-08&project_ids=1&project_ids=3&priorities=neither&priorities=urgent_important&status=open&recurrence=regular&limit=100&q=%D1%81%D0%BE%D0%B7%D0%B2%D0%BE%D0%BD",
+      "/tasks?date=2026-11-08&project_ids=1&project_ids=3&priorities=neither&priorities=urgent_important&status=open&recurrence=one_off&limit=100&q=%D1%81%D0%BE%D0%B7%D0%B2%D0%BE%D0%BD",
       { signal: undefined },
     );
   });
@@ -238,8 +218,9 @@ describe("task detail API", () => {
   it("updates a task with PATCH /tasks/{id}", async () => {
     apiRequestMock.mockResolvedValue({ id: 42 });
     const input = {
-      due_at: "2026-11-09T13:00:00.000Z",
-      recurrence: "regular" as const,
+      due_date: "2026-11-09",
+      due_time: "16:00:00",
+      all_day: false,
     };
 
     await updateTask(42, input);

@@ -215,7 +215,7 @@ describe("createArchiveProjectMutationOptions", () => {
     expect(archiveErrorToastMock).not.toHaveBeenCalled();
   });
 
-  it("invalidates projects, tasks and task series after settling", () => {
+  it("invalidates projects and tasks after settling", () => {
     const invalidateQueries = vi
       .spyOn(queryClient, "invalidateQueries")
       .mockResolvedValue(undefined);
@@ -226,14 +226,11 @@ describe("createArchiveProjectMutationOptions", () => {
 
     options.onSettled();
 
-    expect(invalidateQueries).toHaveBeenCalledTimes(3);
+    expect(invalidateQueries).toHaveBeenCalledTimes(2);
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: ["projects"],
     });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["tasks"] });
-    expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ["task-series"],
-    });
   });
 });
 
