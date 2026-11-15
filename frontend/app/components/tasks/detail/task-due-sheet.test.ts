@@ -1,8 +1,10 @@
 import { createElement } from "react";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ScheduleStepProps } from "~/components/tasks/schedule/schedule-step";
+import { createPresetRepeat } from "~/lib/tasks/repeat";
 import type { TaskResponse } from "~/lib/tasks/types";
 
 import { TaskDueSheet, type TaskDueSheetProps } from "./task-due-sheet";
@@ -10,11 +12,16 @@ import { TaskDueSheet, type TaskDueSheetProps } from "./task-due-sheet";
 const sheet = vi.hoisted(() => ({
   open: false,
   title: "",
+  onBack: undefined as (() => void) | undefined,
   showCloseButton: false,
   swipeToClose: false,
   panelAnimateLayout: false,
   expanded: false,
   bodyClassName: "",
+}));
+
+const schedule = vi.hoisted(() => ({
+  props: null as ScheduleStepProps | null,
 }));
 
 vi.mock("~/components/ui/bottom-sheet", async (importActual) => {
@@ -27,6 +34,7 @@ vi.mock("~/components/ui/bottom-sheet", async (importActual) => {
     BottomSheet: (props: {
       open: boolean;
       title: string;
+      onBack?: () => void;
       showCloseButton?: boolean;
       swipeToClose?: boolean;
       panelAnimateLayout?: boolean;
@@ -36,6 +44,7 @@ vi.mock("~/components/ui/bottom-sheet", async (importActual) => {
     }) => {
       sheet.open = props.open;
       sheet.title = props.title;
+      sheet.onBack = props.onBack;
       sheet.showCloseButton = props.showCloseButton === true;
       sheet.swipeToClose = props.swipeToClose === true;
       sheet.panelAnimateLayout = props.panelAnimateLayout === true;
@@ -43,6 +52,21 @@ vi.mock("~/components/ui/bottom-sheet", async (importActual) => {
       sheet.bodyClassName = props.bodyClassName ?? "";
 
       return createElement("div", null, props.children);
+    },
+  };
+});
+
+vi.mock("~/components/tasks/schedule/schedule-step", async (importActual) => {
+  const actual = await importActual<
+    typeof import("~/components/tasks/schedule/schedule-step")
+  >();
+
+  return {
+    ...actual,
+    ScheduleStep: (props: ScheduleStepProps) => {
+      schedule.props = props;
+
+      return createElement(actual.ScheduleStep, props);
     },
   };
 });
@@ -59,6 +83,11 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
     priority: "neither",
     recurrence: "one_off",
     due_at: "2026-11-08T13:00:00.000Z",
+    due_date: "2026-11-08",
+    due_time: "16:00:00",
+    all_day: false,
+    deadline_at: null,
+    repeat: null,
     completed_at: null,
     reminders_enabled: false,
     labels: [],
@@ -85,12 +114,25 @@ function render(props: Partial<TaskDueSheetProps> = {}): string {
   );
 }
 
+function scheduleProps(): ScheduleStepProps {
+  if (schedule.props === null) {
+    throw new Error("ScheduleStep props were not captured");
+  }
+
+  return schedule.props;
+}
+
+beforeEach(() => {
+  schedule.props = null;
+});
+
 describe("TaskDueSheet", () => {
   it("configures the bottom sheet for this step", () => {
     render();
 
     expect(sheet.open).toBe(true);
     expect(sheet.title).toBe("Дата и время задачи");
+    expect(sheet.onBack).toBeUndefined();
     expect(sheet.showCloseButton).toBe(true);
     expect(sheet.swipeToClose).toBe(true);
     expect(sheet.panelAnimateLayout).toBe(true);
@@ -104,26 +146,102 @@ describe("TaskDueSheet", () => {
     expect(sheet.open).toBe(false);
   });
 
-  it("renders the calendar, time, toggle and hint", () => {
+  it("renders the shared schedule step without the old recurring switch", () => {
     const html = render();
+    const props = scheduleProps();
 
-    expect(html).toContain("Ноябрь 2026");
-    expect(html).toContain('type="time"');
-    expect(html).toContain("Регулярная задача");
-    expect(html).toContain("Сегодня, 16:00");
+    expect(html).toContain("Весь день");
+    expect(html).toContain("Не повторяется");
+    expect(html).toContain("Дедлайн");
     expect(html).toContain("Готово");
+    expect(html).not.toContain("Регулярная задача");
+    expect(props.allowDeadline).toBe(true);
+    expect(props.step).toBe("date");
+    expect(props.onStepChange).toBeTypeOf("function");
   });
 
-  it("initializes the switch from a regular task", () => {
-    const html = render({ task: task({ recurrence: "regular" }) });
+  it("initializes the draft from a timed task", () => {
+    render();
 
-    expect(html).toContain('aria-checked="true"');
+    expect(scheduleProps().value).toEqual({
+      dueDate: "2026-11-08",
+      dueTime: "16:00",
+      allDay: false,
+      repeat: null,
+      deadlineEnabled: false,
+      deadlineDate: "2026-11-08",
+      deadlineTime: "16:00",
+    });
   });
 
-  it("keeps the switch on for a periodic task", () => {
-    const html = render({ task: task({ recurrence: "periodic" }) });
+  it("initializes the draft from an all-day task", () => {
+    render({
+      task: task({
+        due_date: "2026-11-09",
+        due_time: null,
+        all_day: true,
+      }),
+    });
 
-    expect(html).toContain('aria-checked="true"');
+    expect(scheduleProps().value).toEqual({
+      dueDate: "2026-11-09",
+      dueTime: "14:00",
+      allDay: true,
+      repeat: null,
+      deadlineEnabled: false,
+      deadlineDate: "2026-11-09",
+      deadlineTime: "14:00",
+    });
+  });
+
+  it("initializes the draft from repeat and deadline values", () => {
+    const weekly = createPresetRepeat("week");
+
+    render({
+      task: task({
+        repeat: weekly,
+        deadline_at: "2026-11-09T13:00:00.000Z",
+      }),
+    });
+
+    expect(scheduleProps().value).toEqual({
+      dueDate: "2026-11-08",
+      dueTime: "16:00",
+      allDay: false,
+      repeat: weekly,
+      deadlineEnabled: true,
+      deadlineDate: "2026-11-09",
+      deadlineTime: "16:00",
+    });
+  });
+
+  it("closes without a request when the schedule did not change", () => {
+    const onOpenChange = vi.fn();
+    const onSave = vi.fn();
+
+    render({ onOpenChange, onSave });
+    scheduleProps().onApply(scheduleProps().value);
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("saves the schedule update when the draft changed", () => {
+    const onOpenChange = vi.fn();
+    const onSave = vi.fn();
+
+    render({ onOpenChange, onSave });
+    scheduleProps().onApply({
+      ...scheduleProps().value,
+      dueDate: "2026-11-09",
+    });
+
+    expect(onSave).toHaveBeenCalledWith({
+      due_date: "2026-11-09",
+      due_time: "16:00:00",
+      all_day: false,
+    });
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
   it("shows the update error and pending state", () => {
@@ -131,11 +249,12 @@ describe("TaskDueSheet", () => {
       isPending: true,
       error: "Не удалось изменить срок. Попробуйте ещё раз.",
     });
+    const props = scheduleProps();
 
+    expect(props.isPending).toBe(true);
+    expect(props.error).toBe("Не удалось изменить срок. Попробуйте ещё раз.");
     expect(html).toContain('role="alert"');
     expect(html).toContain("Не удалось изменить срок. Попробуйте ещё раз.");
-    expect(html).toMatch(
-      /<button(?=[^>]*disabled="")[^>]*>Готово<\/button>/,
-    );
+    expect(html).toMatch(/<button(?=[^>]*disabled="")[^>]*>Готово<\/button>/);
   });
 });

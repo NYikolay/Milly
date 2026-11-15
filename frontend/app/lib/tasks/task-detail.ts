@@ -1,6 +1,8 @@
 import type { LabelResponse } from "~/lib/labels/types";
 
 import {
+  formatAllDayChip,
+  formatDeadlineChip,
   formatDueChip,
   formatZonedDate,
   formatZonedDateTime,
@@ -8,10 +10,12 @@ import {
 } from "./date-time";
 import { PRIORITY_OPTIONS } from "./priority";
 import { pluralizeRu } from "./pluralize";
+import { formatRepeatSummary } from "./repeat";
 import type {
   LabelRef,
   Priority,
   ReminderResponse,
+  TaskRepeat,
   TaskResponse,
 } from "./types";
 
@@ -50,16 +54,31 @@ function formatScheduled(rule: ReminderResponse): string {
 }
 
 export function formatTaskDueValue(
-  task: Pick<TaskResponse, "due_at">,
+  task: Pick<TaskResponse, "due_at" | "due_date" | "due_time" | "all_day">,
   timeZone: string,
   now: Date,
 ): string {
-  return formatDueChip(
-    formatZonedDate(task.due_at, timeZone),
-    formatZonedTime(task.due_at, timeZone),
-    timeZone,
-    now,
-  );
+  const date = task.due_date ?? formatZonedDate(task.due_at, timeZone);
+
+  if (task.all_day) {
+    return formatAllDayChip(date, timeZone, now);
+  }
+
+  const time = task.due_time ?? formatZonedTime(task.due_at, timeZone);
+
+  return formatDueChip(date, time.slice(0, 5), timeZone, now);
+}
+
+export function formatTaskRepeatSummary(repeat: TaskRepeat | null): string {
+  return formatRepeatSummary(repeat);
+}
+
+export function formatTaskDeadlineValue(
+  deadlineAt: string,
+  timeZone: string,
+  now: Date,
+): string {
+  return formatDeadlineChip(deadlineAt, timeZone, now);
 }
 
 export function formatTaskCreatedAt(

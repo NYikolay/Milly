@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 
-import { DueStep } from "~/components/tasks/quick-add/due-step";
-import type { DueStepValue } from "~/components/tasks/quick-add/due-step";
+import {
+  ScheduleStep,
+  type ScheduleStepView,
+} from "~/components/tasks/schedule/schedule-step";
 import { BottomSheet } from "~/components/ui/bottom-sheet";
 import { buildTaskDueUpdate, getTaskDueDraft } from "~/lib/tasks/task-due";
+import type { ScheduleDraft } from "~/lib/tasks/schedule";
 import type { TaskResponse, TaskUpdateInput } from "~/lib/tasks/types";
 
 export interface TaskDueSheetProps {
@@ -30,22 +33,30 @@ export function TaskDueSheet({
   onSave,
   onToggleHaptic,
 }: TaskDueSheetProps): ReactElement {
-  const draftSignature = `${open}|${task.due_at}|${task.recurrence}|${timeZone}`;
+  const draftSignature = `${open}|${task.due_date ?? ""}|${task.due_time ?? ""}|${task.all_day ?? false}|${task.deadline_at ?? ""}|${JSON.stringify(task.repeat ?? null)}|${timeZone}`;
   const [draftState, setDraftState] = useState(() => ({
     signature: draftSignature,
-    draft: getTaskDueDraft(task, timeZone),
+    draft: getTaskDueDraft(task, timeZone, now),
   }));
+  const [scheduleStep, setScheduleStep] = useState<ScheduleStepView>("date");
 
   if (draftState.signature !== draftSignature) {
     setDraftState({
       signature: draftSignature,
-      draft: getTaskDueDraft(task, timeZone),
+      draft: getTaskDueDraft(task, timeZone, now),
     });
   }
 
-  const draft = draftState.draft;
+  useEffect(() => {
+    if (!open) {
+      setScheduleStep("date");
+    }
+  }, [open]);
 
-  function handleApply(next: DueStepValue) {
+  const draft = draftState.draft;
+  const isRepeatStep = scheduleStep === "repeat";
+
+  function handleApply(next: ScheduleDraft) {
     const input = buildTaskDueUpdate(task, next, timeZone);
 
     if (input === null) {
@@ -60,14 +71,16 @@ export function TaskDueSheet({
     <BottomSheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Дата и время задачи"
+      onBack={isRepeatStep ? () => setScheduleStep("date") : undefined}
+      title={isRepeatStep ? "Повтор задачи" : "Дата и время задачи"}
       showCloseButton
       panelAnimateLayout
       swipeToClose
       expanded
       bodyClassName="px-[15px] pt-[15px]"
     >
-      <DueStep
+      <ScheduleStep
+        allowDeadline
         value={draft}
         now={now}
         timeZone={timeZone}
@@ -78,6 +91,8 @@ export function TaskDueSheet({
           }))
         }
         onApply={handleApply}
+        onStepChange={setScheduleStep}
+        step={scheduleStep}
         onToggleHaptic={onToggleHaptic}
         isPending={isPending}
         error={error}

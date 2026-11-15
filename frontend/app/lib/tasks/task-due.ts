@@ -1,42 +1,50 @@
-import {
-  formatZonedDate,
-  formatZonedTime,
-  zonedDateTimeToIso,
-} from "./date-time";
-import type { TaskResponse, TaskUpdateInput } from "./types";
+import { formatZonedDate, formatZonedTime } from "./date-time";
+import { buildScheduleUpdate, getScheduleDraft } from "./schedule";
+import type {
+  ScheduleDraft,
+  ScheduleSource,
+  TaskScheduleUpdate,
+} from "./schedule";
+import type { TaskRepeat } from "./types";
 
-export interface TaskDueDraft {
-  date: string;
-  time: string;
-  isRecurring: boolean;
+export interface TaskDueSource {
+  due_at: string;
+  due_date?: string;
+  due_time?: string | null;
+  all_day?: boolean;
+  deadline_at?: string | null;
+  repeat?: TaskRepeat | null;
 }
 
-export function getTaskDueDraft(
-  task: Pick<TaskResponse, "due_at" | "recurrence">,
+export type TaskDueDraft = ScheduleDraft;
+
+export function toScheduleSource(
+  task: TaskDueSource,
   timeZone: string,
-): TaskDueDraft {
+): ScheduleSource {
   return {
-    date: formatZonedDate(task.due_at, timeZone),
-    time: formatZonedTime(task.due_at, timeZone),
-    isRecurring: task.recurrence !== "one_off",
+    due_date: task.due_date ?? formatZonedDate(task.due_at, timeZone),
+    due_time:
+      task.due_time ??
+      (task.all_day === true ? null : formatZonedTime(task.due_at, timeZone)),
+    all_day: task.all_day ?? false,
+    deadline_at: task.deadline_at ?? null,
+    repeat: task.repeat ?? null,
   };
 }
 
-export function buildTaskDueUpdate(
-  task: Pick<TaskResponse, "due_at" | "recurrence">,
-  draft: TaskDueDraft,
+export function getTaskDueDraft(
+  task: TaskDueSource,
   timeZone: string,
-): TaskUpdateInput | null {
-  const dueAt = zonedDateTimeToIso(draft.date, draft.time, timeZone);
-  const update: TaskUpdateInput = {};
+  now: Date,
+): ScheduleDraft {
+  return getScheduleDraft(toScheduleSource(task, timeZone), timeZone, now);
+}
 
-  if (new Date(task.due_at).getTime() !== new Date(dueAt).getTime()) {
-    update.due_at = dueAt;
-  }
-
-  if (draft.isRecurring !== (task.recurrence !== "one_off")) {
-    update.recurrence = draft.isRecurring ? "regular" : "one_off";
-  }
-
-  return Object.keys(update).length === 0 ? null : update;
+export function buildTaskDueUpdate(
+  task: TaskDueSource,
+  draft: ScheduleDraft,
+  timeZone: string,
+): TaskScheduleUpdate | null {
+  return buildScheduleUpdate(toScheduleSource(task, timeZone), draft, timeZone);
 }

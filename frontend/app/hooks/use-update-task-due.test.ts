@@ -49,8 +49,19 @@ beforeEach(() => {
 });
 
 describe("createUpdateTaskDueMutationOptions", () => {
-  it("calls PATCH for the task", async () => {
+  it("calls PATCH with the schedule update", async () => {
     updateTaskMock.mockResolvedValue(task());
+    const input = {
+      due_date: "2026-11-09",
+      due_time: "16:00:00",
+      all_day: false,
+      deadline_at: null,
+      repeat: {
+        period: "day" as const,
+        interval: 1,
+        end: { type: "never" as const },
+      },
+    };
     const options = createUpdateTaskDueMutationOptions({
       queryClient,
       haptics,
@@ -58,11 +69,9 @@ describe("createUpdateTaskDueMutationOptions", () => {
       onUpdated: vi.fn(),
     });
 
-    await options.mutationFn({ due_at: "2026-11-09T13:00:00.000Z" });
+    await options.mutationFn(input);
 
-    expect(updateTaskMock).toHaveBeenCalledWith(TASK_ID, {
-      due_at: "2026-11-09T13:00:00.000Z",
-    });
+    expect(updateTaskMock).toHaveBeenCalledWith(TASK_ID, input);
   });
 
   it("updates the detail cache, invalidates related keys and reports success", () => {
@@ -84,7 +93,7 @@ describe("createUpdateTaskDueMutationOptions", () => {
     expect(queryClient.getQueryData(queryKey)).toEqual(updated);
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["tasks"] });
-    expect(invalidateQueries).toHaveBeenCalledWith({
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
       queryKey: ["task-series"],
     });
     expect(invalidateQueries).toHaveBeenCalledWith({
@@ -135,6 +144,9 @@ describe("createUpdateTaskDueMutationOptions", () => {
     );
 
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
+    expect(invalidateQueries).not.toHaveBeenCalledWith({
+      queryKey: ["task-series"],
+    });
     expect(haptics.notification).toHaveBeenCalledWith("error");
     expect(onUpdated).not.toHaveBeenCalled();
   });
