@@ -40,6 +40,7 @@ from backend.application.task_management.series import SeriesService
 from backend.application.task_management.task_mutations import TaskMutationService
 from backend.application.task_management.task_occurrences import TaskOccurrenceService
 from backend.application.task_management.tasks import TaskService
+from backend.application.topics.service import TopicService
 from backend.composition.auth import (
     build_auth_service,
     build_bot_request_verifier,
@@ -54,6 +55,7 @@ from backend.composition.task_management import (
     build_series_service,
     build_task_management_services,
 )
+from backend.composition.topics import build_topic_service
 from backend.core.config import Settings
 from backend.domain.entities import TaskSeries
 from backend.infrastructure.auth.bot_hmac import HmacBotRequestVerifier
@@ -341,6 +343,12 @@ def test_palette_builder_binds_the_supplied_session() -> None:
     assert isinstance(service, PaletteService)
     assert isinstance(service._repository, SqlAlchemyPaletteRepository)
     assert service._repository._session is session
+
+
+def test_topic_composition_builds_service() -> None:
+    """Build the topic service over the supplied session."""
+    service = build_topic_service(RecordingSession())  # type: ignore[arg-type]
+    assert isinstance(service, TopicService)
 
 
 def test_auth_composition_builds_auth_service() -> None:
