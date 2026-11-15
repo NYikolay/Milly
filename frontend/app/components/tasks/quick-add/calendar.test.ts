@@ -20,6 +20,20 @@ describe("Calendar", () => {
     expect(html.match(/role="gridcell"/g)).toHaveLength(42);
   });
 
+  it("renders a single month grid inside an overflow-hidden wrapper", () => {
+    const html = renderToStaticMarkup(
+      createElement(Calendar, {
+        value: "2026-11-11",
+        today: "2026-11-05",
+        onSelect: () => {},
+      }),
+    );
+
+    expect(html.match(/role="gridcell"/g)).toHaveLength(42);
+    expect(html.match(/role="grid"/g)).toHaveLength(1);
+    expect(html).toContain("overflow-hidden");
+  });
+
   it("disables past days and previous-month navigation", () => {
     const html = renderToStaticMarkup(
       createElement(Calendar, {

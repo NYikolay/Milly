@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import chevronDownIcon from "~/assets/icons/chevron-down.svg";
 import chevronLeftIcon from "~/assets/icons/chevron-left.svg";
+import chevronUpDownIcon from "~/assets/icons/chevron-up-down.svg?no-inline";
 import clockIcon from "~/assets/icons/clock.svg";
 import deadlineIcon from "~/assets/icons/deadline.svg";
 import repeatIcon from "~/assets/icons/repeat.svg";
@@ -12,6 +13,7 @@ import {
   BottomSheetFooter,
   BottomSheetPrimaryAction,
 } from "~/components/ui/bottom-sheet";
+import { Collapsible } from "~/components/ui/collapsible";
 import { Switch } from "~/components/ui/switch";
 import { TimeInput } from "~/components/ui/time-input";
 import { cn } from "~/lib/cn";
@@ -74,6 +76,7 @@ export function ScheduleStep({
 }: ScheduleStepProps): ReactElement {
   const [internalStep, setInternalStep] = useState<ScheduleStepView>("date");
   const activeStep = step ?? internalStep;
+  const repeatButtonRef = useRef<HTMLButtonElement>(null);
   const [isCalendarOpen, setIsCalendarOpen] = useState(value.allDay);
   const [isDeadlineCalendarOpen, setIsDeadlineCalendarOpen] = useState(false);
   const [isRepeatMenuOpen, setIsRepeatMenuOpen] = useState(false);
@@ -244,7 +247,10 @@ export function ScheduleStep({
             </span>
           )}
         </button>
-        {isCalendarOpen ? (
+        <Collapsible
+          className="-mx-[10px] px-[10px]"
+          open={isCalendarOpen}
+        >
           <div className="pt-[15px]">
             <Calendar
               maxDate={MAX_DATE}
@@ -254,17 +260,17 @@ export function ScheduleStep({
               value={selectedDate}
             />
           </div>
-        ) : null}
-        {value.allDay || !isCalendarOpen ? null : (
-          <div className="mt-[15px] flex min-h-11 items-center justify-between gap-[15px] border-t border-app-stroke pt-[17px]">
-            <span className="text-[16px] text-app-text">Время</span>
-            <TimeInput
-              min={minTime}
-              onChange={handleTimeChange}
-              value={value.dueTime}
-            />
-          </div>
-        )}
+          <Collapsible open={!value.allDay}>
+            <div className="mt-[15px] flex min-h-11 items-center justify-between gap-[15px] border-t border-app-stroke pt-[17px]">
+              <span className="text-[16px] text-app-text">Время</span>
+              <TimeInput
+                min={minTime}
+                onChange={handleTimeChange}
+                value={value.dueTime}
+              />
+            </div>
+          </Collapsible>
+        </Collapsible>
       </div>
       <div className="mt-[15px] border-t border-app-stroke pt-[15px]">
         <button
@@ -273,6 +279,7 @@ export function ScheduleStep({
           className={cn(ROW_CLASSES, "min-h-[51px]")}
           disabled={repeatLocked}
           onClick={() => setIsRepeatMenuOpen((current) => !current)}
+          ref={repeatButtonRef}
           type="button"
         >
           <span className="flex min-w-0 items-center gap-[10px]">
@@ -282,18 +289,20 @@ export function ScheduleStep({
             </span>
           </span>
           <span aria-hidden="true" className="flex shrink-0 items-center">
-            <AssetIcon className="size-[15px] rotate-180" src={chevronDownIcon} />
-            <AssetIcon className="-ml-[9px] size-[15px]" src={chevronDownIcon} />
+            <AssetIcon
+              className="size-[15px] text-app-text-secondary"
+              src={chevronUpDownIcon}
+            />
           </span>
         </button>
-        {!repeatLocked && isRepeatMenuOpen ? (
-          <RepeatMenu
-            onClose={() => setIsRepeatMenuOpen(false)}
-            onCustom={handleCustomRepeat}
-            onSelectPreset={handleRepeatPreset}
-            repeat={value.repeat}
-          />
-        ) : null}
+        <RepeatMenu
+          anchorRef={repeatButtonRef}
+          onClose={() => setIsRepeatMenuOpen(false)}
+          onCustom={handleCustomRepeat}
+          onSelectPreset={handleRepeatPreset}
+          open={!repeatLocked && isRepeatMenuOpen}
+          repeat={value.repeat}
+        />
         {allowDeadline && value.repeat !== null ? (
           <p className="pt-[10px] text-[13px] leading-[1.4] text-app-text-secondary">
             У повторяющихся задач дедлайна нет
@@ -316,58 +325,62 @@ export function ScheduleStep({
               onCheckedChange={handleDeadlineEnabledChange}
             />
           </div>
-          {value.deadlineEnabled ? (
-            <>
-              <button
-                aria-expanded={isDeadlineCalendarOpen}
-                aria-label="Дата дедлайна"
-                className={cn(ROW_CLASSES, "min-h-[35px]")}
-                onClick={() =>
-                  setIsDeadlineCalendarOpen((current) => !current)
-                }
-                type="button"
-              >
-                <span className="flex min-w-0 items-center gap-[10px]">
-                  <AssetIcon
-                    className={cn(
-                      "size-5 shrink-0 text-app-text-secondary transition-transform",
-                      isDeadlineCalendarOpen && "rotate-180",
-                    )}
-                    src={chevronDownIcon}
-                  />
-                  <span className="truncate text-[15px] text-app-text-secondary">
-                    {formatScheduleDate(value.deadlineDate)}
-                  </span>
+          <Collapsible
+            className="-mx-[10px] px-[10px]"
+            open={value.deadlineEnabled}
+          >
+            <button
+              aria-expanded={isDeadlineCalendarOpen}
+              aria-label="Дата дедлайна"
+              className={cn(ROW_CLASSES, "min-h-[35px]")}
+              onClick={() =>
+                setIsDeadlineCalendarOpen((current) => !current)
+              }
+              type="button"
+            >
+              <span className="flex min-w-0 items-center gap-[10px]">
+                <AssetIcon
+                  className={cn(
+                    "size-5 shrink-0 text-app-text-secondary transition-transform",
+                    isDeadlineCalendarOpen && "rotate-180",
+                  )}
+                  src={chevronDownIcon}
+                />
+                <span className="truncate text-[15px] text-app-text-secondary">
+                  {formatScheduleDate(value.deadlineDate)}
                 </span>
-                {value.allDay ? null : (
-                  <span className="shrink-0 text-[15px] text-app-accent">
-                    {value.deadlineTime}
-                  </span>
-                )}
-              </button>
-              {isDeadlineCalendarOpen ? (
-                <div className="pt-[15px]">
-                  <Calendar
-                    maxDate={MAX_DATE}
-                    minDate={selectedDate}
-                    onSelect={(deadlineDate) => onChange({ deadlineDate })}
-                    today={today}
-                    value={value.deadlineDate}
-                  />
-                </div>
-              ) : null}
+              </span>
               {value.allDay ? null : (
-                <div className="mt-[10px] flex min-h-11 items-center justify-between gap-[15px]">
-                  <span className="text-[16px] text-app-text">Время</span>
-                  <TimeInput
-                    ariaLabel="Время дедлайна"
-                    onChange={(deadlineTime) => onChange({ deadlineTime })}
-                    value={value.deadlineTime}
-                  />
-                </div>
+                <span className="shrink-0 text-[15px] text-app-accent">
+                  {value.deadlineTime}
+                </span>
               )}
-            </>
-          ) : null}
+            </button>
+            <Collapsible
+              className="-mx-[10px] px-[10px]"
+              open={isDeadlineCalendarOpen}
+            >
+              <div className="pt-[15px]">
+                <Calendar
+                  maxDate={MAX_DATE}
+                  minDate={selectedDate}
+                  onSelect={(deadlineDate) => onChange({ deadlineDate })}
+                  today={today}
+                  value={value.deadlineDate}
+                />
+              </div>
+            </Collapsible>
+            <Collapsible open={!value.allDay}>
+              <div className="mt-[10px] flex min-h-11 items-center justify-between gap-[15px]">
+                <span className="text-[16px] text-app-text">Время</span>
+                <TimeInput
+                  ariaLabel="Время дедлайна"
+                  onChange={(deadlineTime) => onChange({ deadlineTime })}
+                  value={value.deadlineTime}
+                />
+              </div>
+            </Collapsible>
+          </Collapsible>
         </div>
       ) : null}
       {footerSlot ? <div className="pt-[15px]">{footerSlot}</div> : null}

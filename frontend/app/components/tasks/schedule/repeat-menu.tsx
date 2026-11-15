@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import type {
-  KeyboardEvent as ReactKeyboardEvent,
-  ReactElement,
-  RefObject,
-} from "react";
+import type { ReactElement, RefObject } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import checkIcon from "~/assets/icons/check.svg";
 import { AssetIcon } from "~/components/ui/asset-icon";
 import { cn } from "~/lib/cn";
 import { getRepeatPreset } from "~/lib/tasks/repeat";
 import type { RepeatPeriod, TaskRepeat } from "~/lib/tasks/types";
+import { getPopoverPosition } from "~/lib/ui/popover-position";
+import type { PopoverPosition } from "~/lib/ui/popover-position";
 
 interface RepeatMenuOption {
   key: string;
@@ -29,13 +29,21 @@ const CUSTOM_OPTION_INDEX = REPEAT_MENU_OPTIONS.length;
 const OPTION_COUNT = REPEAT_MENU_OPTIONS.length + 1;
 
 const OPTION_CLASSES =
-  "flex min-h-[53px] w-full items-center justify-between gap-[10px] text-left text-[15px] text-app-text transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent";
+  "flex min-h-[53px] w-full items-center justify-between gap-[10px] text-left text-[15px] transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent";
 
-export interface RepeatMenuProps {
+export interface RepeatMenuContentProps {
   repeat: TaskRepeat | null;
   onSelectPreset: (period: RepeatPeriod | null) => void;
   onCustom: () => void;
   onClose: () => void;
+  optionRefs?: RefObject<Array<HTMLButtonElement | null>>;
+  tabbableIndex?: number;
+  onOptionFocus?: (index: number) => void;
+}
+
+export interface RepeatMenuProps extends RepeatMenuContentProps {
+  open: boolean;
+  anchorRef: RefObject<HTMLButtonElement | null>;
 }
 
 export interface RepeatMenuKeyEvent {
@@ -106,12 +114,6 @@ function isOptionActive(
   return optionPeriod === null ? preset === "none" : preset === optionPeriod;
 }
 
-export interface RepeatMenuContentProps extends RepeatMenuProps {
-  optionRefs?: RefObject<Array<HTMLButtonElement | null>>;
-  tabbableIndex?: number;
-  onOptionFocus?: (index: number) => void;
-}
-
 export function RepeatMenuContent({
   repeat,
   onSelectPreset,
@@ -124,22 +126,6 @@ export function RepeatMenuContent({
   const preset = getRepeatPreset(repeat);
   const focusIndex = tabbableIndex ?? getActiveOptionIndex(repeat);
 
-  function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    const refs = optionRefs?.current ?? [];
-    const currentIndex =
-      event.key === "Escape"
-        ? -1
-        : refs.findIndex((element) => element === document.activeElement);
-    const nextIndex = handleRepeatMenuKeyDown(event, currentIndex, onClose);
-
-    if (nextIndex === null) {
-      return;
-    }
-
-    refs[nextIndex]?.focus({ preventScroll: true });
-    onOptionFocus?.(nextIndex);
-  }
-
   function handlePreset(period: RepeatPeriod | null) {
     onSelectPreset(period);
     onClose();
@@ -151,12 +137,7 @@ export function RepeatMenuContent({
   }
 
   return (
-    <div
-      aria-label="Повтор задачи"
-      className="mt-[10px] w-full rounded-[25px] border border-app-stroke bg-app-card p-[15px] shadow-lg"
-      onKeyDown={handleKeyDown}
-      role="listbox"
-    >
+    <div aria-label="Повтор задачи" className="w-full" role="listbox">
       {REPEAT_MENU_OPTIONS.map((option, index) => {
         const isActive = isOptionActive(option.period, preset);
 
@@ -165,8 +146,7 @@ export function RepeatMenuContent({
             aria-selected={isActive}
             className={cn(
               OPTION_CLASSES,
-              index < REPEAT_MENU_OPTIONS.length - 1 &&
-                "border-b border-app-stroke",
+              "border-b border-app-stroke text-app-text",
             )}
             key={option.key}
             onClick={() => handlePreset(option.period)}
@@ -221,11 +201,17 @@ export function RepeatMenuContent({
 }
 
 export function RepeatMenu(props: RepeatMenuProps): ReactElement {
+  const { anchorRef, open } = props;
   const initialIndex = getActiveOptionIndex(props.repeat);
+  const [mounted, setMounted] = useState(false);
+  const [position, setPosition] = useState<PopoverPosition | null>(null);
+  const [focusedIndex, setFocusedIndex] = useState(initialIndex);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const listRef = useRef<HTMLDivElement>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const focusedIndexRef = useRef(initialIndex);
   const onCloseRef = useRef(props.onClose);
-  const [focusedIndex, setFocusedIndex] = useState(initialIndex);
+  const shouldReduceMotion = useReducedMotion();
 
   function setFocus(index: number) {
     focusedIndexRef.current = index;
@@ -233,19 +219,123 @@ export function RepeatMenu(props: RepeatMenuProps): ReactElement {
   }
 
   useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
     onCloseRef.current = props.onClose;
   }, [props.onClose]);
 
   useEffect(() => {
-    const previouslyFocused =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+    if (!open) {
+      return;
+    }
+
+    const anchor = anchorRef.current;
+
+    if (!anchor) {
+      return;
+    }
+
+    const rect = anchor.getBoundingClientRect();
+
+    setPosition(
+      getPopoverPosition(
+        {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          width: rect.width,
+        },
+        { width: window.innerWidth, height: window.innerHeight },
+        { width: rect.width, estimatedHeight: 348, minHeight: 53 },
+      ),
+    );
+
+    const activeIndex = getActiveOptionIndex(props.repeat);
+    focusedIndexRef.current = activeIndex;
+    setFocusedIndex(activeIndex);
+
+    if (previouslyFocusedRef.current === null) {
+      previouslyFocusedRef.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+    }
+
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target;
+
+      if (!(target instanceof Node)) {
+        return;
+      }
+
+      if (
+        anchorRef.current?.contains(target) ||
+        listRef.current?.contains(target)
+      ) {
+        return;
+      }
+
+      onCloseRef.current();
+    }
+
+    function handleScroll(event: Event) {
+      const target = event.target;
+
+      if (target instanceof Node && listRef.current?.contains(target)) {
+        return;
+      }
+
+      onCloseRef.current();
+    }
+
+    function handleResize() {
+      onCloseRef.current();
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [anchorRef, open, props.repeat]);
+
+  useEffect(() => {
+    if (!open || !position) {
+      return;
+    }
+
     const frame = requestAnimationFrame(() => {
       optionRefs.current[focusedIndexRef.current]?.focus({
         preventScroll: true,
       });
     });
+
+    return () => cancelAnimationFrame(frame);
+  }, [open, position]);
+
+  useEffect(() => {
+    if (!open) {
+      setPosition(null);
+
+      const previouslyFocused = previouslyFocusedRef.current;
+      previouslyFocusedRef.current = null;
+
+      if (previouslyFocused && document.contains(previouslyFocused)) {
+        previouslyFocused.focus({ preventScroll: true });
+      }
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
 
     function handleDocumentKeyDown(event: KeyboardEvent) {
       const nextIndex = handleRepeatMenuKeyDown(
@@ -266,22 +356,65 @@ export function RepeatMenu(props: RepeatMenuProps): ReactElement {
 
     document.addEventListener("keydown", handleDocumentKeyDown, true);
 
-    return () => {
-      cancelAnimationFrame(frame);
+    return () =>
       document.removeEventListener("keydown", handleDocumentKeyDown, true);
+  }, [open]);
 
-      if (previouslyFocused && document.contains(previouslyFocused)) {
-        previouslyFocused.focus({ preventScroll: true });
-      }
-    };
-  }, []);
+  if (!mounted) {
+    return <></>;
+  }
 
-  return (
-    <RepeatMenuContent
-      {...props}
-      onOptionFocus={setFocus}
-      optionRefs={optionRefs}
-      tabbableIndex={focusedIndex}
-    />
+  return createPortal(
+    <AnimatePresence>
+      {open && position ? (
+        <motion.div
+          ref={listRef}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          className="fixed z-[60] overflow-y-auto overscroll-contain rounded-[25px] border border-app-stroke bg-app-card p-[15px]"
+          exit={{
+            opacity: 0,
+            scale: shouldReduceMotion ? 1 : 0.96,
+            y: shouldReduceMotion
+              ? 0
+              : position.placement === "above"
+                ? 4
+                : -4,
+          }}
+          initial={{
+            opacity: 0,
+            scale: shouldReduceMotion ? 1 : 0.96,
+            y: shouldReduceMotion
+              ? 0
+              : position.placement === "above"
+                ? 4
+                : -4,
+          }}
+          style={{
+            top: position.top,
+            left: position.left,
+            width: position.width,
+            maxHeight: position.maxHeight,
+            transformOrigin:
+              position.placement === "above" ? "bottom" : "top",
+            boxShadow: "0 12px 40px rgba(0, 0, 0, 0.25)",
+          }}
+          transition={{
+            duration: shouldReduceMotion ? 0 : 0.16,
+            ease: "easeOut",
+          }}
+        >
+          <RepeatMenuContent
+            onClose={props.onClose}
+            onCustom={props.onCustom}
+            onOptionFocus={setFocus}
+            onSelectPreset={props.onSelectPreset}
+            optionRefs={optionRefs}
+            repeat={props.repeat}
+            tabbableIndex={focusedIndex}
+          />
+        </motion.div>
+      ) : null}
+    </AnimatePresence>,
+    document.body,
   );
 }

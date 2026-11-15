@@ -8,11 +8,11 @@ import {
   BottomSheetFooter,
   BottomSheetPrimaryAction,
 } from "~/components/ui/bottom-sheet";
+import { Collapsible } from "~/components/ui/collapsible";
 import { SelectField } from "~/components/ui/select-field";
 import type { SelectOption } from "~/components/ui/select-field";
 import { cn } from "~/lib/cn";
 import { formatScheduleDate } from "~/lib/tasks/date-time";
-import { pluralizeRu } from "~/lib/tasks/pluralize";
 import { clampRepeatUntil, formatRepeatHint } from "~/lib/tasks/repeat";
 import type {
   RepeatEnd,
@@ -29,21 +29,6 @@ const PERIOD_OPTIONS: SelectOption<RepeatPeriod>[] = [
   { value: "year", label: "Год" },
 ];
 
-function countLabel(count: number): string {
-  const label = pluralizeRu(count, "Повтор", "Повтора", "Повторов");
-
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
-
-const COUNT_OPTIONS: SelectOption<number>[] = Array.from(
-  { length: 99 },
-  (_, index) => {
-    const count = index + 1;
-
-    return { value: count, label: `${count} ${countLabel(count)}` };
-  },
-);
-
 const RADIO_CLASSES =
   "flex min-h-[20px] items-center gap-[15px] text-left text-[15px] text-app-text active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent";
 
@@ -55,6 +40,25 @@ function parseDigits(value: string): number {
   const digits = value.replace(/\D/g, "");
 
   return digits === "" ? 0 : Number.parseInt(digits, 10);
+}
+
+interface NumberFieldProps {
+  label: string;
+  value: number;
+  onChange: (raw: string) => void;
+}
+
+function NumberField({ label, value, onChange }: NumberFieldProps): ReactElement {
+  return (
+    <input
+      aria-label={label}
+      className="h-12 w-[114px] shrink-0 rounded-[15px] bg-app-track p-0 text-center text-[17px] font-semibold text-app-accent outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45"
+      inputMode="numeric"
+      onChange={(event) => onChange(event.target.value)}
+      type="text"
+      value={value > 0 ? String(value) : ""}
+    />
+  );
 }
 
 function RadioMark({ checked }: { checked: boolean }): ReactElement {
@@ -126,10 +130,10 @@ export function RepeatSettingsStep({
     onChange({ ...repeat, period });
   }
 
-  function handleCountChange(nextCount: number) {
+  function handleCountChange(raw: string) {
     onChange({
       ...repeat,
-      end: { type: "after_count", count: nextCount },
+      end: { type: "after_count", count: parseDigits(raw) },
     });
   }
 
@@ -180,13 +184,10 @@ export function RepeatSettingsStep({
           Повторять задачу с интервалом
         </p>
         <div className="flex flex-wrap items-start gap-[15px] pt-[5px]">
-          <input
-            aria-label="Интервал"
-            className="h-12 w-[114px] shrink-0 rounded-[15px] bg-app-track p-0 text-center text-[17px] font-semibold text-app-accent outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45"
-            inputMode="numeric"
-            onChange={(event) => handleIntervalChange(event.target.value)}
-            type="text"
-            value={repeat.interval > 0 ? String(repeat.interval) : ""}
+          <NumberField
+            label="Интервал"
+            onChange={handleIntervalChange}
+            value={repeat.interval}
           />
           <div className="w-[215px] max-w-full shrink-0">
             <SelectField
@@ -229,14 +230,11 @@ export function RepeatSettingsStep({
               <RadioMark checked={repeat.end.type === "after_count"} />
               <span>После</span>
             </button>
-            <div className="w-[152px] shrink-0">
-              <SelectField
-                ariaLabel="Количество повторов"
-                onChange={handleCountChange}
-                options={COUNT_OPTIONS}
-                value={count}
-              />
-            </div>
+            <NumberField
+              label="Количество повторов"
+              onChange={handleCountChange}
+              value={count}
+            />
           </div>
           <div className="flex min-h-[51px] flex-col">
             <div className="flex min-h-[51px] items-center justify-between gap-[10px]">
@@ -270,7 +268,10 @@ export function RepeatSettingsStep({
                 </button>
               ) : null}
             </div>
-            {repeat.end.type === "until" && isUntilOpen ? (
+            <Collapsible
+              className="-mx-[10px] px-[10px]"
+              open={repeat.end.type === "until" && isUntilOpen}
+            >
               <div className="pt-[10px]">
                 <Calendar
                   maxDate={MAX_DATE}
@@ -279,7 +280,7 @@ export function RepeatSettingsStep({
                   value={untilDate}
                 />
               </div>
-            ) : null}
+            </Collapsible>
           </div>
         </div>
         <p className="pt-[5px] text-[13px] leading-[1.4] text-app-text-secondary">

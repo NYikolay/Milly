@@ -78,12 +78,13 @@ describe("RepeatSettingsStep", () => {
     const html = render(buildRepeat());
 
     expect(radioChecked(html, "Никогда")).toBe(true);
+    expect(html).not.toContain("Ноябрь 2026");
     expect(html).toContain(
       "Задачи будут создаваться каждый день от выбранной даты бесконечно. Вы сможете изменить это свойство в дальнейшем.",
     );
   });
 
-  it("renders the after-count option with its count and hint", () => {
+  it("renders the after-count option as a numeric input", () => {
     const html = render(
       buildRepeat({
         interval: 14,
@@ -92,10 +93,42 @@ describe("RepeatSettingsStep", () => {
     );
 
     expect(radioChecked(html, "После")).toBe(true);
-    expect(html).toContain("10 Повторов");
+    expect(html).not.toContain("Ноябрь 2026");
+    expect(html).toMatch(
+      /<input(?=[^>]*aria-label="Количество повторов")(?=[^>]*inputMode="numeric")[^>]*value="10"/,
+    );
+    expect(html).not.toContain("10 Повторов");
+    expect(html).not.toMatch(/<button[^>]*aria-label="Количество повторов"/);
     expect(html).toContain(
       "Будет создано ровно 10 задач с шагом в 14 дней, после чего повторение остановится",
     );
+  });
+
+  it("keeps apply enabled for count 99", () => {
+    const html = render(
+      buildRepeat({ end: { type: "after_count", count: 99 } }),
+    );
+
+    expect(isApplyDisabled(html)).toBe(false);
+  });
+
+  it("disables apply for count 100", () => {
+    const html = render(
+      buildRepeat({ end: { type: "after_count", count: 100 } }),
+    );
+
+    expect(html).toContain("Укажите количество от 1 до 99");
+    expect(isApplyDisabled(html)).toBe(true);
+  });
+
+  it("styles the count input like the interval input", () => {
+    const html = render(
+      buildRepeat({ end: { type: "after_count", count: 10 } }),
+    );
+
+    expect(html).toContain("w-[114px]");
+    expect(html).toContain("bg-app-track");
+    expect(html).toContain("text-app-accent");
   });
 
   it("renders the until option with a calendar", () => {
@@ -112,6 +145,16 @@ describe("RepeatSettingsStep", () => {
     expect(html).toContain(
       "Задачи будут создаваться каждый день до 13.11.2026 включительно",
     );
+  });
+
+  it("wraps the until calendar in a collapsible block", () => {
+    const html = render(
+      buildRepeat({ end: { type: "until", date: "2026-11-13" } }),
+    );
+
+    expect(html).toContain("Ноябрь 2026");
+    expect(html).toContain("overflow-hidden");
+    expect(html).toContain("-mx-[10px] px-[10px]");
   });
 
   it("clamps the until date to the due date", () => {
@@ -138,6 +181,18 @@ describe("RepeatSettingsStep", () => {
       buildRepeat({ end: { type: "after_count", count: 0 } }),
     );
 
+    expect(html).toContain("Укажите количество от 1 до 99");
+    expect(isApplyDisabled(html)).toBe(true);
+  });
+
+  it("renders an empty count input for a zero count", () => {
+    const html = render(
+      buildRepeat({ end: { type: "after_count", count: 0 } }),
+    );
+
+    expect(html).toMatch(
+      /<input(?=[^>]*aria-label="Количество повторов")(?=[^>]*inputMode="numeric")[^>]*value=""/,
+    );
     expect(html).toContain("Укажите количество от 1 до 99");
     expect(isApplyDisabled(html)).toBe(true);
   });

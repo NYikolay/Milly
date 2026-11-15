@@ -1,4 +1,4 @@
-import { createElement, isValidElement } from "react";
+import { createElement, createRef, isValidElement } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -12,14 +12,14 @@ import {
   RepeatMenu,
   RepeatMenuContent,
 } from "./repeat-menu";
-import type { RepeatMenuProps } from "./repeat-menu";
+import type { RepeatMenuContentProps } from "./repeat-menu";
 
 function render(
   repeat: TaskRepeat | null = null,
-  props: Partial<RepeatMenuProps> = {},
+  props: Partial<RepeatMenuContentProps> = {},
 ): string {
   return renderToStaticMarkup(
-    createElement(RepeatMenu, {
+    createElement(RepeatMenuContent, {
       repeat,
       onSelectPreset: () => {},
       onCustom: () => {},
@@ -45,10 +45,12 @@ function textOf(node: ReactNode): string {
   return "";
 }
 
-function findButton(
-  node: ReactNode,
-  label: string,
-): ReactElement<{ onClick: () => void }> | null {
+type FoundButton = ReactElement<{
+  onClick: () => void;
+  className?: string;
+}>;
+
+function findButton(node: ReactNode, label: string): FoundButton | null {
   if (Array.isArray(node)) {
     for (const child of node) {
       const found = findButton(child, label);
@@ -66,7 +68,7 @@ function findButton(
   }
 
   if (node.type === "button" && textOf(node.props.children).trim() === label) {
-    return node as ReactElement<{ onClick: () => void }>;
+    return node as FoundButton;
   }
 
   const children = node.props.children;
@@ -134,30 +136,19 @@ describe("RepeatMenu", () => {
     );
   });
 
-  it("uses the listbox role and closes with Escape", () => {
-    const onClose = vi.fn();
+  it("uses the listbox role without handling keys locally", () => {
     const element = RepeatMenuContent({
       repeat: null,
       onSelectPreset: () => {},
       onCustom: () => {},
-      onClose,
+      onClose: () => {},
     }) as ReactElement<{
       role: string;
-      onKeyDown: (event: {
-        key: string;
-        preventDefault: () => void;
-        stopPropagation: () => void;
-      }) => void;
+      onKeyDown?: unknown;
     }>;
 
     expect(element.props.role).toBe("listbox");
-    element.props.onKeyDown({
-      key: "Escape",
-      preventDefault: () => {},
-      stopPropagation: () => {},
-    });
-
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(element.props.onKeyDown).toBeUndefined();
   });
 
   it("handles Escape before focus moves from the repeat trigger", () => {
@@ -235,5 +226,57 @@ describe("RepeatMenu", () => {
 
     expect(onCustom).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("separates every preset including the last one", () => {
+    const element = RepeatMenuContent({
+      repeat: null,
+      onSelectPreset: () => {},
+      onCustom: () => {},
+      onClose: () => {},
+    });
+
+    for (const label of [
+      "Не повторяется",
+      "Каждый день",
+      "Каждую неделю",
+      "Каждый месяц",
+      "Каждый год",
+    ]) {
+      const button = findButton(element, label);
+
+      expect(button?.props.className).toContain("border-b");
+      expect(button?.props.className).toContain("border-app-stroke");
+    }
+  });
+
+  it("keeps the custom option accent-colored and without a bottom border", () => {
+    const element = RepeatMenuContent({
+      repeat: null,
+      onSelectPreset: () => {},
+      onCustom: () => {},
+      onClose: () => {},
+    });
+    const button = findButton(element, "Настроить…");
+
+    expect(button?.props.className).toContain("text-app-accent");
+    expect(button?.props.className).not.toContain("text-app-text");
+    expect(button?.props.className).not.toContain("border-b");
+  });
+
+  it("does not render the portal during SSR", () => {
+    const anchorRef = createRef<HTMLButtonElement | null>();
+    const html = renderToStaticMarkup(
+      createElement(RepeatMenu, {
+        open: true,
+        anchorRef,
+        repeat: null,
+        onSelectPreset: () => {},
+        onCustom: () => {},
+        onClose: () => {},
+      }),
+    );
+
+    expect(html).toBe("");
   });
 });

@@ -138,6 +138,14 @@ describe("ScheduleStep", () => {
     expect(hasDateRow(html, false)).toBe(true);
   });
 
+  it("wraps the due calendar in a collapsible block", () => {
+    const html = render({ allDay: true });
+
+    expect(html).toContain("Ноябрь 2026");
+    expect(html).toContain("overflow-hidden");
+    expect(html).toContain("-mx-[10px] px-[10px]");
+  });
+
   it("renders the date summary and the repeat summary", () => {
     const html = render({ dueDate: "2026-11-13" });
 
@@ -169,6 +177,13 @@ describe("ScheduleStep", () => {
 
     expect(html).not.toContain("Дедлайн");
     expect(html).toContain("У повторяющихся задач дедлайна нет");
+  });
+
+  it("renders a single stacked up-down chevron in the repeat row", () => {
+    const html = render();
+
+    expect(html).toContain("chevron-up-down.svg");
+    expect(html).not.toContain("-ml-[9px]");
   });
 
   it("renders the locked repeat state without opening the menu", () => {
