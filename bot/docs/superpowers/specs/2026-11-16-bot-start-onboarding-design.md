@@ -1,7 +1,7 @@
 # Онбординг `/start` внешнего Telegram-бота (SDD Specification)
 
 - Дата: 2026-11-16
-- Статус: draft for approval
+- Статус: implemented
 - Область: `bot/`
 - Backend-контракт (источник истины):
   `/home/nyikolay/Projects/Milly/backend/docs/superpowers/specs/2026-11-16-bot-start-registration-design.md`
@@ -11,23 +11,27 @@
 
 ## 1. Контекст
 
-В боте уже есть заготовка `/start` в `src/handlers/common.py`, но она не
-рабочая:
+Раздел фиксирует исходное состояние до реализации. До этой итерации
+`/start` в `src/handlers/common.py` был нерабочей заготовкой:
 
-- импорты `core.config` / `services.backend_client` не совпадают с
+- импорты `core.config` / `services.backend_client` не совпадали с
   пакетной схемой `src.*`;
-- `backend_client.request()` вызывается без обязательных `method`,
+- `backend_client.request()` вызывался без обязательных `method`,
   `path` и `telegram_id`;
-- создаются только три темы, без `message_thread_id` и без регистрации в
-  backend;
-- inline-клавиатура создаётся, но не передаётся в `message.answer`;
-- нет проверки, новый пользователь или существующий;
-- ошибки Telegram проглатываются `except: pass`.
+- создавались только три темы, без `message_thread_id` и без регистрации
+  в backend;
+- inline-клавиатура создавалась, но не передавалась в `message.answer`;
+- не было проверки, новый пользователь или существующий;
+- ошибки Telegram проглатывались через `except: pass`.
 
-Backend добавляет bot-only роут
+Заготовка заменена реализацией из §7: `/start` живёт в
+`src/handlers/start.py`, использует подписанный `BackendClient` и сервис
+`create_topics`.
+
+Backend предоставляет bot-only роут
 `POST /api/v1/bot/registrations`, который по HMAC-подписи создаёт
-пользователя или возвращает `is_new=false`. Бот должен использовать
-этот роут в `/start` и провести онбординг по сценарию ниже.
+пользователя или возвращает `is_new=false`. Реализованный `/start`
+использует этот роут и проводит онбординг по сценарию ниже.
 
 ## 2. Цели
 
@@ -217,9 +221,8 @@ Mini App-кнопка не отправляется.
 
 ### 6.3. Mini App
 
-`WEB_APP_URL` обязателен, должен быть валидным `http(s)` URL. Текущая
-заготовка не валидирует схему; это исправляется в рамках этой итерации.
-Для production ожидается HTTPS-URL Mini App.
+`WEB_APP_URL` обязателен, должен быть валидным `http(s)` URL и
+валидируется в `Settings`. Для production ожидается HTTPS-URL Mini App.
 
 ## 7. Техническая раскладка
 
@@ -418,7 +421,10 @@ Bot:
   - существующий пользователь — ровно одно сообщение, без тем;
   - новый пользователь — предупреждение до первого
     `create_forum_topic`, четыре темы, финальная кнопка;
-  - `is_new` отсутствует/не bool — безопасная ошибка;
+  - валидация `is_new` — граница `BackendClient.register_telegram_user`
+    (отсутствует/не bool → `ValueError`); хендлер считает существующим
+    пользователем любое значение, кроме `true`, поэтому тест хендлера на
+    ответ, который реальный клиент не может вернуть, не нужен;
   - backend-ошибка — сообщение и отсутствие тем;
   - `backend_client=None` — сообщение о недоступности;
   - `first_name` с HTML экранируется;

@@ -133,6 +133,8 @@ class BackendClient:
             BackendApiError: If the backend returns a non-2xx status.
             aiohttp.ClientError: If the HTTP request fails at the transport
                 level.
+            TimeoutError: If the request exceeds ``timeout_seconds``; covers
+                ``asyncio.TimeoutError``.
 
         Notes:
             - The JSON body is encoded with compact separators and UTF-8, and
@@ -280,6 +282,8 @@ class BackendClient:
             BackendApiError: If the backend returns a non-2xx response.
             aiohttp.ClientError: If the HTTP request fails at the transport
                 level.
+            TimeoutError: If the request exceeds ``timeout_seconds``; covers
+                ``asyncio.TimeoutError``.
         """
         result = await self.request(
             "POST",
@@ -334,6 +338,8 @@ class BackendClient:
             BackendApiError: If the backend returns a non-2xx response.
             aiohttp.ClientError: If the HTTP request fails at the transport
                 level.
+            TimeoutError: If the request exceeds ``timeout_seconds``; covers
+                ``asyncio.TimeoutError``.
         """
         result = await self.request(
             "POST",
