@@ -1,6 +1,7 @@
 from backend.api.errors.openapi import StandardizedAPIRouter
 from backend.api.routes import (
     auth,
+    bot,
     color_palette,
     labels,
     projects,
@@ -10,6 +11,7 @@ from backend.api.routes import (
 )
 
 api_router = StandardizedAPIRouter()
+api_router.include_router(bot.router)
 api_router.include_router(auth.router)
 api_router.include_router(color_palette.router)
 api_router.include_router(projects.router)

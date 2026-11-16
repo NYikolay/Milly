@@ -470,7 +470,104 @@ POST /api/v1/auth/telegram ──► access_token (в память) + refresh co
 - `422 validation_error` — отсутствует/пустой/слишком длинный `init_data`.
 - `503 auth_not_configured` — не настроены bot token или JWT secret.
 
-### 5.3. `POST /api/v1/auth/refresh`
+### 5.3. `POST /api/v1/bot/registrations`
+
+**operationId:** `bot-register_telegram_user`
+**Auth:** HMAC-заголовки бота
+**Назначение:** регистрация пользователя по первому `/start` внешнего бота.
+
+Заголовки:
+
+| Заголовок | Значение |
+| --- | --- |
+| `X-Bot-Telegram-Id` | Telegram ID пользователя |
+| `X-Bot-Timestamp` | Unix seconds |
+| `X-Bot-Nonce` | Одноразовый `[A-Za-z0-9_-]{16,64}` |
+| `X-Bot-Signature` | `v1=<HMAC-SHA256 hex>` |
+
+Каноническая строка и проверка подписи описаны в разделе
+[«Аутентификация запросов бота»](../README.md#аутентификация-запросов-бота).
+
+Тело:
+
+```json
+{
+  "first_name": "Иван",
+  "last_name": "Петров",
+  "username": "ivan",
+  "language_code": "ru",
+  "is_premium": false,
+  "is_bot": false,
+  "added_to_attachment_menu": null,
+  "allows_write_to_pm": null,
+  "photo_url": null
+}
+```
+
+| Поле | Тип | Обязательно | Ограничения |
+| --- | --- | --- | --- |
+| `first_name` | string | Да | 1…64 символа |
+| `last_name` | string \| null | Нет | до 64 символов |
+| `username` | string \| null | Нет | до 32 символов |
+| `language_code` | string \| null | Нет | до 16 символов |
+| `is_premium` | boolean | Нет | по умолчанию `false` |
+| `is_bot` | boolean \| null | Нет | по умолчанию `null`; `true` запрещён |
+| `added_to_attachment_menu` | boolean \| null | Нет | без дополнительных ограничений |
+| `allows_write_to_pm` | boolean \| null | Нет | бот может не знать значение |
+| `photo_url` | string \| null | Нет | бот может не знать значение |
+
+Лишние поля запрещены: `telegram_id`, `timezone`, `bot_api_version` и любые
+другие поля отклоняются с `422 validation_error`.
+
+Ответ `200`:
+
+```json
+{
+  "is_new": true,
+  "user": {
+    "id": 42,
+    "timezone": "UTC",
+    "created_at": "2026-11-16T10:00:00Z",
+    "telegram_profile": {
+      "telegram_id": 123456789,
+      "is_bot": false,
+      "first_name": "Иван",
+      "last_name": "Петров",
+      "username": "ivan",
+      "language_code": "ru",
+      "is_premium": false,
+      "added_to_attachment_menu": null,
+      "allows_write_to_pm": null,
+      "photo_url": null,
+      "bot_api_version": null
+    }
+  }
+}
+```
+
+Поведение:
+
+- `telegram_id` берётся только из проверенного заголовка
+  `X-Bot-Telegram-Id`; тело не может его переопределить.
+- `is_bot=true` отклоняется.
+- Для нового пользователя `timezone` = `UTC`, `bot_api_version` = `null`.
+- Существующий профиль не обновляется; повторный запрос возвращает
+  `is_new=false` без создания дубля.
+- Ответ всегда `200` для нового и существующего пользователя; их различает
+  только `is_new`.
+- Токены, refresh-cookie и auth-сессии не создаются.
+- Сырые подписи, тела запросов, nonce и `BOT_HMAC_SECRET` не логируются.
+
+Ошибки:
+
+| Статус | Код | Когда |
+| --- | --- | --- |
+| `401` | `unauthorized` | HMAC-заголовки отсутствуют, неполные, неверные, просроченные или повторные |
+| `422` | `validation_error` | невалидное тело, `is_bot=true` или лишние поля |
+| `503` | `auth_not_configured` | `BOT_HMAC_SECRET` не настроен |
+| `500` | `internal_error` | непредвиденная ошибка |
+
+### 5.4. `POST /api/v1/auth/refresh`
 
 **operationId:** `auth-refresh_tokens`
 **Auth:** refresh-cookie
@@ -502,7 +599,7 @@ Cookie refresh-токена ротируется и перезаписывает
 - `403 forbidden` — `Origin` не разрешён.
 - `503 auth_not_configured` — не настроен JWT secret.
 
-### 5.4. `POST /api/v1/auth/logout`
+### 5.5. `POST /api/v1/auth/logout`
 
 **operationId:** `auth-logout`
 **Auth:** refresh-cookie (необязательно)
@@ -520,7 +617,7 @@ Cookie refresh-токена ротируется и перезаписывает
 
 - `403 forbidden` — `Origin` не разрешён.
 
-### 5.5. `GET /api/v1/auth/me`
+### 5.6. `GET /api/v1/auth/me`
 
 **operationId:** `auth-read_current_user`
 **Auth:** Bearer
@@ -532,7 +629,7 @@ Cookie refresh-токена ротируется и перезаписывает
   него нет Telegram-профиля.
 - `503 auth_not_configured` — не настроен JWT secret.
 
-### 5.6. `PATCH /api/v1/auth/me/timezone`
+### 5.7. `PATCH /api/v1/auth/me/timezone`
 
 **operationId:** `auth-update_timezone`
 **Auth:** Bearer
