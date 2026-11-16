@@ -1,0 +1,9 @@
+[submodule "backend"]
+	path = backend
+	url = git@github.com:NYikolay/Milly-backend.git
+[submodule "bot"]
+	path = bot
+	url = git@github.com:NYikolay/Milly-bot.git
+[submodule "frontend"]
+	path = frontend
+	url = git@github.com:NYikolay/Milly-frontend.git
