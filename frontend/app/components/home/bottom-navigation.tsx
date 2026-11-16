@@ -50,7 +50,7 @@ export function BottomNavigation({
     <nav
       aria-label="Основная навигация"
       className={cn(
-        "glass-nav flex h-[65px] items-center justify-between rounded-[25px] px-[30px] py-[5px]",
+        "glass-nav flex h-[65px] items-center justify-between rounded-[35px] px-[30px] py-[5px]",
         className,
       )}
     >
