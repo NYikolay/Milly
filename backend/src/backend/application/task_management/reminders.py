@@ -17,15 +17,11 @@ from backend.application.ports.collaborators import (
 )
 from backend.application.ports.task_management import (
     AccountRepository,
-    PaletteRepository,
     ReminderRepository,
 )
 from backend.application.ports.unit_of_work import UnitOfWork
 from backend.application.task_management.reminder_presenter import (
-    build_reminder_widget_state,
     render_reminder_text,
-    render_reminder_widget_html,
-    supports_widget,
 )
 from backend.domain.entities import Label, ReminderDelivery, TaskReminder
 from backend.domain.enums import DeliveryStatus, ReminderKind
@@ -317,7 +313,6 @@ class ReminderDispatcher:
         task_reader: TaskReader,
         series_reader: SeriesReader,
         project_reader: ProjectReader,
-        palette_repository: PaletteRepository,
         account_repository: AccountRepository,
         unit_of_work: UnitOfWork,
         sender: ReminderSender,
@@ -338,8 +333,7 @@ class ReminderDispatcher:
                 eligibility.
             series_reader: Series and series-label lookups used to recheck
                 reminder content.
-            project_reader: Project activity and display-data lookups.
-            palette_repository: Palette lookups for project and label colors.
+            project_reader: Project activity and name lookups.
             account_repository: Telegram chat lookup for the reminder owner.
             unit_of_work: Transaction boundary for claims, delivery outcomes,
                 and slot updates.
@@ -356,7 +350,6 @@ class ReminderDispatcher:
         self._task_reader = task_reader
         self._series_reader = series_reader
         self._project_reader = project_reader
-        self._palette_repository = palette_repository
         self._account_repository = account_repository
         self._unit_of_work = unit_of_work
         self._sender = sender
@@ -381,10 +374,8 @@ class ReminderDispatcher:
               run once ``_DISPATCH_TIMEOUT_SECONDS`` has elapsed.
             - Already sent ``(reminder_id, scheduled_for)`` keys are skipped.
             - Cancelled deliveries for a current slot are reactivated.
-            - Messages are sent as the packaged HTML widget with the project
-              icon inlined, encoded state, and no caption when the owner's
-              client reports Bot API 9.6 or newer; older, missing, or invalid
-              versions receive an HTML text reminder instead.
+            - Messages are sent as HTML text reminders with the task title,
+              project, due time, rule, priority, and labels.
             - Each claimed reminder is rechecked for an active master toggle,
               non-deleted owner, and active project before sending.
             - A missing Telegram profile fails the delivery without sending.
@@ -529,34 +520,18 @@ class ReminderDispatcher:
                     failed_final += 1
                     await self._unit_of_work.commit()
                     continue
-                bot_api_version = await self._account_repository.get_bot_api_version(
-                    reminder.user_id
-                )
                 kind = ReminderKind(reminder.kind)
                 try:
-                    if supports_widget(bot_api_version):
-                        message_id = await self._sender.send_widget(
-                            chat_id,
-                            html=render_reminder_widget_html(content.project_icon),
-                            chat_data=build_reminder_widget_state(
-                                content,
-                                kind=kind,
-                                offset_minutes=reminder.offset_minutes,
-                                now=now,
-                                timezone_name=reminder.timezone,
-                            ),
-                        )
-                    else:
-                        message_id = await self._sender.send_text(
-                            chat_id,
-                            text=render_reminder_text(
-                                content,
-                                kind=kind,
-                                offset_minutes=reminder.offset_minutes,
-                                now=now,
-                                timezone_name=reminder.timezone,
-                            ),
-                        )
+                    message_id = await self._sender.send_text(
+                        chat_id,
+                        text=render_reminder_text(
+                            content,
+                            kind=kind,
+                            offset_minutes=reminder.offset_minutes,
+                            now=now,
+                            timezone_name=reminder.timezone,
+                        ),
+                    )
                 except Exception as error:
                     final = await self._record_failure(
                         reminder,
@@ -616,8 +591,8 @@ class ReminderDispatcher:
             Recheck the task or series, the parent series toggle, and the
             project after the row lock so a concurrent completion, toggle,
             archive, or deletion cannot send a stale reminder, then collect the
-            title, priority, due time, labels, and project display data used to
-            render the widget.
+            title, priority, due time, labels, and project name used to render
+            the text reminder.
 
         Args:
             reminder: Reminder claimed for delivery.
@@ -648,7 +623,7 @@ class ReminderDispatcher:
                 )
                 if series is None or not series.reminders_enabled:
                     return None
-            project_name, project_color, project_icon = await self._project_display(
+            project_name = await self._project_name(
                 reminder.user_id,
                 task.project_id,
             )
@@ -660,10 +635,8 @@ class ReminderDispatcher:
                 title=task.title,
                 due_at=task.due_at,
                 project_name=project_name,
-                project_color=project_color,
-                project_icon=project_icon,
                 priority=task.priority,
-                labels=await self._resolved_labels(labels),
+                labels=self._reminder_labels(labels),
             )
         if reminder.series_id is not None:
             series = await self._series_reader.get_series(
@@ -677,7 +650,7 @@ class ReminderDispatcher:
                 series.project_id,
             ):
                 return None
-            project_name, project_color, project_icon = await self._project_display(
+            project_name = await self._project_name(
                 reminder.user_id,
                 series.project_id,
             )
@@ -689,78 +662,58 @@ class ReminderDispatcher:
                 title=series.title,
                 due_at=None,
                 project_name=project_name,
-                project_color=project_color,
-                project_icon=project_icon,
                 priority=series.priority,
-                labels=await self._resolved_labels(labels),
+                labels=self._reminder_labels(labels),
             )
         return None
 
-    async def _project_display(
+    async def _project_name(
         self,
         user_id: int,
         project_id: int | None,
-    ) -> tuple[str | None, str | None, str | None]:
+    ) -> str | None:
         """
-        Load the project display data used in a reminder widget.
+        Load the project name used in a reminder message.
 
         Purpose:
-            Show the project, its palette color, and its icon key without
-            failing delivery when the project disappeared between the active
-            check and this read.
+            Show the project without failing delivery when it disappeared
+            between the active check and this read.
 
         Args:
             user_id: Owner identifier.
             project_id: Project reference from the task or series, when set.
 
         Returns:
-            tuple[str | None, str | None, str | None]: The project name, palette
-                color hex, and icon key, or ``(None, None, None)`` for reminders
-                without a project or with a missing row.
+            str | None: The project name, or ``None`` for reminders without a
+                project or with a missing row.
 
         Notes:
-            - A missing palette entry leaves the color unset so the widget falls
-              back to its default accent.
             - Performs no writes and does not commit.
         """
         if project_id is None:
-            return None, None, None
+            return None
         project = await self._project_reader.get_project(user_id, project_id)
         if project is None:
-            return None, None, None
-        color = await self._palette_repository.get_palette_color(project.color_id)
-        return project.name, color.hex if color is not None else None, project.icon
+            return None
+        return project.name
 
-    async def _resolved_labels(self, labels: Sequence[Label]) -> tuple[ReminderLabel, ...]:
+    def _reminder_labels(self, labels: Sequence[Label]) -> tuple[ReminderLabel, ...]:
         """
-        Resolve label palette colors for the reminder widget.
+        Convert assigned labels into reminder display data.
 
         Purpose:
-            Turn assigned labels into widget display data with one palette
-            lookup instead of one query per label.
+            Keep only the label names needed by the text reminder.
 
         Args:
             labels: Non-deleted labels assigned to the task or series.
 
         Returns:
-            tuple[ReminderLabel, ...]: Label names with their palette color hex;
-                a missing palette entry leaves the color unset.
+            tuple[ReminderLabel, ...]: Label names in their original order.
 
         Notes:
-            - Returns immediately without a palette query for empty input.
-            - Performs no writes and does not commit.
+            - Performs no I/O and does not commit.
         """
-        if not labels:
-            return ()
-        color_ids = tuple(sorted({label.color_id for label in labels}))
-        colors = await self._palette_repository.get_palette_colors_by_ids(color_ids)
-        return tuple(
-            ReminderLabel(
-                name=label.name,
-                color=colors[label.color_id].hex if label.color_id in colors else None,
-            )
-            for label in labels
-        )
+        return tuple(ReminderLabel(name=label.name) for label in labels)
 
     async def _record_failure(
         self,
@@ -860,7 +813,7 @@ class ReminderDispatcher:
             None: This method only emits a log event.
 
         Notes:
-            - No message content, tokens, widget HTML, or chat data are logged.
+            - No message content, tokens, or chat data are logged.
         """
         fields: dict[str, object] = {
             "reminder_id": reminder.id,

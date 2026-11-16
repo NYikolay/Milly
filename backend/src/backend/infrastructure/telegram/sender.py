@@ -13,7 +13,6 @@ from urllib.request import Request, urlopen
 from backend.application.auth.errors import AuthNotConfiguredError
 from backend.core.config import Settings
 
-_API_URL = "https://api.telegram.org/bot{token}/sendWidget"
 _MESSAGE_API_URL = "https://api.telegram.org/bot{token}/sendMessage"
 _REQUEST_TIMEOUT_SECONDS = 10.0
 _SAFE_ERROR = "Telegram message delivery failed"
@@ -110,48 +109,12 @@ class TelegramBotSender:
             raise AuthNotConfiguredError()
         self._token = token
 
-    async def send_widget(self, chat_id: int, *, html: str, chat_data: str) -> int | None:
-        """
-        Send an HTML widget with encoded state through the Telegram Bot API.
-
-        Purpose:
-            Deliver reminders without blocking the taskiq event loop.
-
-        Args:
-            chat_id: Telegram chat identifier from the user's profile.
-            html: Complete Bot API widget HTML document.
-            chat_data: Encoded reminder state rendered by the widget.
-
-        Returns:
-            int | None: Telegram message identifier.
-
-        Raises:
-            RuntimeError: If the request fails, Telegram rejects the widget, or
-                the response lacks a message identifier. The error exposes only
-                the safe ``http_status`` and ``telegram_error_code``
-                attributes.
-
-        Notes:
-            - The blocking HTTP request runs in a worker thread.
-            - Error messages are generic so the token, widget, state,
-              description, and HTML cannot leak through logs.
-        """
-        document = await asyncio.to_thread(
-            _post_widget,
-            self._token,
-            chat_id,
-            html,
-            chat_data,
-        )
-        return _message_id(document)
-
     async def send_text(self, chat_id: int, *, text: str) -> int | None:
         """
         Send an HTML text message through the Telegram Bot API.
 
         Purpose:
-            Deliver reminders to clients that cannot render widgets without
-            blocking the taskiq event loop.
+            Deliver reminders without blocking the taskiq event loop.
 
         Args:
             chat_id: Telegram chat identifier from the user's profile.
@@ -186,7 +149,7 @@ def _message_id(document: dict[str, Any]) -> int:
     Extract the Telegram message identifier from a Bot API response.
 
     Purpose:
-        Share response validation between widget and text deliveries.
+        Validate a Bot API response before exposing its message identifier.
 
     Args:
         document: Decoded Telegram response document.
@@ -210,40 +173,6 @@ def _message_id(document: dict[str, Any]) -> int:
     if not isinstance(message_id, int):
         raise _safe_runtime_error()
     return message_id
-
-
-def _post_widget(token: str, chat_id: int, html: str, chat_data: str) -> dict[str, Any]:
-    """
-    Post one widget message to the Telegram Bot API.
-
-    Purpose:
-        Encapsulate the blocking HTTP exchange so it can run in a worker thread.
-
-    Args:
-        token: Telegram bot token.
-        chat_id: Telegram chat identifier from the user's profile.
-        html: Complete Bot API widget HTML document.
-        chat_data: Encoded reminder state rendered by the widget.
-
-    Returns:
-        dict[str, Any]: Decoded Telegram response document.
-
-    Raises:
-        RuntimeError: If the request fails or the response is not a JSON object.
-
-    Notes:
-        - The widget payload is sent as form data without a caption.
-        - The raised error intentionally omits the token, widget, state, and
-          response description; only the safe numeric diagnostics are exposed.
-    """
-    return _post(
-        _API_URL.format(token=token),
-        {
-            "chat_id": str(chat_id),
-            "html": html,
-            "chat_data": chat_data,
-        },
-    )
 
 
 def _post_text(token: str, chat_id: int, text: str) -> dict[str, Any]:
@@ -284,8 +213,8 @@ def _post(url: str, fields: dict[str, str]) -> dict[str, Any]:
     Post one form-encoded payload to the Telegram Bot API.
 
     Purpose:
-        Share the blocking HTTP exchange and safe error handling between
-        widget and text messages.
+        Encapsulate the blocking HTTP exchange and safe error handling for text
+        messages.
 
     Args:
         url: Complete Bot API endpoint URL including the token.

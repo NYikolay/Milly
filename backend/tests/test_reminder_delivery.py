@@ -106,40 +106,6 @@ def test_telegram_sender_requires_bot_token() -> None:
         TelegramBotSender(settings)
 
 
-async def test_telegram_sender_posts_widget_and_returns_message_id(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The sender posts widget HTML with state and returns the message ID."""
-    settings = Settings(_env_file=None, telegram_bot_token="123:secret")
-    sender = TelegramBotSender(settings)
-    captured: dict[str, Any] = {}
-
-    def fake_urlopen(request: Request, timeout: float | None = None) -> FakeResponse:
-        """Capture the request and return a successful Telegram payload."""
-        captured["url"] = request.full_url
-        captured["data"] = request.data
-        captured["timeout"] = timeout
-        return FakeResponse(b'{"ok": true, "result": {"message_id": 42}}')
-
-    monkeypatch.setattr(telegram_sender, "urlopen", fake_urlopen)
-
-    message_id = await sender.send_widget(
-        7,
-        html="<html>Card</html>",
-        chat_data='{"title":"Card"}',
-    )
-
-    assert message_id == 42
-    assert captured["url"] == "https://api.telegram.org/bot123:secret/sendWidget"
-    assert captured["timeout"] is not None
-    data = cast(bytes, captured["data"]).decode("utf-8")
-    assert parse_qs(data) == {
-        "chat_id": ["7"],
-        "html": ["<html>Card</html>"],
-        "chat_data": ['{"title":"Card"}'],
-    }
-
-
 async def test_telegram_sender_posts_text_with_html_parse_mode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -184,7 +150,7 @@ async def test_telegram_sender_failure_message_is_safe(
     monkeypatch.setattr(telegram_sender, "urlopen", fake_urlopen)
 
     with pytest.raises(RuntimeError) as excinfo:
-        await sender.send_widget(7, html="<html>Card</html>", chat_data="Secret reminder text")
+        await sender.send_text(7, text="Secret reminder text")
 
     message = str(excinfo.value)
     assert "123:secret" not in message
@@ -208,7 +174,7 @@ async def test_telegram_sender_network_failure_message_is_safe(
     monkeypatch.setattr(telegram_sender, "urlopen", failing_urlopen)
 
     with pytest.raises(RuntimeError) as excinfo:
-        await sender.send_widget(7, html="<html>Card</html>", chat_data="Secret reminder text")
+        await sender.send_text(7, text="Secret reminder text")
 
     message = str(excinfo.value)
     assert "123:secret" not in message
@@ -229,7 +195,7 @@ async def test_telegram_sender_http_error_exposes_safe_status_codes(
     def failing_urlopen(request: Request, timeout: float | None = None) -> FakeResponse:
         """Raise an HTTP error carrying a Telegram error_code."""
         raise HTTPError(
-            "https://api.telegram.org/bot123:secret/sendWidget",
+            "https://api.telegram.org/bot123:secret/sendMessage",
             403,
             "Forbidden",
             cast(Any, None),
@@ -242,7 +208,7 @@ async def test_telegram_sender_http_error_exposes_safe_status_codes(
     monkeypatch.setattr(telegram_sender, "urlopen", failing_urlopen)
 
     with pytest.raises(RuntimeError) as excinfo:
-        await sender.send_widget(7, html="<html>Card</html>", chat_data="Secret reminder text")
+        await sender.send_text(7, text="Secret reminder text")
 
     error = excinfo.value
     assert getattr(error, "http_status") == 403  # noqa: B009
@@ -273,7 +239,7 @@ async def test_telegram_sender_truncated_error_body_stays_safe(
     def failing_urlopen(request: Request, timeout: float | None = None) -> FakeResponse:
         """Raise an HTTP error whose body cannot be read fully."""
         raise HTTPError(
-            "https://api.telegram.org/bot123:secret/sendWidget",
+            "https://api.telegram.org/bot123:secret/sendMessage",
             403,
             "Forbidden",
             cast(Any, None),
@@ -283,7 +249,7 @@ async def test_telegram_sender_truncated_error_body_stays_safe(
     monkeypatch.setattr(telegram_sender, "urlopen", failing_urlopen)
 
     with pytest.raises(RuntimeError) as excinfo:
-        await sender.send_widget(7, html="<html>Card</html>", chat_data="Secret reminder text")
+        await sender.send_text(7, text="Secret reminder text")
 
     error = excinfo.value
     assert str(error) == "Telegram message delivery failed"

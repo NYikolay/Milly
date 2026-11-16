@@ -205,21 +205,18 @@ class ReminderInput:
 
 @dataclass(frozen=True)
 class ReminderLabel:
-    """Resolved label data displayed in a reminder widget."""
+    """Resolved label data displayed in a reminder message."""
 
     name: str
-    color: str | None = None
 
 
 @dataclass(frozen=True)
 class ReminderContent:
-    """Resolved task or series data used to render a reminder widget."""
+    """Resolved task or series data used to render a reminder message."""
 
     title: str
     due_at: datetime | None
     project_name: str | None
-    project_color: str | None = None
-    project_icon: str | None = None
     priority: str = Priority.NEITHER.value
     labels: Sequence[ReminderLabel] = ()
 

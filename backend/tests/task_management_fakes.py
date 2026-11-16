@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import is_dataclass, replace
 from datetime import UTC, date, datetime, time
@@ -28,15 +27,15 @@ _ACTIVE_DELIVERY_STATUSES = {
 
 
 class FakeSender:
-    """Telegram sender double that records widgets and can fail on demand."""
+    """Telegram sender double that records text messages and can fail on demand."""
 
     def __init__(self, *, message_id: int | None = 1, error: Exception | None = None) -> None:
         """
         Configure the sender double.
 
         Purpose:
-            Let dispatcher tests assert the outgoing widget and state and
-            simulate Telegram failures.
+            Let dispatcher tests assert the outgoing text and simulate Telegram
+            failures.
 
         Args:
             message_id: Identifier returned by successful sends.
@@ -45,37 +44,7 @@ class FakeSender:
         self.message_id = message_id
         self.error = error
         self.calls: list[tuple[int, str]] = []
-        self.widget_calls: list[tuple[int, str, str]] = []
         self.text_calls: list[tuple[int, str]] = []
-
-    @property
-    def states(self) -> list[dict[str, Any]]:
-        """Return decoded widget states for recorded sends."""
-        return [json.loads(state) for _, state in self.calls]
-
-    async def send_widget(self, chat_id: int, *, html: str, chat_data: str) -> int | None:
-        """
-        Record a widget send and optionally raise a configured error.
-
-        Purpose:
-            Mirror the Telegram sender contract used by the dispatcher.
-
-        Args:
-            chat_id: Telegram chat identifier.
-            html: Widget HTML document.
-            chat_data: Encoded reminder state rendered by the widget.
-
-        Returns:
-            int | None: Configured Telegram message identifier.
-
-        Raises:
-            Exception: The configured error when ``error`` is set.
-        """
-        self.calls.append((chat_id, chat_data))
-        self.widget_calls.append((chat_id, html, chat_data))
-        if self.error is not None:
-            raise self.error
-        return self.message_id
 
     async def send_text(self, chat_id: int, *, text: str) -> int | None:
         """
@@ -94,6 +63,7 @@ class FakeSender:
         Raises:
             Exception: The configured error when ``error`` is set.
         """
+        self.calls.append((chat_id, text))
         self.text_calls.append((chat_id, text))
         if self.error is not None:
             raise self.error
@@ -107,7 +77,6 @@ class FakeTaskManagementRepository:
         """Initialize empty collections, counters, and a default palette color."""
         self.user_timezones: dict[int, str] = {}
         self.telegram_ids: dict[int, int] = {}
-        self.bot_api_versions: dict[int, str | None] = {}
         self.colors: dict[int, ColorPalette] = {
             1: ColorPalette(
                 id=1,
@@ -401,10 +370,6 @@ class FakeTaskManagementRepository:
     async def get_telegram_id(self, user_id: int) -> int | None:
         """Return the linked Telegram chat identifier for a user."""
         return self.telegram_ids.get(user_id)
-
-    async def get_bot_api_version(self, user_id: int) -> str | None:
-        """Return the stored Telegram client Bot API version for a user."""
-        return self.bot_api_versions.get(user_id)
 
     async def list_projects(
         self,

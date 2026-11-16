@@ -299,8 +299,7 @@ class TaskReader(Protocol):
         List non-deleted labels assigned to a task.
 
         Purpose:
-            Resolve the label names and palette references shown in a reminder
-            widget.
+            Resolve the label names shown in a reminder message.
 
         Args:
             user_id: Owner identifier.
@@ -363,8 +362,7 @@ class SeriesReader(Protocol):
         List non-deleted labels assigned to a series.
 
         Purpose:
-            Resolve the label names and palette references shown in a reminder
-            widget.
+            Resolve the label names shown in a reminder message.
 
         Args:
             user_id: Owner identifier.
@@ -793,7 +791,7 @@ class PalettePolicy(Protocol):
 
 class ReminderSender(Protocol):
     """
-    Delivery contract for sending a reminder widget to a Telegram chat.
+    Delivery contract for sending reminder text to a Telegram chat.
 
     Purpose:
         Keep the reminder dispatcher independent of the Telegram transport.
@@ -803,37 +801,12 @@ class ReminderSender(Protocol):
           classifies them for retry.
     """
 
-    async def send_widget(self, chat_id: int, *, html: str, chat_data: str) -> int | None:
-        """
-        Send a reminder HTML widget with encoded state.
-
-        Purpose:
-            Deliver the rendered reminder card to the user's Telegram chat
-            without a caption.
-
-        Args:
-            chat_id: Telegram chat identifier from the user's profile.
-            html: Complete Bot API widget HTML document.
-            chat_data: Encoded reminder state rendered by the widget.
-
-        Returns:
-            int | None: Telegram message identifier when available.
-
-        Raises:
-            Exception: Implementation-specific delivery failures.
-
-        Notes:
-            - Has an external side effect; the dispatcher records the outcome
-              in a delivery row.
-        """
-        ...
-
     async def send_text(self, chat_id: int, *, text: str) -> int | None:
         """
         Send a reminder as a formatted HTML text message.
 
         Purpose:
-            Deliver reminders to Telegram clients that cannot render widgets.
+            Deliver the rendered reminder text to the user's Telegram chat.
 
         Args:
             chat_id: Telegram chat identifier from the user's profile.

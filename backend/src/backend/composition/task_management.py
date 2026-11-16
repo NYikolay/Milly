@@ -377,9 +377,8 @@ def build_reminder_dispatcher(
         ReminderDispatcher: Dispatcher wired over the supplied session.
 
     Notes:
-        - Reminder, task, series, project, palette, and account adapters and the
-          unit of work all share the same session through
-          ``TaskManagementAdapters``.
+        - Reminder, task, series, project, and account adapters and the unit of
+          work all share the same session through ``TaskManagementAdapters``.
         - Does not commit, flush, or open a transaction.
     """
     adapters = _build_task_management_adapters(session)
@@ -388,7 +387,6 @@ def build_reminder_dispatcher(
         adapters.tasks,
         adapters.series,
         adapters.projects,
-        adapters.palette,
         adapters.account,
         adapters.unit_of_work,
         sender,
