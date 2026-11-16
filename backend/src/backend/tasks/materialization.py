@@ -29,9 +29,36 @@ __all__ = [
     "build_materialization_runtime",
     "materialize_due_occurrence_reminders",
     "materialize_outdated_occurrences",
+    "reminder_materialization_window",
     "run_due_reminder_materialization",
     "run_outdated_materialization",
 ]
+
+
+def reminder_materialization_window(now: datetime) -> tuple[datetime, datetime]:
+    """
+    Resolve the reminder materialization window around a job start instant.
+
+    Purpose:
+        Keep minute-aligned reminder slots inside the window even when the
+        scheduler or worker starts a few milliseconds after the minute
+        boundary.
+
+    Args:
+        now: Instant when the materialization job started.
+
+    Returns:
+        tuple[datetime, datetime]: Inclusive window start one minute before the
+            current minute and exclusive window end one minute after it.
+
+    Notes:
+        - Slots are minute-aligned, so a run at ``09:30:00.050`` must still
+          consider the ``09:30:00`` slot.
+        - Overlapping runs are safe because occurrence materialization is
+          idempotent and existing rows are skipped.
+    """
+    minute_start = now.replace(second=0, microsecond=0)
+    return minute_start - timedelta(minutes=1), minute_start + timedelta(minutes=1)
 
 
 async def run_outdated_materialization(
@@ -223,17 +250,18 @@ async def materialize_due_occurrence_reminders(
 
     Notes:
         - The label schedule runs the job every minute.
-        - The dispatch window is ``[now, now + 1 minute)``.
+        - The dispatch window covers the previous and current minute so a
+          minute-aligned slot is not lost when the worker starts after ``:00``.
         - Candidate pages are drained by keyset so later series are not
           starved by a deterministic page boundary.
     """
-    now = datetime.now(UTC)
+    window_start, window_end = reminder_materialization_window(datetime.now(UTC))
     runtime = build_materialization_runtime(session)
     created = await run_due_reminder_materialization(
         runtime.materializer,
         runtime.series_repository,
         runtime.unit_of_work,
-        now=now,
-        window_end=now + timedelta(minutes=1),
+        now=window_start,
+        window_end=window_end,
     )
     logger.info("task.due_occurrence_reminders_materialized", count=created)

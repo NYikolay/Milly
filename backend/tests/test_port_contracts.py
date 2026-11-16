@@ -42,7 +42,7 @@ ALL_AGGREGATE_METHODS = frozenset(
         "soft_delete_label",
         "planned_tasks_count",
         "get_user_timezone",
-        "get_telegram_id",
+        "get_reminder_delivery_target",
         "list_tasks",
         "list_task_labels_for_tasks",
         "list_task_reminders_for_tasks",
@@ -149,7 +149,7 @@ AGGREGATE_METHODS = {
     },
     "AccountRepository": {
         "get_user_timezone",
-        "get_telegram_id",
+        "get_reminder_delivery_target",
     },
     "ProjectRepository": {
         "list_projects",

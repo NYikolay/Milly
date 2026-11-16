@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
-from typing import Protocol
+from typing import NamedTuple, Protocol
 from uuid import UUID
 
 from backend.application.ports.unit_of_work import UnitOfWork as UnitOfWork
@@ -161,6 +161,13 @@ class PaletteRepository(Protocol):
         ...
 
 
+class TelegramDeliveryTarget(NamedTuple):
+    """Telegram chat and optional forum topic thread used for a reminder."""
+
+    chat_id: int
+    message_thread_id: int | None = None
+
+
 class AccountRepository(Protocol):
     """
     Persistence contract for account-level lookups used by task management.
@@ -193,22 +200,29 @@ class AccountRepository(Protocol):
         """
         ...
 
-    async def get_telegram_id(self, user_id: int) -> int | None:
+    async def get_reminder_delivery_target(
+        self,
+        user_id: int,
+    ) -> TelegramDeliveryTarget | None:
         """
-        Load the Telegram chat identifier of a user.
+        Resolve where reminder messages for a user must be delivered.
 
         Purpose:
-            Address reminder deliveries to the external Telegram identity
-            instead of the internal application user identifier.
+            Address reminder deliveries to the registered reminder forum topic
+            and fall back to the linked Telegram profile chat when the user has
+            no topic.
 
         Args:
             user_id: Internal user identifier.
 
         Returns:
-            int | None: The linked ``telegram_profiles.telegram_id``, or
-                ``None`` when the user has no Telegram profile.
+            TelegramDeliveryTarget | None: The reminder topic target, the
+                profile chat target without a thread, or ``None`` when the user
+                has no Telegram profile.
 
         Notes:
+            - The reminder topic wins over the profile chat because onboarding
+              creates it for forum groups.
             - Performs no writes and does not commit.
         """
         ...

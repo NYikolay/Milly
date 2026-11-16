@@ -5,6 +5,7 @@ from typing import Any, cast
 
 import pytest
 
+from backend.application.ports.task_management import TelegramDeliveryTarget
 from backend.application.task_management.occurrence_materializer import (
     OccurrenceMaterializer,
 )
@@ -133,10 +134,20 @@ class EventRecordingSender(FakeSender):
         super().__init__(message_id=message_id, error=error)
         self._events = events
 
-    async def send_text(self, chat_id: int, *, text: str) -> int | None:
+    async def send_text(
+        self,
+        chat_id: int,
+        *,
+        text: str,
+        message_thread_id: int | None = None,
+    ) -> int | None:
         """Record a text send and delegate to the fake sender."""
         self._events.append("send")
-        return await super().send_text(chat_id, text=text)
+        return await super().send_text(
+            chat_id,
+            text=text,
+            message_thread_id=message_thread_id,
+        )
 
 
 def sent_titles(sender: FakeSender) -> list[str]:
@@ -427,6 +438,32 @@ async def test_dispatch_sends_text_with_task_details() -> None:
     assert "🔔 По расписанию" in text
     assert repository.deliveries[1].status == "sent"
     assert repository.deliveries[1].telegram_message_id == 55
+
+
+async def test_dispatch_sends_reminders_to_the_users_reminder_topic() -> None:
+    """A registered reminder topic overrides the profile chat and carries its thread."""
+    repository = FakeTaskManagementRepository()
+    make_scheduled_reminder(repository)
+    repository.reminder_targets[USER_ID] = TelegramDeliveryTarget(
+        chat_id=-1001234567890,
+        message_thread_id=42,
+    )
+    sender = FakeSender()
+
+    await make_dispatcher(repository, sender).dispatch_due()
+
+    assert sender.targets == [(-1001234567890, 42)]
+
+
+async def test_dispatch_falls_back_to_the_profile_chat_without_a_reminder_topic() -> None:
+    """A user without a reminder topic still receives reminders in the profile chat."""
+    repository = FakeTaskManagementRepository()
+    make_scheduled_reminder(repository)
+    sender = FakeSender()
+
+    await make_dispatcher(repository, sender).dispatch_due()
+
+    assert sender.targets == [(TELEGRAM_ID, None)]
 
 
 async def test_dispatch_renders_series_reminder_without_due_line() -> None:
@@ -2464,7 +2501,7 @@ async def test_resume_keeps_disabled_task_rules_unarmed(
             None,
             1,
             time(9, 0),
-            datetime(2026, 11, 10, 9, 0, tzinfo=UTC),
+            datetime(2026, 11, 5, 9, 0, tzinfo=UTC),
         ),
     ],
 )
@@ -2475,7 +2512,7 @@ async def test_resume_all_day_rules_anchor_at_local_start_of_day(
     time_of_day: time | None,
     expected: datetime,
 ) -> None:
-    """Resume rebuilds all-day rules from local start-of-day, not end-of-day due_at."""
+    """Resume anchors before-due at local start-of-day and scheduled from now."""
     repository = FakeTaskManagementRepository()
     project = repository.insert_project(make_project())
     task = repository.insert_task(

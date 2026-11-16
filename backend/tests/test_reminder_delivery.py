@@ -136,6 +136,32 @@ async def test_telegram_sender_posts_text_with_html_parse_mode(
     }
 
 
+async def test_telegram_sender_posts_to_a_forum_topic_thread(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The sender includes the forum topic identifier when one is provided."""
+    settings = Settings(_env_file=None, telegram_bot_token="123:secret")
+    sender = TelegramBotSender(settings)
+    captured: dict[str, Any] = {}
+
+    def fake_urlopen(request: Request, timeout: float | None = None) -> FakeResponse:
+        """Capture the request and return a successful Telegram payload."""
+        captured["data"] = request.data
+        return FakeResponse(b'{"ok": true, "result": {"message_id": 43}}')
+
+    monkeypatch.setattr(telegram_sender, "urlopen", fake_urlopen)
+
+    await sender.send_text(7, text="<b>Напоминание</b>", message_thread_id=42)
+
+    data = cast(bytes, captured["data"]).decode("utf-8")
+    assert parse_qs(data) == {
+        "chat_id": ["7"],
+        "text": ["<b>Напоминание</b>"],
+        "parse_mode": ["HTML"],
+        "message_thread_id": ["42"],
+    }
+
+
 async def test_telegram_sender_failure_message_is_safe(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

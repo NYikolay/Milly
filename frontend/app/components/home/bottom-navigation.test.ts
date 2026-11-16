@@ -25,7 +25,7 @@ describe("BottomNavigation", () => {
     const html = render("home");
 
     expect(html).toContain("glass-nav");
-    expect(html).toContain("rounded-full");
+    expect(html).toContain("rounded-[25px]");
     expect(html).toContain("justify-between");
     expect(html).toContain("px-[30px]");
     expect(html).not.toContain("glass-tab-active");

@@ -204,58 +204,43 @@ def before_due_time(*, due_at: datetime, offset_minutes: int) -> datetime:
     return due_at - timedelta(minutes=offset_minutes)
 
 
-def first_scheduled_time(
+def next_wall_time(
     *,
-    due_at: datetime,
     time_of_day: time,
     timezone: ZoneInfo,
-    interval_days: int,
     now: datetime,
 ) -> datetime:
     """
-    Compute the first scheduled reminder instant for a due task.
+    Compute the first local wall-clock occurrence strictly after now.
 
     Purpose:
-        Find the first interval-anchored slot at or after the due moment that is
-        still in the future.
+        Start a scheduled reminder at the nearest configured time without
+        looking back at the task due moment.
 
     Args:
-        due_at: Absolute task due instant.
         time_of_day: Local wall-clock time of scheduled reminders.
         timezone: IANA timezone used for the reminder schedule.
-        interval_days: Number of local days between scheduled reminders.
         now: Current absolute instant used as the lower bound.
 
     Returns:
-        datetime: The first scheduled reminder instant as an aware UTC datetime.
+        datetime: The first wall-clock occurrence strictly after ``now`` as an
+            aware datetime.
 
     Raises:
-        ValueError: If ``interval_days`` is less than one or ``time_of_day``
-            already carries timezone information.
-        OverflowError: If a candidate falls outside the supported datetime
+        ValueError: If ``time_of_day`` already carries timezone information.
+        OverflowError: If the candidate falls outside the supported datetime
             range.
 
     Notes:
-        - The first candidate is the first local ``time_of_day`` at or after
-          ``due_at``; a future ``due_at`` therefore remains the first
-          candidate.
-        - Stale candidates are skipped in whole intervals using date arithmetic,
-          leaving at most a couple of iterations for DST correction.
+        - The candidate is today's wall time when it is still ahead; otherwise
+          it is tomorrow's wall time.
+        - Performs no writes and does not consider the reminder interval.
     """
-    if interval_days < 1:
-        raise ValueError("interval_days must be at least 1")
-
-    candidate_date = due_at.astimezone(timezone).date()
-    candidate = localize_wall_time(candidate_date, time_of_day, timezone)
-    if candidate < due_at:
-        candidate_date += timedelta(days=1)
-        candidate = localize_wall_time(candidate_date, time_of_day, timezone)
     local_now = now.astimezone(timezone)
-    steps = max(0, (local_now.date() - candidate_date).days // interval_days)
-    candidate_date += timedelta(days=steps * interval_days)
+    candidate_date = local_now.date()
     candidate = localize_wall_time(candidate_date, time_of_day, timezone)
-    while candidate <= now:
-        candidate_date += timedelta(days=interval_days)
+    if candidate <= now:
+        candidate_date += timedelta(days=1)
         candidate = localize_wall_time(candidate_date, time_of_day, timezone)
     return candidate
 
@@ -295,8 +280,8 @@ def first_phase_scheduled_time(
     Notes:
         - Phase dates are ``starts_on`` plus whole multiples of
           ``interval_days`` and never drift with daylight-saving transitions.
-        - Unlike ``first_scheduled_time``, a slot earlier on the anchor date is
-          valid and does not move the phase to the next day.
+        - A slot earlier on the anchor date is valid and does not move the
+          phase to the next day.
     """
     if interval_days < 1:
         raise ValueError("interval_days must be at least 1")
@@ -397,7 +382,6 @@ def build_task_reminder(
     due_at: datetime,
     timezone_name: str,
     now: datetime,
-    scheduled_starts_on: date | None = None,
 ) -> TaskReminder | None:
     """
     Build a reminder entity for a task instance.
@@ -412,9 +396,7 @@ def build_task_reminder(
         task_id: Task identifier.
         due_at: Task due instant.
         timezone_name: User IANA timezone used for scheduled rules.
-        now: Current instant used as the lower bound.
-        scheduled_starts_on: Phase date used to anchor a scheduled reminder
-            instead of the due-relative rule. Defaults to ``None``.
+        now: Current instant used as the lower bound and scheduled phase anchor.
 
     Returns:
         TaskReminder | None: The reminder entity, or ``None`` when the
@@ -424,9 +406,9 @@ def build_task_reminder(
         ReminderConfigurationError: If the reminder schedule overflows the datetime range.
 
     Notes:
-        - A supplied ``scheduled_starts_on`` keeps scheduled slots on the
-          series phase even when the reminder wall time is earlier than
-          ``due_at``.
+        - Scheduled rules start at the first local ``time_of_day`` strictly
+          after ``now``, even when that slot is before ``due_at``.
+        - The reminder interval applies to later slots, not to the first one.
     """
     if reminder.kind is ReminderKind.BEFORE_DUE:
         try:
@@ -450,23 +432,13 @@ def build_task_reminder(
             next_run_at=slot,
         )
 
+    zone = ZoneInfo(timezone_name)
     try:
-        if scheduled_starts_on is not None:
-            slot = first_phase_scheduled_time(
-                starts_on=scheduled_starts_on,
-                time_of_day=reminder.time_of_day or time(0, 0),
-                timezone=ZoneInfo(timezone_name),
-                interval_days=reminder.interval_days or 1,
-                now=now,
-            )
-        else:
-            slot = first_scheduled_time(
-                due_at=due_at,
-                time_of_day=reminder.time_of_day or time(0, 0),
-                timezone=ZoneInfo(timezone_name),
-                interval_days=reminder.interval_days or 1,
-                now=now,
-            )
+        slot = next_wall_time(
+            time_of_day=reminder.time_of_day or time(0, 0),
+            timezone=zone,
+            now=now,
+        )
     except OverflowError as error:
         raise ReminderConfigurationError(_INVALID_REMINDER) from error
     return TaskReminder(
@@ -607,12 +579,13 @@ def rebuild_reminder_slot(
     Recompute a task reminder slot from the current time.
 
     Purpose:
-        Restore reminders when a completed task is uncompleted.
+        Restore reminders when a task schedule or reminder configuration
+        changes, and when a completed task is uncompleted.
 
     Args:
         reminder: Persisted task reminder.
         due_at: Task due instant.
-        now: Current instant used as the lower bound.
+        now: Current instant used as the lower bound and scheduled phase anchor.
 
     Returns:
         datetime | None: The next deliverable slot, or ``None`` when a
@@ -620,6 +593,10 @@ def rebuild_reminder_slot(
 
     Raises:
         ReminderConfigurationError: If the reminder schedule overflows the datetime range.
+
+    Notes:
+        - Scheduled rules start at the first local ``time_of_day`` strictly
+          after ``now``; the reminder interval applies to later slots.
     """
     if reminder.kind == ReminderKind.BEFORE_DUE.value:
         try:
@@ -631,11 +608,9 @@ def rebuild_reminder_slot(
             raise ReminderConfigurationError(_INVALID_REMINDER) from error
         return slot if slot > now else None
     try:
-        return first_scheduled_time(
-            due_at=due_at,
+        return next_wall_time(
             time_of_day=reminder.time_of_day or time(0, 0),
             timezone=ZoneInfo(reminder.timezone or "UTC"),
-            interval_days=reminder.interval_days or 1,
             now=now,
         )
     except OverflowError as error:

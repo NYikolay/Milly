@@ -801,16 +801,25 @@ class ReminderSender(Protocol):
           classifies them for retry.
     """
 
-    async def send_text(self, chat_id: int, *, text: str) -> int | None:
+    async def send_text(
+        self,
+        chat_id: int,
+        *,
+        text: str,
+        message_thread_id: int | None = None,
+    ) -> int | None:
         """
         Send a reminder as a formatted HTML text message.
 
         Purpose:
-            Deliver the rendered reminder text to the user's Telegram chat.
+            Deliver the rendered reminder text to the user's Telegram chat,
+            optionally inside a forum topic.
 
         Args:
             chat_id: Telegram chat identifier from the user's profile.
             text: HTML-formatted reminder text.
+            message_thread_id: Forum topic thread identifier when the reminder
+                targets the user's reminder topic.
 
         Returns:
             int | None: Telegram message identifier when available.

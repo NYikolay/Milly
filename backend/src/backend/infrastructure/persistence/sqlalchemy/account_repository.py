@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.application.ports.task_management import TelegramDeliveryTarget
+from backend.domain.enums import TopicName
 from backend.models.telegram_profile import TelegramProfile as TelegramProfileRow
 from backend.models.user import User as UserRow
+from backend.models.user_topic import UserTopic as UserTopicRow
 
 
 class SqlAlchemyAccountRepository:
@@ -49,25 +52,52 @@ class SqlAlchemyAccountRepository:
         result = await self._session.execute(select(UserRow.timezone).where(UserRow.id == user_id))
         return result.scalar_one_or_none()
 
-    async def get_telegram_id(self, user_id: int) -> int | None:
+    async def get_reminder_delivery_target(
+        self,
+        user_id: int,
+    ) -> TelegramDeliveryTarget | None:
         """
-        Load the Telegram chat identifier of a user.
+        Resolve where reminder messages for a user must be delivered.
 
         Purpose:
-            Address reminder deliveries to the external Telegram identity
-            instead of the internal application user identifier.
+            Prefer the registered reminder forum topic and fall back to the
+            linked Telegram profile chat when the user has no topic.
 
         Args:
             user_id: Internal user identifier.
 
         Returns:
-            int | None: The linked ``telegram_profiles.telegram_id``, or
-                ``None`` when the user has no Telegram profile.
+            TelegramDeliveryTarget | None: The reminder topic target, the
+                profile chat target without a thread, or ``None`` when the user
+                has no Telegram profile.
 
         Notes:
+            - Resolves the topic and profile in one outer join.
             - Performs no writes and does not commit.
         """
         result = await self._session.execute(
-            select(TelegramProfileRow.telegram_id).where(TelegramProfileRow.user_id == user_id)
+            select(
+                UserTopicRow.chat_id,
+                UserTopicRow.message_thread_id,
+                TelegramProfileRow.telegram_id,
+            )
+            .select_from(TelegramProfileRow)
+            .outerjoin(
+                UserTopicRow,
+                and_(
+                    UserTopicRow.user_id == TelegramProfileRow.user_id,
+                    UserTopicRow.name == TopicName.REMINDER.value,
+                ),
+            )
+            .where(TelegramProfileRow.user_id == user_id)
         )
-        return result.scalar_one_or_none()
+        row = result.one_or_none()
+        if row is None:
+            return None
+        topic_chat_id, message_thread_id, telegram_id = row
+        if topic_chat_id is not None and message_thread_id is not None:
+            return TelegramDeliveryTarget(
+                chat_id=topic_chat_id,
+                message_thread_id=message_thread_id,
+            )
+        return TelegramDeliveryTarget(chat_id=telegram_id)

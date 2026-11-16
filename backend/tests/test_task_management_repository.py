@@ -10,6 +10,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.application.ports.task_management import TelegramDeliveryTarget
 from backend.domain.entities import ColorPalette as ColorPaletteEntity
 from backend.domain.entities import Label as LabelEntity
 from backend.domain.entities import Project as ProjectEntity
@@ -105,6 +106,7 @@ class RecordingResult:
         scalar: Any = None,
         row: tuple[int, int] = (0, 0),
         rowcount: int = 0,
+        one_or_none: Any = None,
     ) -> None:
         """
         Configure the values returned by each result accessor.
@@ -118,11 +120,13 @@ class RecordingResult:
                 ``scalar_one_or_none``.
             row: Row returned by ``one``.
             rowcount: Count returned by update-style statements.
+            one_or_none: Row returned by ``one_or_none``.
         """
         self._values = list(values)
         self._scalar = scalar
         self._row = row
         self.rowcount = rowcount
+        self._one_or_none = one_or_none
 
     def scalars(self) -> RecordingScalars:
         """
@@ -171,6 +175,18 @@ class RecordingResult:
             tuple[int, int]: Configured totals.
         """
         return self._row
+
+    def one_or_none(self) -> Any:
+        """
+        Return the configured optional row.
+
+        Purpose:
+            Support single-row join lookups.
+
+        Returns:
+            Any: Configured row or ``None``.
+        """
+        return self._one_or_none
 
     def all(self) -> list[Any]:
         """
@@ -1205,40 +1221,67 @@ async def test_list_project_reminder_contexts_batches_series_and_task_reminders(
     assert session.flush_count == 0
 
 
-async def test_get_telegram_id_reads_the_linked_profile() -> None:
-    """Reminder targeting resolves the Telegram profile of the internal user."""
-    session = RecordingSession(results=[RecordingResult(scalar=99)])
+async def test_reminder_target_prefers_the_registered_reminder_topic() -> None:
+    """Reminder targeting resolves the reminder topic when one is registered."""
+    session = RecordingSession(results=[RecordingResult(one_or_none=(-1001234567890, 42, 99))])
     repository = make_account_repository(session)
 
-    telegram_id = await repository.get_telegram_id(USER_ID)
+    target = await repository.get_reminder_delivery_target(USER_ID)
     sql = compile_statement(session.statements[-1])
 
-    assert telegram_id == 99
+    assert target == TelegramDeliveryTarget(
+        chat_id=-1001234567890,
+        message_thread_id=42,
+    )
+    assert "user_topics.chat_id" in sql
+    assert "user_topics.message_thread_id" in sql
+    assert "user_topics.name = 'reminder'" in sql
     assert "telegram_profiles.telegram_id" in sql
     assert "telegram_profiles.user_id = 7" in sql
 
 
-async def test_account_repository_reads_timezone_and_telegram_id() -> None:
-    """Account reads return the stored timezone and Telegram chat identifier."""
+async def test_reminder_target_falls_back_to_the_profile_chat() -> None:
+    """Reminder targeting uses the profile chat when no reminder topic exists."""
+    session = RecordingSession(results=[RecordingResult(one_or_none=(None, None, 99))])
+    repository = make_account_repository(session)
+
+    target = await repository.get_reminder_delivery_target(USER_ID)
+
+    assert target == TelegramDeliveryTarget(chat_id=99, message_thread_id=None)
+
+
+async def test_reminder_target_is_missing_without_a_telegram_profile() -> None:
+    """Reminder targeting reports no target when the user has no profile row."""
+    session = RecordingSession(results=[RecordingResult(one_or_none=None)])
+    repository = make_account_repository(session)
+
+    target = await repository.get_reminder_delivery_target(USER_ID)
+
+    assert target is None
+
+
+async def test_account_repository_reads_timezone_and_reminder_target() -> None:
+    """Account reads return the stored timezone and reminder delivery target."""
     session = RecordingSession(
         results=[
             RecordingResult(scalar="Asia/Tokyo"),
-            RecordingResult(scalar=99),
+            RecordingResult(one_or_none=(-1001234567890, 42, 99)),
         ]
     )
     repository = make_account_repository(session)
 
     timezone = await repository.get_user_timezone(USER_ID)
-    telegram_id = await repository.get_telegram_id(USER_ID)
+    target = await repository.get_reminder_delivery_target(USER_ID)
 
     timezone_sql = compile_statement(session.statements[0])
-    telegram_sql = compile_statement(session.statements[1])
+    target_sql = compile_statement(session.statements[1])
     assert timezone == "Asia/Tokyo"
-    assert telegram_id == 99
+    assert target == TelegramDeliveryTarget(chat_id=-1001234567890, message_thread_id=42)
     assert "users.timezone" in timezone_sql
     assert "users.id = 7" in timezone_sql
-    assert "telegram_profiles.telegram_id" in telegram_sql
-    assert "telegram_profiles.user_id = 7" in telegram_sql
+    assert "user_topics" in target_sql
+    assert "telegram_profiles.telegram_id" in target_sql
+    assert "telegram_profiles.user_id = 7" in target_sql
 
 
 async def test_save_reminders_applies_all_changes_with_one_batched_read() -> None:

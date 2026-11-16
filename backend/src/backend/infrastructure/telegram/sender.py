@@ -109,7 +109,13 @@ class TelegramBotSender:
             raise AuthNotConfiguredError()
         self._token = token
 
-    async def send_text(self, chat_id: int, *, text: str) -> int | None:
+    async def send_text(
+        self,
+        chat_id: int,
+        *,
+        text: str,
+        message_thread_id: int | None = None,
+    ) -> int | None:
         """
         Send an HTML text message through the Telegram Bot API.
 
@@ -117,8 +123,10 @@ class TelegramBotSender:
             Deliver reminders without blocking the taskiq event loop.
 
         Args:
-            chat_id: Telegram chat identifier from the user's profile.
+            chat_id: Telegram chat identifier from the user's profile or topic.
             text: HTML-formatted reminder text with escaped user values.
+            message_thread_id: Forum topic thread identifier when the reminder
+                targets the user's reminder topic.
 
         Returns:
             int | None: Telegram message identifier.
@@ -133,13 +141,14 @@ class TelegramBotSender:
             - The message is sent with ``parse_mode=HTML``.
             - The blocking HTTP request runs in a worker thread.
             - Error messages are generic so the token, text, description, and
-              HTML cannot leak through logs.
+                HTML cannot leak through logs.
         """
         document = await asyncio.to_thread(
             _post_text,
             self._token,
             chat_id,
             text,
+            message_thread_id,
         )
         return _message_id(document)
 
@@ -175,7 +184,12 @@ def _message_id(document: dict[str, Any]) -> int:
     return message_id
 
 
-def _post_text(token: str, chat_id: int, text: str) -> dict[str, Any]:
+def _post_text(
+    token: str,
+    chat_id: int,
+    text: str,
+    message_thread_id: int | None,
+) -> dict[str, Any]:
     """
     Post one HTML text message to the Telegram Bot API.
 
@@ -184,8 +198,10 @@ def _post_text(token: str, chat_id: int, text: str) -> dict[str, Any]:
 
     Args:
         token: Telegram bot token.
-        chat_id: Telegram chat identifier from the user's profile.
+        chat_id: Telegram chat identifier from the user's profile or topic.
         text: HTML-formatted reminder text.
+        message_thread_id: Forum topic thread identifier, or ``None`` for the
+            chat's main thread.
 
     Returns:
         dict[str, Any]: Decoded Telegram response document.
@@ -195,16 +211,20 @@ def _post_text(token: str, chat_id: int, text: str) -> dict[str, Any]:
 
     Notes:
         - The text payload uses ``parse_mode=HTML``.
+        - ``message_thread_id`` is omitted for profile-chat deliveries.
         - The raised error intentionally omits the token, text, and response
           description; only the safe numeric diagnostics are exposed.
     """
+    fields = {
+        "chat_id": str(chat_id),
+        "text": text,
+        "parse_mode": "HTML",
+    }
+    if message_thread_id is not None:
+        fields["message_thread_id"] = str(message_thread_id)
     return _post(
         _MESSAGE_API_URL.format(token=token),
-        {
-            "chat_id": str(chat_id),
-            "text": text,
-            "parse_mode": "HTML",
-        },
+        fields,
     )
 
 

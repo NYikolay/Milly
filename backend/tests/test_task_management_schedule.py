@@ -6,13 +6,17 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from backend.domain.enums import DeliveryStatus, Priority, ReminderKind
+from backend.domain.task_management.models import ReminderInput
 from backend.domain.task_management.policies import (
     before_due_time,
-    first_scheduled_time,
+    build_task_reminder,
+    first_phase_scheduled_time,
     localize_wall_time,
     next_daily_time,
     next_scheduled_time,
+    rebuild_reminder_slot,
 )
+from tests.task_management_fakes import make_reminder
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -56,12 +60,11 @@ def test_before_due_time_subtracts_offset() -> None:
     )
 
 
-def test_first_scheduled_time_uses_next_local_slot_after_due() -> None:
-    """Start scheduled reminders at the first local slot after the due moment."""
-    due_at = datetime(2026, 11, 4, 15, 0, tzinfo=UTC)
+def test_first_phase_scheduled_time_uses_next_local_slot() -> None:
+    """Start scheduled reminders at the first local slot after now."""
     now = datetime(2026, 11, 4, 10, 0, tzinfo=UTC)
-    result = first_scheduled_time(
-        due_at=due_at,
+    result = first_phase_scheduled_time(
+        starts_on=date(2026, 11, 4),
         time_of_day=time(9, 0),
         timezone=MOSCOW,
         interval_days=1,
@@ -70,12 +73,11 @@ def test_first_scheduled_time_uses_next_local_slot_after_due() -> None:
     assert result == datetime(2026, 11, 5, 6, 0, tzinfo=UTC)
 
 
-def test_first_scheduled_time_keeps_slot_on_due_date_when_ahead() -> None:
-    """Keep the due date's slot when the wall time is later than the due moment."""
-    due_at = datetime(2026, 11, 4, 4, 0, tzinfo=UTC)
+def test_first_phase_scheduled_time_keeps_slot_on_anchor_date_when_ahead() -> None:
+    """Keep the anchor date's slot when the wall time is still ahead of now."""
     now = datetime(2026, 11, 4, 1, 0, tzinfo=UTC)
-    result = first_scheduled_time(
-        due_at=due_at,
+    result = first_phase_scheduled_time(
+        starts_on=date(2026, 11, 4),
         time_of_day=time(9, 0),
         timezone=MOSCOW,
         interval_days=2,
@@ -84,31 +86,54 @@ def test_first_scheduled_time_keeps_slot_on_due_date_when_ahead() -> None:
     assert result == datetime(2026, 11, 4, 6, 0, tzinfo=UTC)
 
 
-def test_first_scheduled_time_respects_interval() -> None:
-    """Advance from the first slot after due by whole intervals until after now."""
-    due_at = datetime(2026, 11, 4, 15, 0, tzinfo=UTC)
+def test_first_phase_scheduled_time_respects_interval() -> None:
+    """Advance phase dates by whole intervals until after now."""
     now = datetime(2026, 11, 10, 10, 0, tzinfo=UTC)
-    result = first_scheduled_time(
-        due_at=due_at,
+    result = first_phase_scheduled_time(
+        starts_on=date(2026, 11, 4),
         time_of_day=time(9, 0),
         timezone=MOSCOW,
         interval_days=3,
         now=now,
     )
-    assert result == datetime(2026, 11, 11, 6, 0, tzinfo=UTC)
+    assert result == datetime(2026, 11, 13, 6, 0, tzinfo=UTC)
 
 
 @pytest.mark.parametrize("interval_days", [0, -1])
-def test_first_scheduled_time_rejects_non_positive_interval(interval_days: int) -> None:
+def test_first_phase_scheduled_time_rejects_non_positive_interval(interval_days: int) -> None:
     """Reject a zero or negative interval before searching for a slot."""
     with pytest.raises(ValueError, match="at least 1"):
-        first_scheduled_time(
-            due_at=datetime(2026, 11, 4, 15, 0, tzinfo=UTC),
+        first_phase_scheduled_time(
+            starts_on=date(2026, 11, 4),
             time_of_day=time(9, 0),
             timezone=MOSCOW,
             interval_days=interval_days,
             now=datetime(2026, 11, 4, 10, 0, tzinfo=UTC),
         )
+
+
+def test_first_phase_scheduled_time_jumps_over_many_intervals() -> None:
+    """Skip stale intervals arithmetically instead of advancing one by one."""
+    result = first_phase_scheduled_time(
+        starts_on=date(2025, 1, 1),
+        time_of_day=time(9, 0),
+        timezone=ZoneInfo("UTC"),
+        interval_days=7,
+        now=datetime(2100, 12, 1, tzinfo=UTC),
+    )
+    assert result > datetime(2100, 12, 1, tzinfo=UTC)
+
+
+def test_first_phase_scheduled_time_keeps_a_future_phase_anchor() -> None:
+    """Keep a future phase anchor as the first candidate."""
+    result = first_phase_scheduled_time(
+        starts_on=date(2099, 12, 1),
+        time_of_day=time(9, 0),
+        timezone=ZoneInfo("UTC"),
+        interval_days=7,
+        now=datetime(2025, 1, 1, tzinfo=UTC),
+    )
+    assert result == datetime(2099, 12, 1, 9, 0, tzinfo=UTC)
 
 
 def test_next_scheduled_time_advances_by_interval() -> None:
@@ -122,6 +147,45 @@ def test_next_scheduled_time_advances_by_interval() -> None:
     ) == datetime(2026, 11, 7, 6, 0, tzinfo=UTC)
 
 
+def test_rebuild_reminder_slot_starts_from_now_for_a_future_due_task() -> None:
+    """A scheduled reminder rebuild uses the next wall-clock slot from now."""
+    reminder = make_reminder(
+        reminder_id=1,
+        task_id=1,
+        kind=ReminderKind.SCHEDULED,
+        interval_days=1,
+        time_of_day=time(14, 0),
+        timezone="UTC",
+    )
+    now = datetime(2026, 11, 4, 12, 0, tzinfo=UTC)
+
+    assert rebuild_reminder_slot(
+        reminder,
+        due_at=datetime(2026, 11, 6, 18, 0, tzinfo=UTC),
+        now=now,
+    ) == datetime(2026, 11, 4, 14, 0, tzinfo=UTC)
+
+
+def test_scheduled_task_reminder_ignores_interval_for_the_first_slot() -> None:
+    """The first scheduled slot is the nearest wall time; the interval applies afterwards."""
+    now = datetime(2026, 11, 4, 15, 0, tzinfo=UTC)
+    row = build_task_reminder(
+        ReminderInput(
+            kind=ReminderKind.SCHEDULED,
+            interval_days=3,
+            time_of_day=time(14, 0),
+        ),
+        user_id=1,
+        task_id=1,
+        due_at=datetime(2026, 11, 6, 18, 0, tzinfo=UTC),
+        timezone_name="UTC",
+        now=now,
+    )
+
+    assert row is not None
+    assert row.next_run_at == datetime(2026, 11, 5, 14, 0, tzinfo=UTC)
+
+
 @pytest.mark.parametrize("interval_days", [0, -1])
 def test_next_scheduled_time_rejects_non_positive_interval(interval_days: int) -> None:
     """Reject a zero or negative interval before advancing a slot."""
@@ -132,30 +196,6 @@ def test_next_scheduled_time_rejects_non_positive_interval(interval_days: int) -
             timezone=MOSCOW,
             interval_days=interval_days,
         )
-
-
-def test_first_scheduled_time_jumps_over_many_intervals() -> None:
-    """Skip stale intervals arithmetically instead of advancing one by one."""
-    result = first_scheduled_time(
-        due_at=datetime(2025, 1, 1, tzinfo=UTC),
-        time_of_day=time(9, 0),
-        timezone=ZoneInfo("UTC"),
-        interval_days=7,
-        now=datetime(2100, 12, 1, tzinfo=UTC),
-    )
-    assert result > datetime(2100, 12, 1, tzinfo=UTC)
-
-
-def test_first_scheduled_time_keeps_future_due_anchor() -> None:
-    """Keep a future due instant as the first candidate after the jump."""
-    result = first_scheduled_time(
-        due_at=datetime(2099, 12, 1, 10, 0, tzinfo=UTC),
-        time_of_day=time(9, 0),
-        timezone=ZoneInfo("UTC"),
-        interval_days=7,
-        now=datetime(2025, 1, 1, tzinfo=UTC),
-    )
-    assert result == datetime(2099, 12, 2, 9, 0, tzinfo=UTC)
 
 
 def test_enum_values_match_database_contract() -> None:

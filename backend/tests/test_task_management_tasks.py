@@ -1001,6 +1001,39 @@ async def test_create_scheduled_reminder_starts_from_due_date_and_skips_past_slo
     assert reminder.next_run_at == datetime(2026, 11, 5, 9, 0, tzinfo=UTC)
 
 
+async def test_create_scheduled_reminder_starts_at_next_wall_time_after_now() -> None:
+    """A scheduled reminder starts from the next wall-clock slot, not from the due moment."""
+    repository = FakeTaskManagementRepository()
+    service = make_service(repository)
+
+    detail = await service.create(
+        USER_ID,
+        title="Task",
+        description=None,
+        priority=Priority.NEITHER,
+        due_date=TARGET + timedelta(days=2),
+        due_time=time(18, 0),
+        all_day=False,
+        timezone="UTC",
+        deadline_at=None,
+        project_id=None,
+        label_ids=(),
+        reminders_enabled=True,
+        reminders=(
+            ReminderInput(
+                kind=ReminderKind.SCHEDULED,
+                interval_days=1,
+                time_of_day=time(14, 0),
+            ),
+        ),
+        repeat=None,
+    )
+
+    assert isinstance(detail, TaskDetail)
+    reminder = detail.reminders[0]
+    assert reminder.next_run_at == datetime(2026, 11, 4, 14, 0, tzinfo=UTC)
+
+
 async def test_create_rejects_invalid_reminder_configuration() -> None:
     """A scheduled reminder without an interval is rejected before writing."""
     repository = FakeTaskManagementRepository()

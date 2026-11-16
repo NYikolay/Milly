@@ -23,7 +23,7 @@ from backend.domain.entities import Task, TaskReminder, TaskSeries
 from backend.domain.enums import ReminderKind
 from backend.domain.task_management.models import RepeatRule
 from backend.domain.task_management.policies import (
-    first_scheduled_time,
+    first_phase_scheduled_time,
     localize_wall_time,
 )
 from backend.domain.task_management.recurrence import (
@@ -592,17 +592,22 @@ class OccurrenceMaterializer:
             if series.repeat_cutoff_on is not None and occurrence_on >= series.repeat_cutoff_on:
                 continue
             try:
-                due_at = self._due_at(series, occurrence_on)
+                occurrence_anchor = self._occurrence_anchor(series, occurrence_on)
+                occurrence_day_start = localize_wall_time(occurrence_on, time.min, zone)
             except ValueError, OverflowError, ZoneInfoNotFoundError:
                 continue
             for template in templates:
+                lower_bound = (
+                    occurrence_anchor
+                    if template.kind == ReminderKind.BEFORE_DUE.value
+                    else occurrence_day_start
+                ) - _ONE_MICROSECOND
                 slot = await self._reminder_slot(
                     template,
                     series,
                     rule,
                     occurrence_on,
-                    due_at,
-                    lower_bound=self._occurrence_anchor(series, occurrence_on) - _ONE_MICROSECOND,
+                    lower_bound=lower_bound,
                 )
                 if slot is None or not now <= slot < window_end:
                     continue
@@ -717,12 +722,15 @@ class OccurrenceMaterializer:
               with ``next_run_at=None`` instead of deleting it.
             - ``future_scheduled`` drops past before-due slots and advances
               scheduled rules to their next future slot.
+            - Background modes keep a slot that falls in the current minute, so
+              a job that starts after ``:00`` does not drop a minute-aligned
+              reminder.
             - ``due_window`` keeps the deterministic slot that caused the
               occurrence to materialize, including a moved scheduled slot
               carried by ``trigger_slot``.
             - A provided trigger slot takes precedence over recomputation and
               is trusted because window selection already bounded it to
-              ``[now, window_end)``.
+              the materialization window.
             - Performs no writes.
         """
         if reminder_mode == "none" or task.completed_at is not None:
@@ -736,8 +744,9 @@ class OccurrenceMaterializer:
                 series,
                 next_run_at=trigger_slot,
             )
+        minute_start = now.replace(second=0, microsecond=0)
         lower_bound = (
-            now
+            minute_start - _ONE_MICROSECOND
             if reminder_mode == "future_scheduled" or template.kind != ReminderKind.SCHEDULED.value
             else self._occurrence_anchor(series, occurrence_on) - _ONE_MICROSECOND
         )
@@ -754,7 +763,7 @@ class OccurrenceMaterializer:
         )
         if reminder is None or reminder.next_run_at is None:
             return None
-        if reminder.next_run_at <= now:
+        if reminder.next_run_at < minute_start:
             return None
         if template.kind == ReminderKind.SCHEDULED.value:
             zone = ZoneInfo(series.timezone)
@@ -815,7 +824,6 @@ class OccurrenceMaterializer:
         series: TaskSeries,
         rule: RepeatRule,
         occurrence_on: date,
-        due_at: datetime,
         *,
         lower_bound: datetime,
     ) -> datetime | None:
@@ -831,7 +839,6 @@ class OccurrenceMaterializer:
             series: Series template.
             rule: Recurrence rule recovered from the template.
             occurrence_on: Original occurrence date.
-            due_at: Absolute occurrence due instant.
             lower_bound: Earliest instant the slot may use.
 
         Returns:
@@ -841,9 +848,8 @@ class OccurrenceMaterializer:
         Notes:
             - Before-due slots anchor at ``due_at`` for timed tasks and at the
               local start of day for all-day tasks.
-            - Scheduled slots that land on a non-occurrence date move to the
-              next occurrence date while keeping their wall time, and inherit
-              the cut-off/exclusion rejection of ``_scheduled_slot``.
+            - Scheduled slots use the occurrence date as their phase anchor and
+              move off-grid slots to the next occurrence date.
             - Performs no writes.
         """
         if template.kind == ReminderKind.BEFORE_DUE.value:
@@ -855,7 +861,6 @@ class OccurrenceMaterializer:
             series,
             rule,
             occurrence_on,
-            due_at,
             lower_bound=lower_bound,
         )
 
@@ -865,7 +870,6 @@ class OccurrenceMaterializer:
         series: TaskSeries,
         rule: RepeatRule,
         occurrence_on: date,
-        due_at: datetime,
         *,
         lower_bound: datetime,
     ) -> datetime | None:
@@ -873,7 +877,7 @@ class OccurrenceMaterializer:
         Compute a scheduled reminder slot on the recurrence grid.
 
         Purpose:
-            Advance scheduled wall time from the occurrence due date and move
+            Advance scheduled wall time from the occurrence date and move
             off-grid slots to the next occurrence.
 
         Args:
@@ -881,8 +885,7 @@ class OccurrenceMaterializer:
             series: Series template.
             rule: Recurrence rule recovered from the template.
             occurrence_on: Original occurrence date.
-            due_at: Absolute occurrence due instant.
-            lower_bound: Earliest instant the raw scheduled slot may use.
+            lower_bound: Earliest instant the scheduled phase may use.
 
         Returns:
             datetime | None: The effective slot, or ``None`` when the series
@@ -890,8 +893,8 @@ class OccurrenceMaterializer:
 
         Notes:
             - Uses the series/task timezone for scheduled wall time.
-            - All-day occurrences anchor scheduled wall time at the local
-              start of day.
+            - The occurrence date is the phase anchor, so a wall time earlier
+              than the due time stays on that occurrence date.
             - The effective slot date must be before ``repeat_cutoff_on`` and
               must not be excluded; otherwise no reminder is armed.
             - Queries exclusions through the series repository but performs no
@@ -900,11 +903,8 @@ class OccurrenceMaterializer:
         wall_time = template.time_of_day or time(0, 0)
         try:
             zone = ZoneInfo(series.timezone)
-            anchor = (
-                due_at if not series.all_day else self._occurrence_anchor(series, occurrence_on)
-            )
-            slot = first_scheduled_time(
-                due_at=anchor,
+            slot = first_phase_scheduled_time(
+                starts_on=occurrence_on,
                 time_of_day=wall_time,
                 timezone=zone,
                 interval_days=template.interval_days or 1,

@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, time
 from typing import Any, cast
 from uuid import UUID
 
+from backend.application.ports.task_management import TelegramDeliveryTarget
 from backend.domain.entities import (
     ColorPalette,
     Label,
@@ -45,8 +46,15 @@ class FakeSender:
         self.error = error
         self.calls: list[tuple[int, str]] = []
         self.text_calls: list[tuple[int, str]] = []
+        self.targets: list[tuple[int, int | None]] = []
 
-    async def send_text(self, chat_id: int, *, text: str) -> int | None:
+    async def send_text(
+        self,
+        chat_id: int,
+        *,
+        text: str,
+        message_thread_id: int | None = None,
+    ) -> int | None:
         """
         Record a text send and optionally raise a configured error.
 
@@ -56,6 +64,7 @@ class FakeSender:
         Args:
             chat_id: Telegram chat identifier.
             text: HTML-formatted reminder text.
+            message_thread_id: Forum topic thread when the message targets one.
 
         Returns:
             int | None: Configured Telegram message identifier.
@@ -65,6 +74,7 @@ class FakeSender:
         """
         self.calls.append((chat_id, text))
         self.text_calls.append((chat_id, text))
+        self.targets.append((chat_id, message_thread_id))
         if self.error is not None:
             raise self.error
         return self.message_id
@@ -77,6 +87,7 @@ class FakeTaskManagementRepository:
         """Initialize empty collections, counters, and a default palette color."""
         self.user_timezones: dict[int, str] = {}
         self.telegram_ids: dict[int, int] = {}
+        self.reminder_targets: dict[int, TelegramDeliveryTarget] = {}
         self.colors: dict[int, ColorPalette] = {
             1: ColorPalette(
                 id=1,
@@ -367,9 +378,18 @@ class FakeTaskManagementRepository:
         """Return the stored timezone for a user."""
         return self.user_timezones.get(user_id)
 
-    async def get_telegram_id(self, user_id: int) -> int | None:
-        """Return the linked Telegram chat identifier for a user."""
-        return self.telegram_ids.get(user_id)
+    async def get_reminder_delivery_target(
+        self,
+        user_id: int,
+    ) -> TelegramDeliveryTarget | None:
+        """Return the reminder topic target or the linked profile chat."""
+        target = self.reminder_targets.get(user_id)
+        if target is not None:
+            return target
+        telegram_id = self.telegram_ids.get(user_id)
+        if telegram_id is None:
+            return None
+        return TelegramDeliveryTarget(chat_id=telegram_id)
 
     async def list_projects(
         self,

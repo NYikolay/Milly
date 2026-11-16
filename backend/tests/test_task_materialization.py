@@ -3,15 +3,20 @@ from __future__ import annotations
 import importlib
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.application.task_management.occurrence_materializer import (
     OccurrenceMaterializer,
 )
+from backend.composition.task_management import MaterializationRuntime
 from backend.core.config import Settings
 from backend.domain.enums import ReminderKind
 from backend.domain.task_management.policies import localize_wall_time
+from backend.tasks import materialization
 from backend.tasks.materialization import (
     materialize_due_occurrence_reminders,
     materialize_outdated_occurrences,
@@ -743,6 +748,120 @@ async def test_reminder_job_uses_injected_now_window() -> None:
         == 1
     )
     assert len(repository.tasks) == 1
+
+
+async def test_reminder_job_materializes_slot_when_worker_starts_after_minute_boundary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A minute-aligned slot is not lost when the worker starts after :00."""
+    repository = FakeTaskManagementRepository()
+    series = make_timed_series(
+        repository,
+        reminders_enabled=True,
+        materialized_through=datetime(2026, 11, 1, tzinfo=UTC),
+    )
+    add_template_reminder(repository, series, offset_minutes=30)
+    runtime = MaterializationRuntime(
+        materializer=make_materializer(repository),
+        series_repository=repository,
+        unit_of_work=repository,
+    )
+    late_now = datetime(2026, 11, 4, 9, 30, 0, 50_000, tzinfo=UTC)
+
+    class FrozenDateTime(datetime):
+        """Datetime double pinning the job start to a late minute instant."""
+
+        @classmethod
+        def now(cls, tz: Any = None) -> FrozenDateTime:
+            """Return the pinned instant."""
+            return cast(FrozenDateTime, late_now)
+
+    monkeypatch.setattr(materialization, "datetime", FrozenDateTime)
+    monkeypatch.setattr(
+        materialization,
+        "build_materialization_runtime",
+        lambda _session: runtime,
+    )
+
+    await materialize_due_occurrence_reminders(session=cast(AsyncSession, object()))
+
+    assert len(repository.tasks) == 1
+    instance = next(
+        reminder for reminder in repository.reminders.values() if reminder.task_id is not None
+    )
+    assert instance.next_run_at == datetime(2026, 11, 4, 9, 30, tzinfo=UTC)
+
+
+async def test_reminder_window_materializes_first_scheduled_occurrence_before_due() -> None:
+    """A scheduled reminder fires on the first occurrence date even before its due time."""
+    repository = FakeTaskManagementRepository()
+    series = make_series(
+        series_id=1,
+        user_id=USER_ID,
+        starts_on=date(2026, 11, 9),
+        time_of_day=time(18, 0),
+        timezone="UTC",
+        repeat_period="week",
+        repeat_interval=1,
+        materialized_through=datetime(2026, 11, 1, tzinfo=UTC),
+        reminders_enabled=True,
+    )
+    repository.insert_series(series)
+    add_template_reminder(
+        repository,
+        series,
+        kind=ReminderKind.SCHEDULED,
+        offset_minutes=None,
+        interval_days=1,
+        time_of_day=time(14, 0),
+    )
+
+    now = datetime(2026, 11, 9, 14, 0, 0, 50_000, tzinfo=UTC)
+    created = await make_materializer(repository).materialize_due_reminders(
+        now.replace(second=0, microsecond=0) - timedelta(minutes=1),
+        now.replace(second=0, microsecond=0) + timedelta(minutes=1),
+    )
+
+    assert created == 1
+    task = next(iter(repository.tasks.values()))
+    assert task.original_occurrence_on == date(2026, 11, 9)
+    instance = next(
+        reminder for reminder in repository.reminders.values() if reminder.task_id == task.id
+    )
+    assert instance.next_run_at == datetime(2026, 11, 9, 14, 0, tzinfo=UTC)
+
+
+async def test_outdated_materialization_keeps_scheduled_slot_in_the_current_minute() -> None:
+    """A scheduled slot equal to the current minute survives outdated materialization."""
+    repository = FakeTaskManagementRepository()
+    series = make_timed_series(
+        repository,
+        due_time=time(10, 0),
+        materialized_through=datetime(2026, 11, 1, tzinfo=UTC),
+        reminders_enabled=True,
+    )
+    add_template_reminder(
+        repository,
+        series,
+        kind=ReminderKind.SCHEDULED,
+        offset_minutes=None,
+        interval_days=1,
+        time_of_day=time(10, 0),
+    )
+    now = datetime(2026, 11, 4, 10, 0, 0, 50_000, tzinfo=UTC)
+
+    created = await make_materializer(repository).materialize_outdated_series(
+        USER_ID,
+        series.id,
+        now,
+    )
+
+    assert created >= 1
+    task = next(iter(repository.tasks.values()))
+    instance = next(
+        reminder for reminder in repository.reminders.values() if reminder.task_id == task.id
+    )
+    assert instance.next_run_at == datetime(2026, 11, 4, 10, 0, tzinfo=UTC)
 
 
 def test_job_cron_every_minute() -> None:

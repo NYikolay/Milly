@@ -34,7 +34,7 @@ from backend.domain.task_management.models import (
 from backend.domain.task_management.policies import (
     before_due_time,
     build_task_reminder,
-    first_scheduled_time,
+    first_phase_scheduled_time,
     localize_wall_time,
     next_reminder_slot,
     rebuild_reminder_slot,
@@ -95,6 +95,8 @@ def build_instance_reminder(
     Notes:
         - Before-due slots anchor at ``due_at`` for timed occurrences and at
           the local start of day for all-day occurrences.
+        - A scheduled slot uses the occurrence date as its phase anchor, so a
+          wall time earlier than the due time stays on that occurrence date.
         - A scheduled slot that lands on a non-occurrence date moves to the
           next grid occurrence while keeping its wall time.
         - The returned reminder has ``single_shot=True`` and the task timezone;
@@ -122,8 +124,8 @@ def build_instance_reminder(
         return None
     wall_time = template.time_of_day or time(0, 0)
     try:
-        slot = first_scheduled_time(
-            due_at=anchor,
+        slot = first_phase_scheduled_time(
+            starts_on=occurrence_on,
             time_of_day=wall_time,
             timezone=zone,
             interval_days=template.interval_days or 1,
@@ -334,7 +336,8 @@ class ReminderDispatcher:
             series_reader: Series and series-label lookups used to recheck
                 reminder content.
             project_reader: Project activity and name lookups.
-            account_repository: Telegram chat lookup for the reminder owner.
+            account_repository: Telegram reminder delivery target lookup for the
+                reminder owner.
             unit_of_work: Transaction boundary for claims, delivery outcomes,
                 and slot updates.
             sender: Telegram-like message sender.
@@ -378,7 +381,9 @@ class ReminderDispatcher:
               project, due time, rule, priority, and labels.
             - Each claimed reminder is rechecked for an active master toggle,
               non-deleted owner, and active project before sending.
-            - A missing Telegram profile fails the delivery without sending.
+            - The registered reminder forum topic is preferred; users without
+              one receive the message in their profile chat.
+            - A missing Telegram target fails the delivery without sending.
             - Retryable failures stay pending with exponential backoff; the
               fifth failed attempt marks the delivery failed.
             - Before-due and single-shot reminders clear ``next_run_at`` after
@@ -499,8 +504,10 @@ class ReminderDispatcher:
                 next_slot = next_reminder_slot(reminder, current=scheduled_for, now=now)
                 await self._reminder_repository.mark_delivery_sending(delivery, now)
                 await self._unit_of_work.commit()
-                chat_id = await self._account_repository.get_telegram_id(reminder.user_id)
-                if chat_id is None:
+                target = await self._account_repository.get_reminder_delivery_target(
+                    reminder.user_id
+                )
+                if target is None:
                     await self._reminder_repository.mark_delivery_failed(
                         delivery,
                         None,
@@ -523,7 +530,7 @@ class ReminderDispatcher:
                 kind = ReminderKind(reminder.kind)
                 try:
                     message_id = await self._sender.send_text(
-                        chat_id,
+                        target.chat_id,
                         text=render_reminder_text(
                             content,
                             kind=kind,
@@ -531,6 +538,7 @@ class ReminderDispatcher:
                             now=now,
                             timezone_name=reminder.timezone,
                         ),
+                        message_thread_id=target.message_thread_id,
                     )
                 except Exception as error:
                     final = await self._record_failure(
