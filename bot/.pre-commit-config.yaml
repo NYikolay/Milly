@@ -1,3 +1,4 @@
+files: ^bot/
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -32,7 +33,7 @@ repos:
         always_run: true
       - id: pytest
         name: pytest
-        entry: bash -c 'cd "$(git rev-parse --show-toplevel)" && .venv/bin/python -m pytest'
+        entry: bash -c 'cd "$(git rev-parse --show-toplevel)/bot" && .venv/bin/python -m pytest'
         language: system
         types: [python]
         pass_filenames: false

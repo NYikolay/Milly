@@ -8,7 +8,7 @@
 
 ## 1. Проект и запуск
 
-- `bot/` — отдельный git-репозиторий (основная ветка `main`). Соседние `backend/` и `frontend/` — другие части Milly.
+- `bot/` — каталог монорепозитория Milly (основная ветка `main`). `backend/` и `frontend/` — другие сервисы в том же репозитории.
 - Python `>=3.11,<3.15`; Docker-образ собирается на `python:3.14-slim`. Менеджер зависимостей — Poetry 2.5.1, `poetry.toml` создаёт `.venv` внутри проекта.
 - `src/` — сам Python-пакет. Импорты только `from src...`, точка входа — `python -m src`; не вкладывай код в `src/bot/`.
 - Стек: aiogram 3.x (long polling / webhook), aiohttp, structlog, pydantic-settings, redis; тесты — pytest (dev-группа).
