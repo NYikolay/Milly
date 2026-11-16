@@ -963,7 +963,7 @@ def test_new_user_warns_then_creates_topics_and_shows_button() -> None:
     run_start(message, bot, backend)
 
     assert len(message.answers) == 2
-    assert "Сейчас создам 4 темы" in message.answers[0][0]
+    assert "разделю наш диалог на темы" in message.answers[0][0]
     assert message.answers[1][0].startswith("Готово")
     keyboard = message.answers[1][1]
     assert isinstance(keyboard, InlineKeyboardMarkup)
@@ -1175,10 +1175,7 @@ router = Router(name="start")
 
 _REGISTRATION_FAILED = "Не удалось завершить регистрацию. Попробуй ещё раз позже."
 _REGISTRATION_UNAVAILABLE = "Сервис регистрации временно недоступен. Попробуй позже."
-_TOPICS_WARNING = (
-    "Сейчас создам 4 темы — «Задачи», «Напоминания», «Финансы» и «Поддержка», "
-    "чтобы нам было удобно общаться."
-)
+_TOPICS_WARNING = "Привет 👋, я Milly. Я разделю наш диалог на темы для удобства."
 _TOPICS_FAILED = (
     "Некоторые темы не удалось создать. Я всё равно покажу, что умею — "
     "попробуй открыть Mini App."

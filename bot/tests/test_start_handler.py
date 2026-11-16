@@ -121,7 +121,7 @@ def test_new_user_warns_then_creates_topics_and_shows_button() -> None:
     run_start(message, bot, backend)
 
     assert len(message.answers) == 2
-    assert "Сейчас создам 4 темы" in message.answers[0][0]
+    assert "разделю наш диалог на темы" in message.answers[0][0]
     assert message.answers[1][0].startswith("Готово")
     keyboard = message.answers[1][1]
     assert isinstance(keyboard, InlineKeyboardMarkup)
