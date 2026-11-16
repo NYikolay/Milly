@@ -34,7 +34,18 @@ sudo ufw allow 443/tcp
 
 ## 2. Подготовка
 
-Скопируйте проект на сервер и перейдите в его корень. Создайте production-секреты:
+Скопируйте проект на сервер и перейдите в его корень.
+
+Репозиторий — монорепозиторий: `backend/`, `bot/` и `frontend/` уже входят в него. Клонируйте один репозиторий:
+
+```bash
+git clone https://github.com/NYikolay/Milly.git /opt/milly
+cd /opt/milly
+```
+
+`git submodule update` не нужен.
+
+Создайте production-секреты:
 
 ```bash
 ./deploy/generate-env.sh
@@ -127,6 +138,17 @@ docker compose --env-file .env.production -f compose.prod.yml up -d --build --re
 
 ```bash
 rsync -a --delete \
+  --exclude '.env' \
+  --exclude '.worktrees/' \
+  --exclude '*/.env' \
+  --exclude '*/.env.*' \
+  --exclude '.opencode/' \
+  --exclude '.superpowers/' \
+  --exclude 'graphify-out/' \
+  --exclude '.mypy_cache/' \
+  --exclude '.pytest_cache/' \
+  --exclude '.ruff_cache/' \
+  --exclude '.vitest/' \
   --exclude '.env.production' \
   --exclude 'deploy/certbot/' \
   --exclude 'backups/' \
@@ -137,6 +159,8 @@ rsync -a --delete \
   --exclude '.react-router/' \
   ./ user@server:/opt/milly/
 ```
+
+Исключения `*/.env` не дают локальным dev-секретам попасть на сервер.
 
 `migrate` запускается автоматически перед API. Автоматического downgrade миграций нет: откат схемы — отдельное ручное решение.
 

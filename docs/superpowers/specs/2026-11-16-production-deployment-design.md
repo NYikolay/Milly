@@ -4,6 +4,8 @@ Date: 2026-11-16
 Status: approved and implemented
 Scope: root deployment layer only; product code changes are limited to production hardening of the frontend Docker image.
 
+> Update 2026-11-16: структура репозитория изменена — `backend/`, `bot/`, `frontend/` теперь входят в монорепозиторий Milly. Историческое ограничение в разделе 5 о том, что корень не является git-репозиторием, больше не действует. См. `docs/superpowers/specs/2026-11-16-monorepo-migration-design.md`.
+
 ## 1. Intent
 
 Развернуть Milly на одном Linux-сервере через Docker Compose:

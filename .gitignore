@@ -3,3 +3,14 @@
 backups/
 deploy/certbot/
 *.dump
+.worktrees/
+.idea/
+.DS_Store
+graphify-out/
+.superpowers/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+.venv/
+node_modules/
