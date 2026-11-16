@@ -8,7 +8,7 @@
 
 ## 1. Проект и запуск
 
-- `bot/` — отдельный git-репозиторий (ветка `main`, коммитов пока нет, все файлы untracked). Соседние `backend/` и `frontend/` — другие части Milly.
+- `bot/` — отдельный git-репозиторий (основная ветка `main`). Соседние `backend/` и `frontend/` — другие части Milly.
 - Python `>=3.11,<3.15`; Docker-образ собирается на `python:3.14-slim`. Менеджер зависимостей — Poetry 2.5.1, `poetry.toml` создаёт `.venv` внутри проекта.
 - `src/` — сам Python-пакет. Импорты только `from src...`, точка входа — `python -m src`; не вкладывай код в `src/bot/`.
 - Стек: aiogram 3.x (long polling / webhook), aiohttp, structlog, pydantic-settings, redis; тесты — pytest (dev-группа).
@@ -37,10 +37,14 @@ src/
     lifetime.py          # on_startup / on_shutdown / register_lifetime
     webhook.py           # healthcheck, create_web_app, run_webhook
     logging.py           # setup_logging
-  handlers/              # root router, common (/start, /help), errors
+  handlers/              # root router; start, common, errors
+    start.py             # /start: регистрация, темы, Mini App
+    common.py            # /help
+    errors.py            # перехват ошибок хендлеров
   middlewares/logging.py # LoggingMiddleware
-  middlewares/services.py # ServicesMiddleware
+  middlewares/services.py # ServicesMiddleware: settings + backend_client
   services/backend_client.py # signed backend client
+  services/onboarding.py # создание и регистрация четырёх тем
   services/signing.py    # HMAC-подписи запросов к backend
   filters/ keyboards/ states/ utils/  # пока пустые пакеты
 tests/
@@ -49,6 +53,7 @@ docker-compose.yml
 ```
 
 - `handlers/__init__.py` собирает root router; новые фича-роутеры подключай там.
+- `handlers/start.py` — `/start`: регистрация через `BackendClient.register_telegram_user`, приветствие существующего пользователя, четыре темы через `create_topics` и кнопка Mini App с `WEB_APP_URL`.
 - `handlers/errors.py` логирует ошибки хендлеров и возвращает `True`, подавляя дальнейшую обработку.
 - `LoggingMiddleware` — outer middleware на `dispatcher.update`, работает только с `Update`.
 
@@ -68,13 +73,16 @@ docker-compose.yml
 | `WEBHOOK_HOST` | `0.0.0.0` | адрес aiohttp-сервера |
 | `WEBHOOK_PORT` | `8080` | порт aiohttp-сервера |
 | `DROP_PENDING_UPDATES` | `false` | передаётся в `set_webhook`/`delete_webhook` |
+| `WEB_APP_URL` | — | обязательна; http(s); trailing `/` отбрасывается |
 | `REDIS_URL` | `redis://localhost:6379/0` | только `redis://` или `rediss://` |
 | `BACKEND_API_BASE_URL` | — | http(s); задаётся только вместе с `BACKEND_HMAC_SECRET`; trailing `/` отбрасывается |
 | `BACKEND_HMAC_SECRET` | — | задаётся только вместе с URL; минимум 32 символа; тот же секрет, что `BOT_HMAC_SECRET` в backend |
 | `BACKEND_REQUEST_TIMEOUT_SECONDS` | `10` | положительный таймаут HTTP-запроса к backend |
 
 - В production без `WEBHOOK_BASE_URL` или `WEBHOOK_SECRET` старт падает с `ValidationError`.
+- `WEB_APP_URL` обязателен: без него старт падает с `ValidationError`; URL должен начинаться с `http://` или `https://`; используется в кнопке Mini App на `/start`.
 - `BACKEND_API_BASE_URL` и `BACKEND_HMAC_SECRET` задаются парой; если задан только один — старт падает с `ValidationError`. Пустые `BACKEND_*=` считаются незаданными.
+- `BACKEND_API_BASE_URL` и `BACKEND_HMAC_SECRET` необязательны при старте, но без них регистрация через `/start` недоступна: бот отвечает «Сервис регистрации временно недоступен. Попробуй позже.».
 - `BACKEND_API_BASE_URL` должен быть доступен из контейнера бота. Текущие compose-файлы bot и backend не имеют общей сети, поэтому при деплое нужен доступный URL и соответствующий `RATE_LIMIT_EXEMPT_NETWORKS` в backend.
 - `.env` gitignored; канонический шаблон — `.env.example`. Не хардкодь токены и URL в коде.
 - В `docker-compose.yml` `REDIS_URL` переопределяется на `redis://redis:6379/0`.
@@ -82,7 +90,11 @@ docker-compose.yml
 ## 4. Runtime и lifecycle
 
 - `main()`: `Settings()` → `setup_logging()` → `run_polling()` для local или `run_webhook()` для production.
-- `create_dispatcher(settings)` создаёт `Dispatcher` с `RedisStorage`, подключает `LoggingMiddleware`, root router и lifetime-хуки.
+- `create_dispatcher(settings)` создаёт `Dispatcher` с `RedisStorage`, подключает `LoggingMiddleware`, **всегда** устанавливает `ServicesMiddleware`, root router и lifetime-хуки.
+- `ServicesMiddleware` внедряет в хендлеры `settings` и `backend_client: BackendClient | None`. `None` означает, что backend не сконфигурирован; `/start` в этом случае отвечает сообщением о недоступности регистрации.
+- `/start`: вызывает `register_telegram_user`; существующий пользователь (`is_new=false`) получает только приветствие. Новому пользователю бот отправляет предупреждение, создаёт темы «Задачи», «Напоминания», «Финансы», «Поддержка» через `create_topics` и отправляет финальное сообщение с кнопкой Mini App (`WEB_APP_URL`); при частичных ошибках тем предупреждает, но кнопку всё равно отправляет.
+- Ошибка или таймаут регистрации: безопасное сообщение, темы не создаются. `message.from_user=None`: warning в лог без ответа пользователю.
+- Темы в приватном чате требуют включённого Threaded Mode в BotFather (Bot API 9.4, `getMe().has_topics_enabled=true`). Для форум-супергруппы нужны `can_manage_topics` у бота и `is_forum=true`; ошибки `createForumTopic` логируются и не блокируют Mini App.
 - Startup: local удаляет webhook; production вызывает `set_webhook` с URL, секретом, `drop_pending_updates` и `dispatcher.resolve_used_update_types()`.
 - Shutdown: production удаляет webhook, local ничего не делает. **Не закрывай `RedisStorage` в lifetime**: `Dispatcher` сам регистрирует `fsm.close` в shutdown.
 - Polling: `start_polling(close_bot_session=False)`, сессия бота закрывается в `finally`.
@@ -97,7 +109,7 @@ docker-compose.yml
 - `tests/conftest.py` автоматически очищает env-переменные; фикстуры `make_settings` и `restore_logging`. В тестах `Settings` создавай с `_env_file=None`, чтобы не читать локальный `.env`.
 - Тесты не требуют живых Redis/Telegram: бот, диспетчер и сетевые вызовы подменяются фейками; `RedisStorage` проверяется по типу.
 - Pre-commit: базовые hooks, ruff (с `--fix`), ruff-format, isort, `graphify update`; pytest запускается только на pre-push.
-- `pre-commit run --all-files` не видит untracked-файлы. Пока коммитов нет, проверяй `pre-commit run --files $(git ls-files --others --exclude-standard)`.
+- `pre-commit run --all-files` не видит untracked-файлы; для них проверяй `pre-commit run --files $(git ls-files --others --exclude-standard)`.
 - Перед завершением задачи: `pytest` + pre-commit; при изменениях Docker — `docker build -t milly-bot:dev .` и `docker compose config --quiet`.
 
 ## 6. Docker

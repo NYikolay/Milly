@@ -38,7 +38,8 @@
 - Repeated `/start` does not create duplicate topics because the existing-user branch stops first.
 - A `409` from `POST /topics` is not reported as a failure.
 - A Telegram failure on one topic does not prevent the remaining topics or the final button.
-- A backend registration failure creates no topics and sends a safe retry message.
+- A backend registration failure (including a timeout) creates no topics and
+  sends a safe retry message.
 - `first_name` containing HTML is escaped in the greeting.
 - The final message carries `InlineKeyboardMarkup` with `WebAppInfo(url=settings.web_app_url)`.
 - Missing backend config injects `backend_client=None` and does not break handler injection.
@@ -716,8 +717,8 @@ async def create_topics(
 
     Notes:
         - Topics are processed in ``TOPIC_SPECS`` order.
-        - A Telegram failure or non-409 backend failure skips the topic but
-          does not stop the remaining topics.
+        - A Telegram failure, a backend timeout, or a non-409 backend failure
+          skips the topic but does not stop the remaining topics.
         - A backend ``409`` means the topic is already registered and counts as
           success.
         - No user-facing messages are sent here.
@@ -764,7 +765,7 @@ async def create_topics(
             )
             failed.append(spec)
             continue
-        except (aiohttp.ClientError, ValueError) as error:
+        except (aiohttp.ClientError, TimeoutError, ValueError) as error:
             logger.warning(
                 "bot.onboarding.topic_register_failed",
                 topic=spec.name,
@@ -1236,7 +1237,7 @@ async def cmd_start(
             is_bot=user.is_bot,
             added_to_attachment_menu=user.added_to_attachment_menu,
         )
-    except (BackendApiError, aiohttp.ClientError, ValueError) as error:
+    except (BackendApiError, aiohttp.ClientError, TimeoutError, ValueError) as error:
         logger.warning(
             "bot.start.registration_failed",
             telegram_id=user.id,

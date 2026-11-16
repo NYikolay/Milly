@@ -15,8 +15,8 @@ def create_dispatcher(settings: Settings) -> Dispatcher:
 
     Purpose:
         Builds a ``Dispatcher`` backed by Redis storage, attaches the logging
-        middleware, optionally installs the backend services middleware,
-        includes the root router, and registers lifetime hooks.
+        middleware, installs the backend services middleware, includes the
+        root router, and registers lifetime hooks.
 
     Args:
         settings: Application settings used for storage, backend integration,
@@ -27,7 +27,10 @@ def create_dispatcher(settings: Settings) -> Dispatcher:
 
     Notes:
         - The backend client is created only when ``BACKEND_API_BASE_URL`` and
-          ``BACKEND_HMAC_SECRET`` are both configured.
+          ``BACKEND_HMAC_SECRET`` are both configured; otherwise the services
+          middleware injects ``backend_client=None``.
+        - ``ServicesMiddleware`` is always installed so every handler receives
+          ``settings`` and the optional backend client.
         - aiogram's ``Dispatcher`` registers ``fsm.close`` on shutdown, so the
           Redis storage is closed automatically; do not close it separately.
     """
@@ -41,7 +44,8 @@ def create_dispatcher(settings: Settings) -> Dispatcher:
             settings.backend_hmac_secret.get_secret_value(),
             timeout_seconds=settings.backend_request_timeout_seconds,
         )
-        dispatcher.update.outer_middleware(ServicesMiddleware(backend_client))
+
+    dispatcher.update.outer_middleware(ServicesMiddleware(backend_client, settings))
 
     dispatcher.include_router(root_router)
     register_lifetime(dispatcher, settings, backend_client=backend_client)

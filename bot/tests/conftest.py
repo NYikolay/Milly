@@ -17,6 +17,7 @@ _ENV_VARS = (
     "WEBHOOK_HOST",
     "WEBHOOK_PORT",
     "DROP_PENDING_UPDATES",
+    "WEB_APP_URL",
     "REDIS_URL",
     "BACKEND_API_BASE_URL",
     "BACKEND_HMAC_SECRET",
@@ -33,7 +34,8 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def make_settings() -> Callable[..., Settings]:
     def factory(**overrides: object) -> Settings:
-        return Settings(_env_file=None, bot_token="42:TEST", **overrides)
+        values: dict[str, object] = {"web_app_url": "https://example.com", **overrides}
+        return Settings(_env_file=None, bot_token="42:TEST", **values)
 
     return factory
 

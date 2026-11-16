@@ -5,7 +5,24 @@ from src.core.config import Environment, Settings
 
 
 def make_settings(**overrides: object) -> Settings:
-    return Settings(_env_file=None, bot_token="42:TEST", **overrides)
+    values: dict[str, object] = {"web_app_url": "https://example.com", **overrides}
+    return Settings(_env_file=None, bot_token="42:TEST", **values)
+
+
+def test_web_app_url_strips_trailing_slash() -> None:
+    settings = make_settings(web_app_url="https://milly.example/")
+
+    assert settings.web_app_url == "https://milly.example"
+
+
+def test_web_app_url_must_have_http_scheme() -> None:
+    with pytest.raises(ValidationError, match="WEB_APP_URL"):
+        make_settings(web_app_url="milly.example")
+
+
+def test_web_app_url_is_required() -> None:
+    with pytest.raises(ValidationError, match="web_app_url"):
+        Settings(_env_file=None, bot_token="42:TEST")
 
 
 def test_production_requires_webhook_base_url() -> None:
@@ -92,6 +109,7 @@ def test_invalid_webhook_secret_is_rejected() -> None:
 def test_settings_are_loaded_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BOT_TOKEN", "42:ENV")
     monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("WEB_APP_URL", "https://env.example.com")
     monkeypatch.setenv("WEBHOOK_BASE_URL", "https://env.example.com")
     monkeypatch.setenv("WEBHOOK_SECRET", "env-secret")
 
@@ -99,6 +117,7 @@ def test_settings_are_loaded_from_environment(monkeypatch: pytest.MonkeyPatch) -
 
     assert settings.bot_token.get_secret_value() == "42:ENV"
     assert settings.environment is Environment.PRODUCTION
+    assert settings.web_app_url == "https://env.example.com"
     assert settings.webhook_url == "https://env.example.com/webhook"
 
 
@@ -111,7 +130,11 @@ def test_redis_url_defaults_to_localhost() -> None:
 def test_redis_url_is_loaded_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("REDIS_URL", "rediss://redis.example.com:6380/1")
 
-    settings = Settings(_env_file=None, bot_token="42:TEST")
+    settings = Settings(
+        _env_file=None,
+        bot_token="42:TEST",
+        web_app_url="https://example.com",
+    )
 
     assert settings.redis_dsn == "rediss://redis.example.com:6380/1"
 

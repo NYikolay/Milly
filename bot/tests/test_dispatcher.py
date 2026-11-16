@@ -40,12 +40,12 @@ def test_dispatcher_installs_services_middleware_when_backend_configured(
     )
 
 
-def test_dispatcher_skips_services_middleware_without_backend_config(
+def test_dispatcher_installs_services_middleware_without_backend_config(
     make_settings: Callable[..., Settings],
 ) -> None:
     dispatcher = create_dispatcher(make_settings())
 
-    assert not any(
+    assert any(
         isinstance(middleware, ServicesMiddleware)
         for middleware in dispatcher.update.outer_middleware
     )
