@@ -39,11 +39,11 @@ sudo ufw allow 443/tcp
 Репозиторий — монорепозиторий: `backend/`, `bot/` и `frontend/` уже входят в него. Клонируйте один репозиторий:
 
 ```bash
-git clone https://github.com/NYikolay/Milly.git /opt/milly
+git clone git@github.com:NYikolay/Milly.git /opt/milly
 cd /opt/milly
 ```
 
-`git submodule update` не нужен.
+Для приватного репозитория настройте SSH deploy key с доступом на чтение. `git submodule update` не нужен.
 
 Создайте production-секреты:
 
