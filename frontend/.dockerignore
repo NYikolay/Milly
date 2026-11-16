@@ -1,0 +1,15 @@
+.react-router
+build
+node_modules
+README.md
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.idea
+.vscode
+.opencode
+.worktrees
+docs
+*.log
