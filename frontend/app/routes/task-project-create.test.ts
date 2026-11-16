@@ -51,7 +51,9 @@ const routeState = vi.hoisted(() => ({
   selection: vi.fn(),
   onBackButton: undefined as (() => void) | undefined,
   bottomNavActive: undefined as string | undefined,
+  bottomNavHidden: undefined as boolean | undefined,
   bottomNavSelect: undefined as ((id: string) => void) | undefined,
+  textEntryFocused: false,
   stateSlots: [] as unknown[],
   stateCursor: 0,
   effectCleanup: undefined as (() => void) | undefined,
@@ -138,6 +140,14 @@ vi.mock("~/hooks/use-bottom-navigation", () => ({
   useBottomNavigation: () => routeState.onSelectTab,
 }));
 
+vi.mock("~/hooks/use-text-entry-focus", () => ({
+  useTextEntryFocus: () => ({
+    isTextEntryFocused: routeState.textEntryFocused,
+    onFocus: () => undefined,
+    onBlur: () => undefined,
+  }),
+}));
+
 vi.mock("~/hooks/use-task-segment-navigation", () => ({
   useTaskSegmentNavigation: () => routeState.onSelectSegment,
 }));
@@ -161,12 +171,15 @@ vi.mock("~/providers/telegram-provider", () => ({
 vi.mock("~/components/home/bottom-navigation-dock", () => ({
   BottomNavigationDock: ({
     active,
+    hidden,
     onSelect,
   }: {
     active?: string;
+    hidden?: boolean;
     onSelect?: (id: string) => void;
   }) => {
     routeState.bottomNavActive = active;
+    routeState.bottomNavHidden = hidden;
     routeState.bottomNavSelect = onSelect;
 
     return null;
@@ -240,7 +253,9 @@ describe("TaskProjectCreate route", () => {
     routeState.selection.mockClear();
     routeState.onBackButton = undefined;
     routeState.bottomNavActive = undefined;
+    routeState.bottomNavHidden = undefined;
     routeState.bottomNavSelect = undefined;
+    routeState.textEntryFocused = false;
     routeState.effectCleanup = undefined;
   });
 
@@ -472,7 +487,16 @@ describe("TaskProjectCreate route", () => {
     renderRoute();
 
     expect(routeState.bottomNavActive).toBe("tasks");
+    expect(routeState.bottomNavHidden).toBe(false);
     expect(routeState.bottomNavSelect).toBe(routeState.onSelectTab);
+  });
+
+  it("hides the bottom navigation while a form field is focused", () => {
+    routeState.textEntryFocused = true;
+
+    renderRoute();
+
+    expect(routeState.bottomNavHidden).toBe(true);
   });
 
   it("returns to the list without history", () => {

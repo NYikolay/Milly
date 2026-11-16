@@ -143,6 +143,10 @@
   контент с `px-4` и `paddingBottom: CONTENT_BOTTOM_PADDING`, сверху
   `TaskSegments value="projects"`, снизу `BottomNavigationDock active="tasks"`;
   FAB нет, есть визуально скрытый `h1` «Создание проекта».
+  Пока фокус в поле ввода (название/описание), нижняя навигация скрыта:
+  `useTextEntryFocus` на контенте + `hidden` у дока, как на главной и
+  `/tasks/:id/labels`, поэтому клавиатура не поднимает панель над собой;
+  при потере фокуса панель возвращается.
 - Нативная `BackButton` Telegram (Bot API 6.1+) показывается через
   `useTelegramBackButton(handleBack)` и скрывается при размонтировании.
   Возврат вызывает selection haptic, затем `navigate(-1)` при
@@ -245,7 +249,8 @@
   `paddingBottom: CONTENT_BOTTOM_PADDING`, `TaskSegments value="projects"`,
   `BottomNavigationDock active="tasks"`, нативная `BackButton`; FAB нет.
   Визуально скрытый `h1` и `aria-label` формы — «Редактирование
-  проекта».
+  проекта». Нижняя навигация скрывается при фокусе в поле ввода так же,
+  как на создании: `useTextEntryFocus` + `hidden` у дока.
 - Форма переиспользует `ProjectCreateView`/`ProjectCreateForm` с
   `mode="edit"`, `projectCreateSchema`/`projectCreateResolver`,
   `ProjectColorGrid`, `ProjectIconGrid` и

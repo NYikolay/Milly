@@ -9,6 +9,7 @@ import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
 import { useCreateProject } from "~/hooks/use-create-project";
 import { useTaskSegmentNavigation } from "~/hooks/use-task-segment-navigation";
 import { useTelegramBackButton } from "~/hooks/use-telegram-back-button";
+import { useTextEntryFocus } from "~/hooks/use-text-entry-focus";
 import {
   getColorPickerState,
   pickInitialColorId,
@@ -41,6 +42,7 @@ export default function TaskProjectCreate() {
   const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
   const onSelectSegment = useTaskSegmentNavigation();
+  const textEntryFocus = useTextEntryFocus();
   const paletteQuery = useQuery(colorsQueryOptions);
   const colors = paletteQuery.data ?? EMPTY_COLORS;
   const colorState = getColorPickerState({
@@ -135,6 +137,8 @@ export default function TaskProjectCreate() {
     <main className="flex flex-1 flex-col">
       <div
         className="flex flex-1 flex-col gap-2 px-4"
+        onBlur={textEntryFocus.onBlur}
+        onFocus={textEntryFocus.onFocus}
         style={{ paddingBottom: CONTENT_BOTTOM_PADDING }}
       >
         <ProjectCreateView
@@ -155,7 +159,11 @@ export default function TaskProjectCreate() {
           serverNameError={serverNameError}
         />
       </div>
-      <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
+      <BottomNavigationDock
+        active="tasks"
+        hidden={textEntryFocus.isTextEntryFocused}
+        onSelect={onSelectTab}
+      />
     </main>
   );
 }

@@ -16,6 +16,7 @@ import { ProjectEditError } from "~/components/tasks/projects/project-edit-error
 import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
 import { useTaskSegmentNavigation } from "~/hooks/use-task-segment-navigation";
 import { useTelegramBackButton } from "~/hooks/use-telegram-back-button";
+import { useTextEntryFocus } from "~/hooks/use-text-entry-focus";
 import { useUpdateProject } from "~/hooks/use-update-project";
 import { ApiError } from "~/lib/api/errors";
 import {
@@ -62,6 +63,7 @@ export default function TaskProjectEdit() {
   const queryClient = useQueryClient();
   const onSelectTab = useBottomNavigation();
   const onSelectSegment = useTaskSegmentNavigation();
+  const textEntryFocus = useTextEntryFocus();
   const { haptics } = useTelegram();
   const cachedProject = isValidId
     ? queryClient
@@ -122,11 +124,17 @@ export default function TaskProjectEdit() {
     <main className="flex flex-1 flex-col">
       <div
         className="flex flex-1 flex-col gap-2 px-4"
+        onBlur={textEntryFocus.onBlur}
+        onFocus={textEntryFocus.onFocus}
         style={{ paddingBottom: CONTENT_BOTTOM_PADDING }}
       >
         {content}
       </div>
-      <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
+      <BottomNavigationDock
+        active="tasks"
+        hidden={textEntryFocus.isTextEntryFocused}
+        onSelect={onSelectTab}
+      />
     </main>
   );
 }
