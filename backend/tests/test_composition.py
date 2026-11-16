@@ -65,6 +65,9 @@ from backend.infrastructure.auth.tokens import JwtTokenVerifier, create_access_t
 from backend.infrastructure.persistence.sqlalchemy.account_repository import (
     SqlAlchemyAccountRepository,
 )
+from backend.infrastructure.persistence.sqlalchemy.auth_repository import (
+    SqlAlchemyAuthRepository,
+)
 from backend.infrastructure.persistence.sqlalchemy.label_repository import (
     SqlAlchemyLabelRepository,
 )
@@ -355,8 +358,13 @@ def test_topic_composition_builds_service() -> None:
 
 def test_bot_registration_composition_builds_service() -> None:
     """Build the bot registration service over the supplied session."""
-    service = build_bot_registration_service(RecordingSession())  # type: ignore[arg-type]
+    session = make_session()
+
+    service = build_bot_registration_service(session)
+
     assert isinstance(service, BotRegistrationService)
+    assert isinstance(service._repository, SqlAlchemyAuthRepository)
+    assert service._repository._session is session
 
 
 def test_auth_composition_builds_auth_service() -> None:

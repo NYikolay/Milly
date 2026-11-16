@@ -20,7 +20,7 @@ NOW = datetime(2026, 11, 16, 10, 0, tzinfo=UTC)
 TELEGRAM_ID = 123456789
 
 
-def _identity(*, is_new: bool = True) -> TelegramIdentity:
+def _identity() -> TelegramIdentity:
     """Build a persisted identity for the registration service double."""
     user = User(id=7, timezone="UTC", created_at=NOW, updated_at=NOW)
     profile = TelegramProfile(
@@ -54,9 +54,7 @@ class FakeBotRegistrationService:
 @pytest.fixture
 def fake_registration_service() -> FakeBotRegistrationService:
     """Build a fake service that reports a newly created user."""
-    return FakeBotRegistrationService(
-        BotRegistrationResult(identity=_identity(is_new=True), is_new=True)
-    )
+    return FakeBotRegistrationService(BotRegistrationResult(identity=_identity(), is_new=True))
 
 
 @pytest.fixture
@@ -97,7 +95,9 @@ async def test_register_new_user_returns_is_new_true(
     )
 
     assert response.status_code == 200
+    assert "set-cookie" not in response.headers
     payload = response.json()
+    assert set(payload) == {"is_new", "user"}
     assert payload["is_new"] is True
     assert payload["user"]["timezone"] == "UTC"
     assert payload["user"]["telegram_profile"]["telegram_id"] == TELEGRAM_ID
@@ -147,19 +147,40 @@ async def test_is_bot_true_is_rejected(
     assert fake_registration_service.calls == []
 
 
-async def test_telegram_id_in_body_is_rejected(
+@pytest.mark.parametrize(
+    ("body_field", "value"),
+    [
+        ("telegram_id", 999),
+        ("timezone", "Europe/Moscow"),
+        ("bot_api_version", "9.4"),
+    ],
+)
+async def test_forbidden_body_field_is_rejected(
     registration_client: AsyncClient,
     fake_registration_service: FakeBotRegistrationService,
+    body_field: str,
+    value: object,
 ) -> None:
     """Reject identity fields that are not part of the signed request body."""
     response = await registration_client.post(
         "/api/v1/bot/registrations",
-        json={"first_name": "Иван", "telegram_id": 999},
+        json={"first_name": "Иван", body_field: value},
     )
 
     assert response.status_code == 422
     assert response.json()["code"] == "validation_error"
     assert fake_registration_service.calls == []
+
+
+async def test_empty_first_name_is_rejected(registration_client: AsyncClient) -> None:
+    """Reject a profile with an empty first name."""
+    response = await registration_client.post(
+        "/api/v1/bot/registrations",
+        json={"first_name": ""},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
 
 
 async def test_first_name_is_required(registration_client: AsyncClient) -> None:

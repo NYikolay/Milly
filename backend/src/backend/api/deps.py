@@ -550,6 +550,7 @@ async def get_bot_principal(request: Request) -> BotPrincipal:
         UnauthorizedError: If no bot headers are present.
         BotAuthenticationError: If the headers are partial or invalid.
         AuthNotConfiguredError: If the verifier is not configured.
+        ServiceUnavailableError: If the replay store is unreachable.
 
     Notes:
         - Missing headers are checked before the verifier so an unauthenticated
@@ -572,7 +573,37 @@ BotPrincipalDep = Annotated[BotPrincipal, Depends(get_bot_principal)]
 
 
 async def _principal_from_bot(request: Request, service: AuthService) -> RequestPrincipal:
-    """Verify bot headers and resolve the linked application user."""
+    """
+    Verify bot headers and resolve the linked application user.
+
+    Purpose:
+        Turn a signed bot request into the uniform ``RequestPrincipal`` used by
+        protected routes that require an existing application user.
+
+    Args:
+        request: Incoming request carrying the bot verifier and the signed
+            method, path, query, body, and headers.
+        service: Authentication service used to resolve the Telegram identity
+            to an application user.
+
+    Returns:
+        RequestPrincipal: Resolved user identity with ``auth_method`` set to
+            ``"bot_hmac"``.
+
+    Raises:
+        AuthNotConfiguredError: If no bot request verifier is configured.
+        BotAuthenticationError: If the headers are malformed, the signature is
+            invalid, stale, or replayed, or the Telegram identity has no user.
+        ServiceUnavailableError: If the replay store is unreachable.
+
+    Notes:
+        - Delegates signature, nonce, and timestamp checks to
+          ``_verify_bot_principal``.
+        - Rejects unknown Telegram identities instead of creating a user.
+        - Binds ``auth_method``, ``telegram_id``, and ``user_id`` to the
+          structlog context for downstream logs.
+        - Propagates every error from the verifier and the user lookup.
+    """
     principal = await _verify_bot_principal(request)
     user = await service.get_user_by_telegram_id(principal.telegram_id)
     if user is None:

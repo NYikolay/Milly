@@ -13,6 +13,7 @@ _REGISTRATION_ERRORS = {
         "The signed bot headers are missing, partial, invalid, stale, or replayed."
     ),
     ErrorCode.AUTH_NOT_CONFIGURED: "The bot HMAC secret is not configured.",
+    ErrorCode.SERVICE_UNAVAILABLE: "The bot nonce store is unavailable.",
 }
 
 
@@ -47,6 +48,8 @@ async def register_telegram_user(
             invalid.
         AuthNotConfiguredError (HTTP 503): If the bot HMAC secret is not
             configured.
+        ServiceUnavailableError (HTTP 503): If the bot nonce store is
+            unavailable.
 
     Notes:
         - The response is ``200`` for both new and existing users.

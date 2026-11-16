@@ -79,6 +79,7 @@ curl -fsS http://localhost:8000/openapi.json -o openapi.json
 | `auth-logout` | `POST /api/v1/auth/logout` |
 | `auth-read_current_user` | `GET /api/v1/auth/me` |
 | `auth-update_timezone` | `PATCH /api/v1/auth/me/timezone` |
+| `bot-register_telegram_user` | `POST /api/v1/bot/registrations` |
 | `color-palette-read_color_palette` | `GET /api/v1/color-palette` |
 | `projects-list_projects` | `GET /api/v1/projects` |
 | `projects-create_project` | `POST /api/v1/projects` |
@@ -565,6 +566,7 @@ POST /api/v1/auth/telegram ──► access_token (в память) + refresh co
 | `401` | `unauthorized` | HMAC-заголовки отсутствуют, неполные, неверные, просроченные или повторные |
 | `422` | `validation_error` | невалидное тело, `is_bot=true` или лишние поля |
 | `503` | `auth_not_configured` | `BOT_HMAC_SECRET` не настроен |
+| `503` | `service_unavailable` | недоступен nonce-store (Redis) |
 | `500` | `internal_error` | непредвиденная ошибка |
 
 ### 5.4. `POST /api/v1/auth/refresh`

@@ -81,34 +81,29 @@ class BotRegistrationService:
         await self._repository.acquire_telegram_lock(telegram_id)
         identity = await self._repository.get_identity_by_telegram_id(telegram_id)
         if identity is not None:
-            logger.info(
-                "bot.registration.completed",
-                telegram_id=telegram_id,
-                user_id=identity.user.id,
-                is_new=False,
+            result = BotRegistrationResult(identity=identity, is_new=False)
+        else:
+            data = TelegramUser(
+                id=telegram_id,
+                first_name=first_name,
+                last_name=last_name,
+                username=username,
+                language_code=language_code,
+                is_premium=is_premium,
+                is_bot=is_bot,
+                added_to_attachment_menu=added_to_attachment_menu,
+                allows_write_to_pm=allows_write_to_pm,
+                photo_url=photo_url,
             )
-            return BotRegistrationResult(identity=identity, is_new=False)
-
-        data = TelegramUser(
-            id=telegram_id,
-            first_name=first_name,
-            last_name=last_name,
-            username=username,
-            language_code=language_code,
-            is_premium=is_premium,
-            is_bot=is_bot,
-            added_to_attachment_menu=added_to_attachment_menu,
-            allows_write_to_pm=allows_write_to_pm,
-            photo_url=photo_url,
-        )
-        identity = await self._repository.create_user_with_profile(
-            data,
-            bot_api_version=None,
-        )
+            identity = await self._repository.create_user_with_profile(
+                data,
+                bot_api_version=None,
+            )
+            result = BotRegistrationResult(identity=identity, is_new=True)
         logger.info(
             "bot.registration.completed",
             telegram_id=telegram_id,
-            user_id=identity.user.id,
-            is_new=True,
+            user_id=result.identity.user.id,
+            is_new=result.is_new,
         )
-        return BotRegistrationResult(identity=identity, is_new=True)
+        return result

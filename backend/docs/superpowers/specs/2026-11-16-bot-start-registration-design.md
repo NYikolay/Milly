@@ -1,7 +1,7 @@
 # Регистрация пользователя из внешнего Telegram-бота (SDD Specification)
 
 - Дата: 2026-11-16
-- Статус: draft for approval
+- Статус: implemented
 - Область: `backend/`; контракт для `bot/`
 - Потребитель контракта: внешний Telegram-бот Milly
 - Связанные документы:
@@ -225,6 +225,7 @@ X-Bot-Signature: v1=<64 hex>
 | `401` | `unauthorized` | нет/частичные/неверные/просроченные/повторные HMAC-заголовки |
 | `422` | `validation_error` | невалидное тело, `is_bot=true`, лишние поля |
 | `503` | `auth_not_configured` | `BOT_HMAC_SECRET` не настроен |
+| `503` | `service_unavailable` | недоступен Redis nonce-store |
 | `500` | `internal_error` | непредвиденная ошибка |
 
 Все ошибки проходят через общий конверт и `document_errors`. Новые коды
