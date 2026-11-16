@@ -30,6 +30,7 @@ async def run_polling(settings: Settings) -> None:
     """
     bot = create_bot(settings)
     dispatcher = create_dispatcher(settings)
+    dispatcher["bot"] = bot
 
     try:
         await dispatcher.start_polling(

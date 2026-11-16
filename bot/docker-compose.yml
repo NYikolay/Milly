@@ -2,6 +2,15 @@ services:
   bot:
     build:
       context: .
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./src
+          target: /app/src
+        - action: rebuild
+          path: ./pyproject.toml
+        - action: rebuild
+          path: ./poetry.lock
     environment:
       REDIS_URL: redis://redis:6379/0
     env_file:

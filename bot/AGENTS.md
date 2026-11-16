@@ -19,10 +19,10 @@ poetry install
 .venv/bin/python -m src
 .venv/bin/python -m pytest
 pre-commit run --all-files
-docker compose up --build
+docker compose watch   # dev: бот в Docker, перезапуск при правках src/
 ```
 
-Для локального запуска нужен Redis на `REDIS_URL` (по умолчанию `redis://localhost:6379/0`); поднять только его — `docker compose up -d redis`.
+Для локального запуска нужен Redis на `REDIS_URL` (по умолчанию `redis://localhost:6379/0`); поднять только его — `docker compose up -d redis`. Правки `.env` подхватываются только после `docker compose up -d --force-recreate bot`.
 
 ## 2. Структура
 
@@ -102,8 +102,9 @@ docker-compose.yml
 
 ## 6. Docker
 
-- `Dockerfile` multi-stage: builder ставит Poetry 2.5.1 и зависимости (`--only main --no-root`) в `/app/.venv`; runtime копирует venv и `src`, работает non-root (`bot`), `PYTHONPATH=/app`, `EXPOSE 8080`, `CMD ["python", "-m", "src"]`. Тесты и `.env` в образ не попадают.
+- `Dockerfile` multi-stage: builder ставит Poetry 2.5.1 и зависимости (`--only main --no-root`) в `/app/.venv`; runtime копирует venv и `src` (`--chown=bot:bot`, чтобы watch мог удалять/переименовывать файлы), работает non-root (`bot`), `PYTHONPATH=/app`, `EXPOSE 8080`, `CMD ["python", "-m", "src"]`. Тесты и `.env` в образ не попадают.
 - `docker-compose.yml`: сервисы `bot` и `redis` (`redis:8-alpine`, AOF, named volume `redis-data`, healthcheck `redis-cli ping`).
+- `bot.develop.watch` для `docker compose watch`: `sync+restart` для `./src` (правки кода перезапускают бота без пересборки), `rebuild` для `pyproject.toml`/`poetry.lock`. Обычный `docker compose up` watch не активирует.
 - `bot` читает `.env`, получает `REDIS_URL=redis://redis:6379/0` и ждёт healthy Redis (`depends_on: condition: service_healthy`).
 - Наружу проброшены `${WEBHOOK_PORT:-8080}` у бота и `127.0.0.1:6379` у Redis.
 - Healthcheck бота проверяет `/health` только при `ENVIRONMENT=production`; в local команда просто завершается успешно.

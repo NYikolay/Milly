@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     webhook_host: str = "0.0.0.0"
     webhook_port: int = 8080
     drop_pending_updates: bool = False
+    web_app_url: str
 
     redis_url: SecretStr = SecretStr("redis://localhost:6379/0")
 

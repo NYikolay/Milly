@@ -26,7 +26,7 @@ RUN groupadd --system bot && useradd --system --gid bot bot
 WORKDIR /app
 
 COPY --from=builder /app/.venv /app/.venv
-COPY --from=builder /app/src ./src
+COPY --from=builder --chown=bot:bot /app/src ./src
 
 USER bot
 

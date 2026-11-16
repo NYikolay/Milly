@@ -96,6 +96,7 @@ def run_webhook(settings: Settings) -> None:
 
     bot = create_bot(settings)
     dispatcher = create_dispatcher(settings)
+    dispatcher["bot"] = bot
 
     app = create_web_app(bot=bot, dispatcher=dispatcher, settings=settings)
     logger.info(
