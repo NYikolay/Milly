@@ -8,11 +8,11 @@ import {
   createDefaultSearchFilters,
   filterTasksForDisplay,
   formatProjectsFound,
-  normalizeFilterDate,
+  isDateFilterActive,
   pruneMissingIds,
   RECURRENCE_FILTER_OPTIONS,
-  resolveFilterDate,
   searchFiltersFingerprint,
+  SEARCH_PAGE_SIZE,
   toggleOptionalValue,
   toggleSelection,
 } from "./search-filters";
@@ -60,42 +60,50 @@ describe("search filters model", () => {
     });
   });
 
-  it("resolves and normalizes the filter date", () => {
-    expect(resolveFilterDate(createDefaultSearchFilters(), TODAY)).toBe(TODAY);
-    expect(normalizeFilterDate(TODAY, TODAY)).toBeNull();
-    expect(normalizeFilterDate("2026-11-09", TODAY)).toBe("2026-11-09");
-  });
+  it("omits date by default and uses the search page size", () => {
+    const query = buildSearchTaskListQuery(
+      { ...createDefaultSearchFilters(), projectIds: [2], priorities: ["neither"], status: "open" },
+      "  ",
+    );
 
-  it("builds the server query with resolved date and limit", () => {
-    expect(
-      buildSearchTaskListQuery(
-        { ...createDefaultSearchFilters(), projectIds: [2], priorities: ["neither"], status: "open" },
-        TODAY,
-        "  ",
-      ),
-    ).toEqual({
-      date: TODAY,
+    expect(query).toEqual({
       project_ids: [2],
       priorities: ["neither"],
       status: "open",
       recurrence: "all",
-      limit: 100,
+      limit: 30,
       q: undefined,
     });
+    expect(query).not.toHaveProperty("date");
+    expect(SEARCH_PAGE_SIZE).toBe(30);
+  });
+
+  it("sends a concrete date including today", () => {
+    expect(
+      buildSearchTaskListQuery(
+        { ...createDefaultSearchFilters(), date: TODAY },
+        "",
+      ).date,
+    ).toBe(TODAY);
+  });
+
+  it("treats null date as all days and a concrete date as active", () => {
+    expect(isDateFilterActive(createDefaultSearchFilters())).toBe(false);
+    expect(
+      isDateFilterActive({ ...createDefaultSearchFilters(), date: TODAY }),
+    ).toBe(true);
   });
 
   it("builds the server query with recurring and one-off recurrence", () => {
     expect(
       buildSearchTaskListQuery(
         { ...createDefaultSearchFilters(), recurrence: "recurring" },
-        TODAY,
         "",
       ).recurrence,
     ).toBe("recurring");
     expect(
       buildSearchTaskListQuery(
         { ...createDefaultSearchFilters(), recurrence: "one_off" },
-        TODAY,
         "",
       ).recurrence,
     ).toBe("one_off");

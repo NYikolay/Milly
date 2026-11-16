@@ -8,6 +8,7 @@ import {
   formatMonthTitle,
   formatNumericDate,
   formatScheduleDate,
+  formatSearchDayLabel,
   formatZonedDate,
   formatZonedDateTime,
   formatZonedTime,
@@ -255,6 +256,19 @@ describe("formatScheduleDate", () => {
   it("formats the date as a capitalized weekday, day, short month and year", () => {
     expect(formatScheduleDate("2026-11-13")).toBe(
       "Пятница, 13 нояб. 2026 г.",
+    );
+  });
+});
+
+describe("formatSearchDayLabel", () => {
+  it("labels today, tomorrow and other days", () => {
+    expect(formatSearchDayLabel("2026-11-16", "2026-11-16")).toBe("Сегодня");
+    expect(formatSearchDayLabel("2026-11-17", "2026-11-16")).toBe("Завтра");
+    expect(formatSearchDayLabel("2026-11-18", "2026-11-16")).toBe(
+      "18.11.2026",
+    );
+    expect(formatSearchDayLabel("2026-11-15", "2026-11-16")).toBe(
+      "15.11.2026",
     );
   });
 });

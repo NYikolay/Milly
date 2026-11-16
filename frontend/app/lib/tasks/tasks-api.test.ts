@@ -97,6 +97,16 @@ describe("tasks list API", () => {
     });
   });
 
+  it("serializes limit and cursor", async () => {
+    apiRequestMock.mockResolvedValue({ items: [], next_cursor: null });
+
+    await fetchTasks({ limit: 30, cursor: "abc" });
+
+    expect(apiRequestMock).toHaveBeenCalledWith("/tasks?limit=30&cursor=abc", {
+      signal: undefined,
+    });
+  });
+
   it("fetches today progress", async () => {
     apiRequestMock.mockResolvedValue({
       total: 5,

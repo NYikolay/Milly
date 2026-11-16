@@ -8,10 +8,12 @@ import {
 } from "~/components/ui/bottom-sheet";
 import { formatNumericDate } from "~/lib/tasks/date-time";
 
+import { FilterOptionRow } from "./filter-option-row";
+
 export interface DateFilterStepProps {
   today: string;
-  initialDate: string;
-  onApply: (date: string) => void;
+  initialDate: string | null;
+  onApply: (date: string | null) => void;
 }
 
 export function DateFilterStep({
@@ -19,17 +21,28 @@ export function DateFilterStep({
   initialDate,
   onApply,
 }: DateFilterStepProps): ReactElement {
-  const [selectedDate, setSelectedDate] = useState(initialDate);
+  const [selectedDate, setSelectedDate] = useState<string | null>(initialDate);
 
   return (
     <div className="flex flex-1 flex-col">
+      <div aria-label="Дата" className="flex flex-col" role="radiogroup">
+        <FilterOptionRow
+          label="Все дни"
+          onClick={() => setSelectedDate(null)}
+          role="radio"
+          selected={selectedDate === null}
+          showSeparator
+        />
+      </div>
       <Calendar
-        value={selectedDate}
+        value={selectedDate ?? today}
         today={today}
         onSelect={setSelectedDate}
       />
       <p className="mt-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
-        Показать все задачи на {formatNumericDate(selectedDate)}
+        {selectedDate === null
+          ? "Показать задачи за все дни"
+          : `Показать все задачи на ${formatNumericDate(selectedDate)}`}
       </p>
       <BottomSheetFooter>
         <BottomSheetPrimaryAction onClick={() => onApply(selectedDate)}>

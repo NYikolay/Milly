@@ -276,6 +276,18 @@ export function formatAllDayChip(
   return `На ${formatNumericDate(date)}`;
 }
 
+export function formatSearchDayLabel(date: string, today: string): string {
+  if (date === today) {
+    return "Сегодня";
+  }
+
+  if (date === addDays(today, 1)) {
+    return "Завтра";
+  }
+
+  return formatNumericDate(date);
+}
+
 export function formatDeadlineChip(
   iso: string,
   timeZone: string,

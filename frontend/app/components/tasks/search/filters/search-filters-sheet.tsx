@@ -12,7 +12,6 @@ import type {
   SearchTaskFilters,
 } from "~/lib/tasks/search-filters";
 import {
-  normalizeFilterDate,
   RECURRENCE_FILTER_OPTIONS,
   STATUS_FILTER_OPTIONS,
 } from "~/lib/tasks/search-filters";
@@ -149,10 +148,8 @@ export function SearchFiltersSheet({
     case "date":
       content = (
         <DateFilterStep
-          initialDate={state.draft.date ?? today}
-          onApply={(date) =>
-            onApplyStep({ date: normalizeFilterDate(date, today) })
-          }
+          initialDate={state.draft.date}
+          onApply={(date) => onApplyStep({ date })}
           today={today}
         />
       );

@@ -118,6 +118,20 @@
   по `taskKey` с fallback на `(series_id, occurrence_on)`; снятие
   завершения виртуального невозможно до материализации. `onSettled`
   инвалидирует `["tasks"]` и `["projects"]`.
+- Поиск и infinite-запрос — локальный паттерн `app/hooks/use-search-tasks.ts`:
+  `useInfiniteQuery` с `initialPageParam: null`, `getNextPageParam`
+  (`lastPage.next_cursor ?? undefined`), `placeholderData: keepPreviousData`
+  и ключом `searchTasksQueryKey` (`filters.date ?? "all"`, таймзона, текст,
+  fingerprint); размер страницы — `SEARCH_PAGE_SIZE = 30`. `fetchNextPage`
+  вызывать только через `shouldLoadNextPage` (`hasNextPage &&
+  !isFetchingNextPage && !isFetchNextPageError && !isPlaceholderData`).
+  Исключение — кнопка «Повторить» в ошибке следующей страницы вызывает
+  `fetchNextPage` напрямую: при `isFetchNextPageError` `shouldLoadNextPage`
+  возвращает `false`. `isPlaceholderData` блокирует курсор старого запроса. Страницы
+  склеиваются (`flattenSearchTasks`), страничные оптимистичные адаптеры
+  завершения обходят все страницы (`findSearchTask`,
+  `applySearchTaskCompletionToPages`, `replaceSearchTaskInPages`). Паттерн
+  локализован в поиске и не выносится в глобальный провайдер.
 - Поиск — `TaskListQuery.recurrence: "all"|"recurring"|"one_off"` и
   `repeat_period` (только клиент, без UI); `SearchRecurrenceFilter` и
   `searchFiltersFingerprint` используют новые значения, старые

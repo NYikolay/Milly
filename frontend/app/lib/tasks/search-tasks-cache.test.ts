@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import { createDefaultSearchFilters } from "./search-filters";
 import {
-  applySearchTaskCompletion,
+  applySearchTaskCompletionToPages,
+  findSearchTask,
+  flattenSearchTasks,
+  replaceSearchTaskInPages,
   searchTasksQueryKey,
+  type SearchTasksData,
 } from "./search-tasks-cache";
 import type { TaskTarget } from "./task-target";
-import type { TaskListResponse, TaskResponse } from "./types";
+import type { TaskResponse } from "./types";
 
 function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   return {
@@ -37,24 +41,32 @@ function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
   };
 }
 
-function data(): TaskListResponse {
+function data(): SearchTasksData {
   return {
-    items: [
-      task({ id: 1 }),
-      task({ id: 2, completed_at: "2026-11-06T09:00:00.000Z" }),
+    pages: [
+      { items: [task({ id: 1 })], next_cursor: "p2" },
+      { items: [task({ id: 2 })], next_cursor: null },
     ],
-    next_cursor: "next-page",
+    pageParams: [null, "p2"],
   };
 }
 
-function virtualData(): TaskListResponse {
-  return {
-    items: [
-      task({ id: null, series_id: 7, occurrence_on: "2026-11-06" }),
-      task({ id: 2 }),
-    ],
-    next_cursor: "next-page",
-  };
+function virtualTask(): TaskResponse {
+  return task({
+    id: null,
+    series_id: 7,
+    occurrence_on: "2026-11-06",
+    is_virtual: true,
+  });
+}
+
+function persistedOccurrence(): TaskResponse {
+  return task({
+    id: 42,
+    series_id: 7,
+    occurrence_on: "2026-11-06",
+    is_exception: true,
+  });
 }
 
 const TODAY = "2026-11-08";
@@ -116,55 +128,122 @@ describe("searchTasksQueryKey", () => {
   });
 });
 
-describe("applySearchTaskCompletion", () => {
-  it("completes a persisted task and preserves the cursor", () => {
-    const next = applySearchTaskCompletion(
-      data(),
-      { kind: "task", taskId: 1 },
-      "2026-11-06T10:00:00.000Z",
+describe("flattenSearchTasks", () => {
+  it("flattens all pages in order", () => {
+    expect(flattenSearchTasks(data()).map((item) => item.id)).toEqual([1, 2]);
+    expect(flattenSearchTasks(undefined)).toEqual([]);
+  });
+});
+
+describe("findSearchTask", () => {
+  it("finds a task on a later page", () => {
+    expect(findSearchTask(data(), { kind: "task", taskId: 2 })?.id).toBe(2);
+  });
+});
+
+describe("applySearchTaskCompletionToPages", () => {
+  it("updates only the matching page and preserves page params and cursors", () => {
+    const source = data();
+    const next = applySearchTaskCompletionToPages(
+      source,
+      { kind: "task", taskId: 2 },
+      "2026-11-16T10:00:00.000Z",
     );
 
-    expect(next?.items[0].completed_at).toBe("2026-11-06T10:00:00.000Z");
-    expect(next?.items[0].updated_at).toBe("2026-11-06T10:00:00.000Z");
-    expect(next?.items[1].completed_at).toBe("2026-11-06T09:00:00.000Z");
-    expect(next?.next_cursor).toBe("next-page");
+    expect(next?.pages[0]).toBe(source.pages[0]);
+    expect(next?.pages[1].next_cursor).toBeNull();
+    expect(next?.pageParams).toEqual([null, "p2"]);
+    expect(next?.pages[1].items[0].completed_at).toBe(
+      "2026-11-16T10:00:00.000Z",
+    );
+    expect(next?.pages[1].items[0].updated_at).toBe(
+      "2026-11-16T10:00:00.000Z",
+    );
   });
 
   it("uncompletes a persisted task", () => {
+    const source: SearchTasksData = {
+      pages: [
+        {
+          items: [task({ id: 2, completed_at: "2026-11-06T09:00:00.000Z" })],
+          next_cursor: null,
+        },
+      ],
+      pageParams: [null],
+    };
+
     expect(
-      applySearchTaskCompletion(data(), { kind: "task", taskId: 2 }, null)
-        ?.items[1].completed_at,
+      applySearchTaskCompletionToPages(
+        source,
+        { kind: "task", taskId: 2 },
+        null,
+      )?.pages[0].items[0].completed_at,
     ).toBeNull();
   });
 
   it("completes a virtual occurrence without changing identity", () => {
-    const next = applySearchTaskCompletion(
-      virtualData(),
+    const source: SearchTasksData = {
+      pages: [{ items: [virtualTask()], next_cursor: null }],
+      pageParams: [null],
+    };
+
+    const next = applySearchTaskCompletionToPages(
+      source,
       OCCURRENCE_TARGET,
       "2026-11-06T10:00:00.000Z",
     );
 
-    expect(next?.items[0].id).toBeNull();
-    expect(next?.items[0].completed_at).toBe("2026-11-06T10:00:00.000Z");
-    expect(next?.items[1].completed_at).toBeNull();
-    expect(next?.next_cursor).toBe("next-page");
+    expect(next?.pages[0].items[0].id).toBeNull();
+    expect(next?.pages[0].items[0].completed_at).toBe(
+      "2026-11-06T10:00:00.000Z",
+    );
   });
 
-  it("returns the same data for unknown tasks and no-op transitions", () => {
-    const unchanged = data();
+  it("returns the same data when the task is absent or unchanged", () => {
+    const source = data();
 
     expect(
-      applySearchTaskCompletion(unchanged, { kind: "task", taskId: 99 }, null),
-    ).toBe(unchanged);
+      applySearchTaskCompletionToPages(
+        source,
+        { kind: "task", taskId: 99 },
+        null,
+      ),
+    ).toBe(source);
     expect(
-      applySearchTaskCompletion(unchanged, { kind: "task", taskId: 1 }, null),
-    ).toBe(unchanged);
+      applySearchTaskCompletionToPages(source, { kind: "task", taskId: 1 }, null),
+    ).toBe(source);
     expect(
-      applySearchTaskCompletion(
+      applySearchTaskCompletionToPages(
         undefined,
         { kind: "task", taskId: 1 },
         null,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("replaceSearchTaskInPages", () => {
+  it("replaces a virtual occurrence with its persisted version across pages", () => {
+    const source: SearchTasksData = {
+      pages: [
+        { items: [task({ id: 1 }), virtualTask()], next_cursor: "p2" },
+        { items: [task({ id: 2 })], next_cursor: null },
+      ],
+      pageParams: [null, "p2"],
+    };
+
+    const next = replaceSearchTaskInPages(source, persistedOccurrence());
+
+    expect(next?.pages[0].items[1].id).toBe(42);
+    expect(next?.pages[0].next_cursor).toBe("p2");
+    expect(next?.pages[1]).toBe(source.pages[1]);
+    expect(next?.pageParams).toEqual([null, "p2"]);
+  });
+
+  it("returns the same data when no page changes", () => {
+    const source = data();
+
+    expect(replaceSearchTaskInPages(source, task({ id: 99 }))).toBe(source);
+    expect(replaceSearchTaskInPages(undefined, task({ id: 99 }))).toBeUndefined();
   });
 });

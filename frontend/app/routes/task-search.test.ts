@@ -8,8 +8,59 @@ interface RouteTask {
   id: number | null;
   series_id: number | null;
   occurrence_on?: string;
+  due_date: string;
   due_at: string;
   completed_at: string | null;
+}
+
+interface SearchItem {
+  id: number | null;
+  series_id: number | null;
+  due_date: string;
+  due_at: string;
+  completed_at: string | null;
+  title: string;
+  labels: { id: number; name: string }[];
+}
+
+interface SearchPage {
+  items: SearchItem[];
+  next_cursor: string | null;
+}
+
+interface SearchResultState {
+  data:
+    | {
+        pages: SearchPage[];
+        pageParams: (string | null)[];
+      }
+    | undefined;
+  isPending: boolean;
+  isError: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  isPlaceholderData: boolean;
+  hasNextPage: boolean;
+  fetchNextPage: () => void;
+  refetch: () => void;
+}
+
+interface SearchResultsCapture {
+  today: string;
+  groups: { date: string; tasks: SearchItem[] }[];
+  expandedDates: ReadonlySet<string>;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  isPlaceholderData: boolean;
+  canLoadMore: boolean;
+  completionError: string | null;
+  pendingTaskKey: string | null;
+  onLoadMore: () => void;
+  onRetryNextPage: () => void;
+  onToggleDay: (date: string) => void;
+  onToggleTask: (task: RouteTask, nextCompleted: boolean) => void;
+  onOpenTask: (task: RouteTask) => void;
 }
 
 interface ToggleVariables {
@@ -23,24 +74,13 @@ const taskToasts = vi.hoisted(() => ({
 
 vi.mock("~/lib/tasks/task-toasts", () => taskToasts);
 
+const telegramHaptics = vi.hoisted(() => ({
+  selection: vi.fn(),
+  impact: vi.fn(),
+}));
+
 const routeState = vi.hoisted(() => ({
-  search: undefined as
-    | {
-        isPending: boolean;
-        data:
-          | {
-              items: {
-                id: number | null;
-                title: string;
-                completed_at: string | null;
-                labels: { id: number; name: string }[];
-              }[];
-              next_cursor: string | null;
-            }
-          | undefined;
-        refetch: () => void;
-      }
-    | undefined,
+  search: undefined as SearchResultState | undefined,
   toggle: {
     isPending: false,
     isError: false,
@@ -54,6 +94,7 @@ const routeState = vi.hoisted(() => ({
   },
   navigate: vi.fn(),
   pendingTaskKey: undefined as string | null | undefined,
+  searchResults: undefined as SearchResultsCapture | undefined,
   onOpenTask: undefined as ((task: RouteTask) => void) | undefined,
   onToggleTask: undefined as
     | ((task: RouteTask, nextCompleted: boolean) => void)
@@ -103,10 +144,7 @@ vi.mock("~/providers/auth-provider", () => ({
 
 vi.mock("~/providers/telegram-provider", () => ({
   useTelegram: () => ({
-    haptics: {
-      selection: () => undefined,
-      impact: () => undefined,
-    },
+    haptics: telegramHaptics,
   }),
 }));
 
@@ -129,33 +167,40 @@ vi.mock("~/components/tasks/search/filters/search-filters-sheet", () => ({
     createElement("div", null, `SHEET:${state.step ?? "none"}`),
 }));
 
-vi.mock("~/components/tasks/search/search-results", () => ({
-  SearchResults: ({
-    date,
-    tasks,
-    completionError,
-    onOpenTask,
-    onToggleTask,
-    pendingTaskKey,
-  }: {
-    date: string;
-    tasks: { title: string }[];
-    completionError: string | null;
-    onOpenTask: (task: RouteTask) => void;
-    onToggleTask: (task: RouteTask, nextCompleted: boolean) => void;
-    pendingTaskKey: string | null;
-  }) => {
-    routeState.onOpenTask = onOpenTask;
-    routeState.onToggleTask = onToggleTask;
-    routeState.pendingTaskKey = pendingTaskKey;
+vi.mock(
+  "~/components/tasks/search/search-results",
+  async (): Promise<{
+    SearchResults: (props: SearchResultsCapture) => unknown;
+  }> => {
+    const { formatSearchDayLabel } = await import("~/lib/tasks/date-time");
 
-    return createElement(
-      "div",
-      null,
-      `RESULTS:${date}:${tasks.map((task) => task.title).join(",")}:${completionError ?? ""}`,
-    );
+    return {
+      SearchResults: (props: SearchResultsCapture) => {
+        routeState.searchResults = props;
+        routeState.onOpenTask = props.onOpenTask;
+        routeState.onToggleTask = props.onToggleTask;
+        routeState.pendingTaskKey = props.pendingTaskKey;
+
+        return createElement(
+          "div",
+          null,
+          props.groups.map((group) =>
+            createElement(
+              "section",
+              { key: group.date },
+              `${formatSearchDayLabel(group.date, props.today)}:${group.tasks
+                .map((task) => task.title)
+                .join(",")}`,
+            ),
+          ),
+          props.completionError
+            ? createElement("p", null, props.completionError)
+            : null,
+        );
+      },
+    };
   },
-}));
+);
 
 vi.mock("~/components/tasks/search/search-tasks-skeleton", () => ({
   SearchTasksSkeleton: () => createElement("div", null, "SKELETON"),
@@ -175,9 +220,8 @@ vi.mock("~/components/home/bottom-navigation-dock", () => ({
 
 import { formatZonedToday } from "~/lib/tasks/date-time";
 import { createDefaultSearchFilters } from "~/lib/tasks/search-filters";
-import type { TaskListResponse } from "~/lib/tasks/types";
 
-import TaskSearch, { loader, resolveSearchResults } from "./task-search";
+import TaskSearch, { loader } from "./task-search";
 
 function render(activeFilterPreview = false): string {
   return renderToStaticMarkup(
@@ -187,8 +231,12 @@ function render(activeFilterPreview = false): string {
   );
 }
 
+function dayOffset(days: number): string {
+  return formatZonedToday(new Date(Date.now() + days * 86_400_000), "UTC");
+}
+
 function currentToday(): string {
-  return formatZonedToday(new Date(), "UTC");
+  return dayOffset(0);
 }
 
 interface FilterBarProps {
@@ -213,6 +261,7 @@ function task(overrides: Partial<RouteTask> = {}): RouteTask {
   return {
     id: 7,
     series_id: null,
+    due_date: currentToday(),
     due_at: "2026-11-07T08:00:00.000Z",
     completed_at: "2026-11-07T09:00:00.000Z",
     ...overrides,
@@ -229,25 +278,57 @@ function virtualTask(overrides: Partial<RouteTask> = {}): RouteTask {
   });
 }
 
+function searchItem(overrides: Partial<SearchItem> = {}): SearchItem {
+  return {
+    id: 1,
+    series_id: null,
+    due_date: currentToday(),
+    due_at: "2026-11-08T13:00:00.000Z",
+    completed_at: null,
+    title: "Плановая задача",
+    labels: [],
+    ...overrides,
+  };
+}
+
+function defaultSearchState(): SearchResultState {
+  return {
+    data: {
+      pages: [
+        {
+          items: [searchItem()],
+          next_cursor: "p2",
+        },
+        {
+          items: [
+            searchItem({
+              id: 2,
+              title: "Завтрашняя задача",
+              due_date: dayOffset(1),
+              due_at: "2026-11-09T13:00:00.000Z",
+            }),
+          ],
+          next_cursor: null,
+        },
+      ],
+      pageParams: [null, "p2"],
+    },
+    isPending: false,
+    isError: false,
+    isFetchingNextPage: false,
+    isFetchNextPageError: false,
+    isPlaceholderData: false,
+    hasNextPage: true,
+    fetchNextPage: vi.fn(),
+    refetch: vi.fn(),
+  };
+}
+
 describe("TaskSearch route", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-08T12:00:00Z"));
-    routeState.search = {
-      isPending: false,
-      data: {
-        items: [
-          {
-            id: 1,
-            title: "Плановая задача",
-            completed_at: null,
-            labels: [],
-          },
-        ],
-        next_cursor: null,
-      },
-      refetch: () => undefined,
-    };
+    routeState.search = defaultSearchState();
     routeState.toggle.isPending = false;
     routeState.toggle.isError = false;
     routeState.toggle.variables = undefined;
@@ -257,9 +338,12 @@ describe("TaskSearch route", () => {
     routeState.hookArgs.toggle = undefined;
     routeState.navigate.mockClear();
     routeState.pendingTaskKey = undefined;
+    routeState.searchResults = undefined;
     routeState.onOpenTask = undefined;
     routeState.onToggleTask = undefined;
     taskToasts.showTaskPastDueToast.mockClear();
+    telegramHaptics.selection.mockClear();
+    telegramHaptics.impact.mockClear();
   });
 
   afterEach(() => {
@@ -267,12 +351,12 @@ describe("TaskSearch route", () => {
   });
 
   it("renders the search composition with default filters", () => {
-    const today = currentToday();
     const html = render();
 
     expect(html).toContain("SEGMENTS:search");
     expect(html).toContain("HEADER");
-    expect(html).toContain(`RESULTS:${today}:Плановая задача:`);
+    expect(html).toContain("Сегодня:Плановая задача");
+    expect(html).toContain("Завтра:Завтрашняя задача");
     expect(getFilterBarProps(html)).toEqual({
       activeFilterCount: 0,
       activeDate: false,
@@ -281,24 +365,82 @@ describe("TaskSearch route", () => {
       activeRecurrence: false,
     });
     expect(html).toContain("SHEET:none");
-    expect(routeState.hookArgs.search?.slice(0, 3)).toEqual([
+    expect(routeState.hookArgs.search).toEqual([
       "UTC",
-      today,
       "",
+      createDefaultSearchFilters(),
     ]);
-    expect(routeState.hookArgs.search?.[3]).toEqual(
+    expect(routeState.hookArgs.toggle).toEqual([
+      "UTC",
+      "",
       createDefaultSearchFilters(),
-    );
-    expect(routeState.hookArgs.toggle?.[3]).toEqual(
-      createDefaultSearchFilters(),
-    );
+    ]);
+  });
+
+  it("flattens pages and groups by day", () => {
+    const html = render();
+
+    expect(html).toContain("Сегодня");
+    expect(html).toContain("Завтра");
+    expect(html.indexOf("Сегодня")).toBeLessThan(html.indexOf("Завтра"));
+  });
+
+  it("toggles a day and calls selection haptic", () => {
+    render();
+    expect(routeState.searchResults?.expandedDates.size).toBe(0);
+
+    routeState.searchResults?.onToggleDay(currentToday());
+    routeState.searchResults?.onToggleDay(currentToday());
+
+    expect(telegramHaptics.selection).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks next-page loading while placeholder data is shown", () => {
+    routeState.search = {
+      ...defaultSearchState(),
+      isPlaceholderData: true,
+    };
+
+    render();
+
+    expect(routeState.searchResults?.canLoadMore).toBe(false);
+    expect(routeState.searchResults?.isPlaceholderData).toBe(true);
+  });
+
+  it("uses fetchNextPage for next-page retry", () => {
+    render();
+    routeState.searchResults?.onRetryNextPage();
+
+    expect(routeState.search?.fetchNextPage).toHaveBeenCalledTimes(1);
+    expect(routeState.search?.refetch).not.toHaveBeenCalled();
+  });
+
+  it("guards onLoadMore with canLoadMore", () => {
+    routeState.search = {
+      ...defaultSearchState(),
+      isFetchingNextPage: true,
+    };
+
+    render();
+    routeState.searchResults?.onLoadMore();
+
+    expect(routeState.search?.fetchNextPage).not.toHaveBeenCalled();
+  });
+
+  it("loads the next page when canLoadMore is true", () => {
+    render();
+
+    expect(routeState.searchResults?.canLoadMore).toBe(true);
+    routeState.searchResults?.onLoadMore();
+
+    expect(routeState.search?.fetchNextPage).toHaveBeenCalledTimes(1);
   });
 
   it("shows the skeleton while the first request is pending", () => {
     routeState.search = {
-      isPending: true,
+      ...defaultSearchState(),
       data: undefined,
-      refetch: () => undefined,
+      isPending: true,
     };
 
     const html = render();
@@ -312,9 +454,10 @@ describe("TaskSearch route", () => {
 
   it("shows the error when a request fails without cached data", () => {
     routeState.search = {
-      isPending: false,
+      ...defaultSearchState(),
       data: undefined,
-      refetch: () => undefined,
+      isPending: false,
+      isError: true,
     };
 
     const html = render();
@@ -327,7 +470,6 @@ describe("TaskSearch route", () => {
   });
 
   it("passes the completion error to the results", () => {
-    const today = currentToday();
     routeState.toggle.isError = true;
     routeState.toggle.variables = {
       target: { kind: "task", taskId: 1 },
@@ -335,7 +477,7 @@ describe("TaskSearch route", () => {
     };
 
     expect(render()).toContain(
-      `RESULTS:${today}:Плановая задача:Не удалось обновить задачу. Попробуйте ещё раз.`,
+      "Не удалось обновить задачу. Попробуйте ещё раз.",
     );
   });
 
@@ -459,23 +601,6 @@ describe("TaskSearch route", () => {
     render();
 
     expect(routeState.pendingTaskKey).toBeNull();
-  });
-});
-
-describe("resolveSearchResults", () => {
-  const current: TaskListResponse = { items: [], next_cursor: "current" };
-  const previous: TaskListResponse = { items: [], next_cursor: "previous" };
-
-  it("prefers the current response when defined", () => {
-    expect(resolveSearchResults(current, previous)).toBe(current);
-  });
-
-  it("falls back to the previous response when the current is undefined", () => {
-    expect(resolveSearchResults(undefined, previous)).toBe(previous);
-  });
-
-  it("returns undefined when both responses are undefined", () => {
-    expect(resolveSearchResults(undefined, undefined)).toBeUndefined();
   });
 });
 

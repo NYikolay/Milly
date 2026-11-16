@@ -1,19 +1,20 @@
 import {
   keepPreviousData,
+  useInfiniteQuery,
   useMutation,
-  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { findTaskByTarget, replaceTaskInList } from "~/lib/tasks/completion-cache";
 import {
   buildSearchTaskListQuery,
-  resolveFilterDate,
   type SearchTaskFilters,
 } from "~/lib/tasks/search-filters";
 import {
-  applySearchTaskCompletion,
+  applySearchTaskCompletionToPages,
+  findSearchTask,
+  replaceSearchTaskInPages,
   searchTasksQueryKey,
+  type SearchTasksData,
 } from "~/lib/tasks/search-tasks-cache";
 import {
   createTaskCompletionMutationOptions,
@@ -29,31 +30,43 @@ import { useTelegram } from "~/providers/telegram-provider";
 
 export function useSearchTasksData(
   timeZone: string,
-  today: string,
   query: string,
   filters: SearchTaskFilters,
 ) {
-  const taskQuery = buildSearchTaskListQuery(filters, today, query);
-
-  return useQuery({
+  return useInfiniteQuery<
+    TaskListResponse,
+    Error,
+    SearchTasksData,
+    readonly unknown[],
+    string | null
+  >({
     queryKey: searchTasksQueryKey(
       timeZone,
-      taskQuery.date ?? today,
+      filters.date ?? "all",
       query,
       filters,
     ),
-    queryFn: ({ signal }) => fetchTasks(taskQuery, signal),
+    queryFn: ({ pageParam, signal }) =>
+      fetchTasks(
+        {
+          ...buildSearchTaskListQuery(filters, query),
+          cursor: pageParam ?? undefined,
+        },
+        signal,
+      ),
+    initialPageParam: null,
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     placeholderData: keepPreviousData,
   });
 }
 
 export type ToggleSearchTaskCompletionVariables = TaskCompletionVariables;
 export type ToggleSearchTaskMutationContext =
-  TaskCompletionMutationContext<TaskListResponse>;
+  TaskCompletionMutationContext<SearchTasksData>;
 export type ToggleSearchTaskMutationOptions =
-  TaskCompletionMutationOptions<TaskListResponse>;
+  TaskCompletionMutationOptions<SearchTasksData>;
 export type CreateToggleSearchTaskMutationOptionsParams = Pick<
-  CreateTaskCompletionMutationOptionsParams<TaskListResponse>,
+  CreateTaskCompletionMutationOptionsParams<SearchTasksData>,
   "queryClient" | "haptics" | "queryKey"
 >;
 
@@ -62,24 +75,19 @@ export function createToggleSearchTaskMutationOptions({
   haptics,
   queryKey,
 }: CreateToggleSearchTaskMutationOptionsParams): ToggleSearchTaskMutationOptions {
-  return createTaskCompletionMutationOptions<TaskListResponse>({
+  return createTaskCompletionMutationOptions<SearchTasksData>({
     queryClient,
     haptics,
     queryKey,
     onPastDueError: showTaskPastDueToast,
-    findTask: (data, target) =>
-      findTaskByTarget(data?.items ?? [], target),
-    applyOptimistic: applySearchTaskCompletion,
-    applySuccess: (data, updatedTask) =>
-      data
-        ? { ...data, items: replaceTaskInList(data.items, updatedTask) }
-        : data,
+    findTask: findSearchTask,
+    applyOptimistic: applySearchTaskCompletionToPages,
+    applySuccess: replaceSearchTaskInPages,
   });
 }
 
 export function useToggleSearchTaskCompletion(
   timeZone: string,
-  today: string,
   query: string,
   filters: SearchTaskFilters,
 ) {
@@ -87,7 +95,7 @@ export function useToggleSearchTaskCompletion(
   const { haptics } = useTelegram();
   const queryKey = searchTasksQueryKey(
     timeZone,
-    resolveFilterDate(filters, today),
+    filters.date ?? "all",
     query,
     filters,
   );

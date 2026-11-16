@@ -1,6 +1,11 @@
+import type { InfiniteData } from "@tanstack/react-query";
+
 import {
   applyCompletionFields,
+  findTaskByTarget,
   hasCompletionChanged,
+  replaceTaskInList,
+  sameTask,
   sameTaskTarget,
 } from "./completion-cache";
 import {
@@ -9,11 +14,13 @@ import {
   type SearchTaskFilters,
 } from "./search-filters";
 import type { TaskTarget } from "./task-target";
-import type { TaskListResponse } from "./types";
+import type { TaskListResponse, TaskResponse } from "./types";
+
+export type SearchTasksData = InfiniteData<TaskListResponse, string | null>;
 
 export function searchTasksQueryKey(
   timeZone: string,
-  date: string,
+  dateKey: string,
   query: string,
   filters: SearchTaskFilters,
 ) {
@@ -21,31 +28,73 @@ export function searchTasksQueryKey(
     "tasks",
     "search",
     timeZone,
-    date,
+    dateKey,
     query,
     searchFiltersFingerprint(canonicalizeSearchFilters(filters)),
   ] as const;
 }
 
-export function applySearchTaskCompletion(
-  data: TaskListResponse | undefined,
+export function flattenSearchTasks(
+  data: SearchTasksData | undefined,
+): TaskResponse[] {
+  return data?.pages.flatMap((page) => page.items) ?? [];
+}
+
+export function findSearchTask(
+  data: SearchTasksData | undefined,
+  target: TaskTarget,
+): TaskResponse | undefined {
+  return findTaskByTarget(flattenSearchTasks(data), target);
+}
+
+export function applySearchTaskCompletionToPages(
+  data: SearchTasksData | undefined,
   target: TaskTarget,
   completedAt: string | null,
-): TaskListResponse | undefined {
+): SearchTasksData | undefined {
   if (!data) return data;
 
-  const current = data.items.find((task) => sameTaskTarget(task, target));
+  let changed = false;
 
-  if (!current) return data;
+  const pages = data.pages.map((page) => {
+    const current = findTaskByTarget(page.items, target);
 
-  if (!hasCompletionChanged(current, completedAt)) return data;
+    if (!current || !hasCompletionChanged(current, completedAt)) return page;
 
-  return {
-    ...data,
-    items: data.items.map((task) =>
-      sameTaskTarget(task, target)
-        ? applyCompletionFields(task, completedAt)
-        : task,
-    ),
-  };
+    changed = true;
+
+    return {
+      ...page,
+      items: page.items.map((task) =>
+        sameTaskTarget(task, target)
+          ? applyCompletionFields(task, completedAt)
+          : task,
+      ),
+    };
+  });
+
+  return changed ? { ...data, pages } : data;
+}
+
+export function replaceSearchTaskInPages(
+  data: SearchTasksData | undefined,
+  updatedTask: TaskResponse,
+): SearchTasksData | undefined {
+  if (!data) return data;
+
+  let changed = false;
+
+  const pages = data.pages.map((page) => {
+    if (!page.items.some((task) => sameTask(task, updatedTask))) return page;
+
+    const items = replaceTaskInList(page.items, updatedTask);
+
+    if (items.every((item, index) => item === page.items[index])) return page;
+
+    changed = true;
+
+    return { ...page, items };
+  });
+
+  return changed ? { ...data, pages } : data;
 }

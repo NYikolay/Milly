@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
@@ -26,21 +26,23 @@ import {
   getPendingTaskKey,
 } from "~/lib/tasks/completion-feedback";
 import { formatZonedToday } from "~/lib/tasks/date-time";
+import { groupSearchTasksByDate } from "~/lib/tasks/search-day-groups";
 import type { FiltersStep } from "~/lib/tasks/search-filters";
 import {
   countActiveFilterGroups,
   filterTasksForDisplay,
   pruneMissingIds,
-  resolveFilterDate,
 } from "~/lib/tasks/search-filters";
 import {
   createSearchFiltersState,
   searchFiltersReducer,
 } from "~/lib/tasks/search-filters-reducer";
+import { shouldLoadNextPage } from "~/lib/tasks/search-pagination";
+import { flattenSearchTasks } from "~/lib/tasks/search-tasks-cache";
 import { shouldBlockTaskReactivation } from "~/lib/tasks/task-reactivation";
 import { getTaskTarget, taskPath } from "~/lib/tasks/task-target";
 import { showTaskPastDueToast } from "~/lib/tasks/task-toasts";
-import type { TaskListResponse, TaskResponse } from "~/lib/tasks/types";
+import type { TaskResponse } from "~/lib/tasks/types";
 import { useAuth } from "~/providers/auth-provider";
 import { useTelegram } from "~/providers/telegram-provider";
 import type { Route } from "./+types/task-search";
@@ -56,13 +58,6 @@ export function loader({ request }: Route.LoaderArgs) {
   const state = new URL(request.url).searchParams.get("state");
 
   return { activeFilterPreview: import.meta.env.DEV && state === "filter" };
-}
-
-export function resolveSearchResults(
-  current: TaskListResponse | undefined,
-  previous: TaskListResponse | undefined,
-): TaskListResponse | undefined {
-  return current ?? previous;
 }
 
 export default function TaskSearch({ loaderData }: Route.ComponentProps) {
@@ -83,31 +78,15 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
     createSearchFiltersState,
   );
   const appliedFilters = filtersState.applied;
-  const filteredDate = resolveFilterDate(appliedFilters, today);
-
-  const searchQuery = useSearchTasksData(
-    timeZone,
-    today,
-    query,
-    appliedFilters,
+  const [expandedDates, setExpandedDates] = useState<ReadonlySet<string>>(
+    () => new Set(),
   );
-  const lastResultsRef = useRef<TaskListResponse | undefined>(undefined);
 
-  useEffect(() => {
-    if (searchQuery.data !== undefined) {
-      lastResultsRef.current = searchQuery.data;
-    }
-  }, [searchQuery.data]);
-
-  const results = resolveSearchResults(
-    searchQuery.data,
-    lastResultsRef.current,
-  );
+  const searchQuery = useSearchTasksData(timeZone, query, appliedFilters);
   const projectsQuery = useQuery(projectsQueryOptions);
   const labelsQuery = useQuery(labelsQueryOptions);
   const toggleMutation = useToggleSearchTaskCompletion(
     timeZone,
-    today,
     query,
     appliedFilters,
   );
@@ -143,9 +122,16 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
   }, [labelsQuery.data, appliedFilters.labelIds]);
 
   const displayedTasks = filterTasksForDisplay(
-    results?.items ?? [],
+    flattenSearchTasks(searchQuery.data),
     appliedFilters,
   );
+  const groups = groupSearchTasksByDate(displayedTasks);
+  const canLoadMore = shouldLoadNextPage({
+    hasNextPage: searchQuery.hasNextPage,
+    isFetchingNextPage: searchQuery.isFetchingNextPage,
+    isFetchNextPageError: searchQuery.isFetchNextPageError,
+    isPlaceholderData: searchQuery.isPlaceholderData,
+  });
   const pendingTaskKey = getPendingTaskKey(toggleMutation);
   const completionError = getCompletionError(toggleMutation);
   const previewActive = loaderData.activeFilterPreview;
@@ -180,6 +166,31 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
   function handleOpenTask(task: TaskResponse) {
     haptics.selection();
     void navigate(taskPath(task));
+  }
+
+  function handleToggleDay(date: string) {
+    haptics.selection();
+    setExpandedDates((current) => {
+      const next = new Set(current);
+
+      if (next.has(date)) {
+        next.delete(date);
+      } else {
+        next.add(date);
+      }
+
+      return next;
+    });
+  }
+
+  function handleLoadMore() {
+    if (canLoadMore) {
+      void searchQuery.fetchNextPage();
+    }
+  }
+
+  function handleRetryNextPage() {
+    void searchQuery.fetchNextPage();
   }
 
   function openFilters(step: FiltersStep) {
@@ -219,14 +230,23 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
           onOpenProject={() => openFilters("project")}
           onOpenRecurrence={() => openFilters("recurrence")}
         />
-        {results === undefined && searchQuery.isPending ? (
+        {searchQuery.data === undefined && searchQuery.isPending ? (
           <SearchTasksSkeleton />
-        ) : results === undefined ? (
+        ) : searchQuery.data === undefined && searchQuery.isError ? (
           <SearchTasksError onRetry={() => void searchQuery.refetch()} />
         ) : (
           <SearchResults
-            date={filteredDate}
-            tasks={displayedTasks}
+            today={today}
+            groups={groups}
+            expandedDates={expandedDates}
+            hasNextPage={searchQuery.hasNextPage}
+            isFetchingNextPage={searchQuery.isFetchingNextPage}
+            isFetchNextPageError={searchQuery.isFetchNextPageError}
+            isPlaceholderData={searchQuery.isPlaceholderData}
+            canLoadMore={canLoadMore}
+            onLoadMore={handleLoadMore}
+            onRetryNextPage={handleRetryNextPage}
+            onToggleDay={handleToggleDay}
             projects={projectsQuery.data ?? []}
             timeZone={timeZone}
             now={now}

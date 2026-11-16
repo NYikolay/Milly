@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSearchFiltersState } from "~/lib/tasks/search-filters-reducer";
 
@@ -23,6 +23,14 @@ type SheetMockProps = {
 type ActionMockProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   children?: ReactNode;
 };
+
+const dateStepProps = vi.hoisted(() => ({
+  current: null as {
+    today: string;
+    initialDate: string | null;
+    onApply: (date: string | null) => void;
+  } | null,
+}));
 
 vi.mock("~/components/ui/bottom-sheet", () => ({
   BottomSheet: ({
@@ -58,6 +66,20 @@ vi.mock("~/components/ui/bottom-sheet", () => ({
   BottomSheetPrimaryAction: ({ children, ...props }: ActionMockProps) => createElement("button", props, children),
 }));
 
+vi.mock("./date-filter-step", () => ({
+  DateFilterStep: (props: {
+    today: string;
+    initialDate: string | null;
+    onApply: (date: string | null) => void;
+  }) => {
+    dateStepProps.current = props;
+
+    return createElement("div", {
+      "data-date-initial": String(props.initialDate),
+    });
+  },
+}));
+
 const BASE_PROPS = {
   state: createSearchFiltersState(),
   today: "2026-11-08",
@@ -78,6 +100,11 @@ const BASE_PROPS = {
 };
 
 describe("SearchFiltersSheet", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    dateStepProps.current = null;
+  });
+
   it("shows the reset footer only on the all-filters step", () => {
     const all = renderToStaticMarkup(
       createElement(SearchFiltersSheet, {
@@ -125,5 +152,44 @@ describe("SearchFiltersSheet", () => {
       );
       expect(html).toContain(`data-title="${title}"`);
     }
+  });
+
+  it("passes the all-days value to onApplyStep without normalization", () => {
+    const onApplyStep = vi.fn();
+    const html = renderToStaticMarkup(
+      createElement(SearchFiltersSheet, {
+        ...BASE_PROPS,
+        onApplyStep,
+        state: { ...BASE_PROPS.state, step: "date" },
+      }),
+    );
+
+    expect(html).toContain('data-date-initial="null"');
+    expect(dateStepProps.current?.initialDate).toBeNull();
+
+    dateStepProps.current?.onApply(null);
+
+    expect(onApplyStep).toHaveBeenCalledWith({ date: null });
+  });
+
+  it("passes a concrete date to onApplyStep unchanged", () => {
+    const onApplyStep = vi.fn();
+    renderToStaticMarkup(
+      createElement(SearchFiltersSheet, {
+        ...BASE_PROPS,
+        onApplyStep,
+        state: {
+          ...BASE_PROPS.state,
+          step: "date",
+          draft: { ...BASE_PROPS.state.draft, date: "2026-11-01" },
+        },
+      }),
+    );
+
+    expect(dateStepProps.current?.initialDate).toBe("2026-11-01");
+
+    dateStepProps.current?.onApply("2026-11-01");
+
+    expect(onApplyStep).toHaveBeenCalledWith({ date: "2026-11-01" });
   });
 });

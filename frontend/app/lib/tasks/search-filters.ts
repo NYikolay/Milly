@@ -43,6 +43,8 @@ export const RECURRENCE_FILTER_OPTIONS: readonly FilterChoiceOption<SearchRecurr
   { value: "one_off", label: "Разовые" },
 ] as const;
 
+export const SEARCH_PAGE_SIZE = 30;
+
 export function createDefaultSearchFilters(): SearchTaskFilters {
   return {
     date: null,
@@ -54,28 +56,19 @@ export function createDefaultSearchFilters(): SearchTaskFilters {
   };
 }
 
-export function resolveFilterDate(filters: SearchTaskFilters, today: string): string {
-  return filters.date ?? today;
-}
-
 export function buildSearchTaskListQuery(
   filters: SearchTaskFilters,
-  today: string,
   query: string,
 ): TaskListQuery {
   return {
-    date: resolveFilterDate(filters, today),
+    ...(filters.date !== null ? { date: filters.date } : {}),
     project_ids: filters.projectIds,
     priorities: filters.priorities,
     status: filters.status,
     recurrence: filters.recurrence,
-    limit: 100,
+    limit: SEARCH_PAGE_SIZE,
     q: query.trim() === "" ? undefined : query.trim(),
   };
-}
-
-export function normalizeFilterDate(date: string, today: string): string | null {
-  return date === today ? null : date;
 }
 
 export function isDateFilterActive(filters: SearchTaskFilters): boolean {

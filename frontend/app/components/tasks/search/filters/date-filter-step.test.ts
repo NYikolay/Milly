@@ -5,19 +5,35 @@ import { describe, expect, it, vi } from "vitest";
 import { DateFilterStep } from "./date-filter-step";
 
 describe("DateFilterStep", () => {
-  it("renders the calendar, selected date caption and apply button", () => {
+  it("renders all-days selected by default and applies null", () => {
+    const onApply = vi.fn();
     const html = renderToStaticMarkup(
       createElement(DateFilterStep, {
-        today: "2026-11-08",
+        today: "2026-11-16",
+        initialDate: null,
+        onApply,
+      }),
+    );
+
+    expect(html).toContain("Все дни");
+    expect(html).toContain('role="radiogroup"');
+    expect(html).toContain('aria-label="Дата"');
+    expect(html).toContain('aria-checked="true"');
+    expect(html).toContain("Показать задачи за все дни");
+    expect(html).toContain("Ноябрь 2026");
+    expect(html).toContain("Готово");
+  });
+
+  it("renders a concrete date caption", () => {
+    const html = renderToStaticMarkup(
+      createElement(DateFilterStep, {
+        today: "2026-11-16",
         initialDate: "2026-11-01",
         onApply: vi.fn(),
       }),
     );
 
-    expect(html).toContain("Ноябрь 2026");
     expect(html).toContain("Показать все задачи на 01.11.2026");
-    expect(html).toContain('aria-selected="true"');
-    expect(html).toContain("Готово");
-    expect(html).toContain('aria-label="Предыдущий месяц"');
+    expect(html).not.toContain('aria-checked="true"');
   });
 });

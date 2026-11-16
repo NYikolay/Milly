@@ -1,0 +1,117 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import type { TaskResponse } from "~/lib/tasks/types";
+
+import { SearchDayGroup } from "./search-day-group";
+
+const TODAY = "2026-11-16";
+
+function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
+  return {
+    id: 1,
+    series_id: null,
+    project_id: null,
+    title: "Задача",
+    description: null,
+    priority: "neither",
+    due_date: TODAY,
+    due_time: "11:00:00",
+    all_day: false,
+    timezone: "Europe/Moscow",
+    due_at: "2026-11-16T08:00:00.000Z",
+    deadline_at: null,
+    repeat: null,
+    occurrence_on: null,
+    is_virtual: false,
+    is_exception: false,
+    recurrence_locked: false,
+    completed_at: null,
+    reminders_enabled: false,
+    labels: [],
+    reminders: [],
+    created_at: "2026-11-16T07:00:00.000Z",
+    updated_at: "2026-11-16T07:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function tasks(count: number, date: string): TaskResponse[] {
+  return Array.from({ length: count }, (_, index) =>
+    task({
+      id: index + 1,
+      title: `Задача ${index + 1}`,
+      due_date: date,
+      due_at: `${date}T08:00:00.000Z`,
+    }),
+  );
+}
+
+function render(
+  count: number,
+  expanded = false,
+  date = TODAY,
+): string {
+  return renderToStaticMarkup(
+    createElement(SearchDayGroup, {
+      group: { date, tasks: tasks(count, date) },
+      today: TODAY,
+      projectsById: new Map(),
+      timeZone: "Europe/Moscow",
+      now: new Date("2026-11-16T07:00:00.000Z"),
+      pendingTaskKey: null,
+      expanded,
+      onToggleExpanded: () => {},
+      onToggleTask: () => {},
+      onOpenTask: () => {},
+    }),
+  );
+}
+
+function countCheckboxes(html: string): number {
+  return html.match(/role="checkbox"/g)?.length ?? 0;
+}
+
+describe("SearchDayGroup", () => {
+  it("shows four tasks and a show-all control when a day has more", () => {
+    const html = render(5);
+
+    expect(countCheckboxes(html)).toBe(4);
+    expect(html).toContain("Посмотреть все (5)");
+    expect(html).not.toContain("Свернуть");
+  });
+
+  it("renders every task and a collapse control when expanded", () => {
+    const html = render(5, true);
+
+    expect(countCheckboxes(html)).toBe(5);
+    expect(html).toContain("Свернуть");
+    expect(html).not.toContain("Посмотреть все");
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('type="button"');
+  });
+
+  it("renders no controls for four or fewer tasks", () => {
+    expect(render(4)).not.toContain("Посмотреть все");
+    expect(render(4, true)).not.toContain("Свернуть");
+  });
+
+  it("labels today and tomorrow", () => {
+    expect(render(1, false, "2026-11-16")).toContain("Сегодня");
+    expect(render(1, false, "2026-11-17")).toContain("Завтра");
+    expect(render(1, false, "2026-11-18")).toContain("18.11.2026");
+  });
+
+  it("renders a labelled section and an accessible expand control", () => {
+    const html = render(5);
+
+    expect(html).toContain('aria-labelledby="search-day-2026-11-16-title"');
+    expect(html).toContain('id="search-day-2026-11-16-title"');
+    expect(html).toContain('id="search-day-2026-11-16-list"');
+    expect(html).toContain('aria-controls="search-day-2026-11-16-list"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("rounded-[20px] bg-app-card");
+    expect(html).toContain("px-[15px] py-[15px]");
+  });
+});
