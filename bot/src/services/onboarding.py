@@ -23,10 +23,10 @@ class TopicSpec:
 
 
 TOPIC_SPECS: tuple[TopicSpec, ...] = (
-    TopicSpec(name="tasks", title="Задачи"),
-    TopicSpec(name="reminder", title="Напоминания"),
-    TopicSpec(name="finance", title="Финансы"),
     TopicSpec(name="support", title="Поддержка"),
+    TopicSpec(name="finance", title="Финансы"),
+    TopicSpec(name="reminder", title="Напоминания"),
+    TopicSpec(name="tasks", title="Задачи"),
 )
 
 
