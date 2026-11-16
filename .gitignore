@@ -14,3 +14,4 @@ graphify-out/
 __pycache__/
 .venv/
 node_modules/
+.opencode/
