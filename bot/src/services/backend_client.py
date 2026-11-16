@@ -238,6 +238,119 @@ class BackendClient:
         """
         return await self.request("GET", "/auth/me", telegram_id=telegram_id)
 
+    async def register_telegram_user(
+        self,
+        telegram_id: int,
+        *,
+        first_name: str,
+        last_name: str | None = None,
+        username: str | None = None,
+        language_code: str | None = None,
+        is_premium: bool = False,
+        is_bot: bool = False,
+        added_to_attachment_menu: bool | None = None,
+        allows_write_to_pm: bool | None = None,
+        photo_url: str | None = None,
+    ) -> dict[str, Any]:
+        """
+        Register the Telegram user through the bot-only backend route.
+
+        Purpose:
+            Create the user/profile on first ``/start`` or learn that the
+            identity already exists, using the signed Telegram id.
+
+        Args:
+            telegram_id: Telegram user identifier used for HMAC signing.
+            first_name: Telegram first name.
+            last_name: Optional Telegram last name.
+            username: Optional Telegram username.
+            language_code: Optional Telegram language code.
+            is_premium: Telegram Premium flag.
+            is_bot: Telegram bot flag.
+            added_to_attachment_menu: Optional attachment-menu flag.
+            allows_write_to_pm: Optional messaging permission.
+            photo_url: Optional profile photo URL.
+
+        Returns:
+            dict[str, Any]: Parsed registration response with ``is_new`` and
+                the user payload.
+
+        Raises:
+            ValueError: If the backend returns a non-object JSON payload.
+            BackendApiError: If the backend returns a non-2xx response.
+            aiohttp.ClientError: If the HTTP request fails at the transport
+                level.
+        """
+        result = await self.request(
+            "POST",
+            "/bot/registrations",
+            telegram_id=telegram_id,
+            json_body={
+                "first_name": first_name,
+                "last_name": last_name,
+                "username": username,
+                "language_code": language_code,
+                "is_premium": is_premium,
+                "is_bot": is_bot,
+                "added_to_attachment_menu": added_to_attachment_menu,
+                "allows_write_to_pm": allows_write_to_pm,
+                "photo_url": photo_url,
+            },
+        )
+        if not isinstance(result, dict) or not isinstance(result.get("is_new"), bool):
+            raise ValueError("Unexpected bot registration response")
+        return result
+
+    async def create_topic(
+        self,
+        telegram_id: int,
+        *,
+        name: str,
+        chat_id: int,
+        message_thread_id: int,
+        icon_color: int | None = None,
+        icon_custom_emoji_id: str | None = None,
+    ) -> dict[str, Any]:
+        """
+        Register a Telegram forum topic in the backend.
+
+        Purpose:
+            Persist the topic identifiers after the bot creates the topic in
+            Telegram.
+
+        Args:
+            telegram_id: Telegram user identifier used for HMAC signing.
+            name: Fixed backend topic name.
+            chat_id: Telegram chat identifier.
+            message_thread_id: Telegram forum topic identifier.
+            icon_color: Optional Bot API icon color.
+            icon_custom_emoji_id: Optional custom-emoji identifier.
+
+        Returns:
+            dict[str, Any]: Parsed topic response.
+
+        Raises:
+            ValueError: If the backend returns a non-object JSON payload.
+            BackendApiError: If the backend returns a non-2xx response.
+            aiohttp.ClientError: If the HTTP request fails at the transport
+                level.
+        """
+        result = await self.request(
+            "POST",
+            "/topics",
+            telegram_id=telegram_id,
+            json_body={
+                "name": name,
+                "chat_id": chat_id,
+                "message_thread_id": message_thread_id,
+                "icon_color": icon_color,
+                "icon_custom_emoji_id": icon_custom_emoji_id,
+            },
+        )
+        if not isinstance(result, dict):
+            raise ValueError("Unexpected topic response")
+        return result
+
     async def close(self) -> None:
         """
         Close the HTTP session created by this client.

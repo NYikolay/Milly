@@ -262,6 +262,92 @@ def test_whoami_calls_auth_me() -> None:
     assert url.path == "/api/v1/auth/me"
 
 
+def test_register_telegram_user_posts_profile() -> None:
+    fake_session = FakeSession(FakeResponse(200, {"is_new": True}))
+    client = make_client(fake_session)
+
+    result = asyncio.run(
+        client.register_telegram_user(
+            123,
+            first_name="Иван",
+            last_name="Петров",
+            username="ivan",
+            language_code="ru",
+            is_premium=True,
+            is_bot=False,
+            added_to_attachment_menu=True,
+            allows_write_to_pm=None,
+            photo_url=None,
+        ),
+    )
+
+    assert result == {"is_new": True}
+    method, url, kwargs = fake_session.calls[0]
+    assert method == "POST"
+    assert isinstance(url, URL)
+    assert url.path == "/api/v1/bot/registrations"
+    assert kwargs["data"] == (
+        '{"first_name":"Иван","last_name":"Петров","username":"ivan",'
+        '"language_code":"ru","is_premium":true,"is_bot":false,'
+        '"added_to_attachment_menu":true,"allows_write_to_pm":null,'
+        '"photo_url":null}'
+    ).encode("utf-8")
+    headers = kwargs["headers"]
+    assert isinstance(headers, dict)
+    canonical = build_canonical_string(
+        method="POST",
+        raw_path=url.raw_path,
+        raw_query=url.raw_query_string,
+        telegram_id=123,
+        timestamp=TIMESTAMP,
+        nonce=NONCE,
+        body_sha256=hashlib.sha256(kwargs["data"]).hexdigest(),
+    )
+    assert headers["X-Bot-Signature"] == f"v1={build_signature(SECRET, canonical)}"
+
+
+def test_create_topic_posts_thread_metadata() -> None:
+    fake_session = FakeSession(FakeResponse(201, {"id": 1}))
+    client = make_client(fake_session)
+
+    result = asyncio.run(
+        client.create_topic(
+            123,
+            name="tasks",
+            chat_id=456,
+            message_thread_id=789,
+            icon_color=None,
+            icon_custom_emoji_id=None,
+        ),
+    )
+
+    assert result == {"id": 1}
+    method, url, kwargs = fake_session.calls[0]
+    assert method == "POST"
+    assert isinstance(url, URL)
+    assert url.path == "/api/v1/topics"
+    assert kwargs["data"] == (
+        '{"name":"tasks","chat_id":456,"message_thread_id":789,'
+        '"icon_color":null,"icon_custom_emoji_id":null}'
+    ).encode("utf-8")
+
+
+def test_register_telegram_user_rejects_non_object_response() -> None:
+    fake_session = FakeSession(FakeResponse(200, []))
+    client = make_client(fake_session)
+
+    with pytest.raises(ValueError, match="registration response"):
+        asyncio.run(client.register_telegram_user(123, first_name="Иван"))
+
+
+def test_register_telegram_user_rejects_missing_is_new() -> None:
+    fake_session = FakeSession(FakeResponse(200, {"user": {"id": 7}}))
+    client = make_client(fake_session)
+
+    with pytest.raises(ValueError, match="registration response"):
+        asyncio.run(client.register_telegram_user(123, first_name="Иван"))
+
+
 def test_client_creates_session_lazily_and_closes_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
