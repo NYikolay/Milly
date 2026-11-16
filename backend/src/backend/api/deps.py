@@ -31,7 +31,7 @@ from backend.core.config import Settings
 from backend.core.errors import UnauthorizedError
 from backend.db.probe import DatabaseProbe
 from backend.db.session import Database
-from backend.domain.auth.models import RequestPrincipal
+from backend.domain.auth.models import BotPrincipal, RequestPrincipal
 from backend.domain.entities import User
 
 logger = structlog.get_logger(__name__)
@@ -429,38 +429,30 @@ async def _principal_from_bearer(
     )
 
 
-async def _principal_from_bot(request: Request, service: AuthService) -> RequestPrincipal:
+async def _verify_bot_principal(request: Request) -> BotPrincipal:
     """
-    Verify signed bot headers and resolve the linked application user.
+    Verify signed bot headers and return the trusted Telegram identity.
 
     Purpose:
-        Authenticate a backend-to-backend bot request through the composed
-        verifier and attach its persisted user as the request principal.
+        Share HMAC verification between routes that require an existing user
+        and the bot registration route that intentionally allows unknown users.
 
     Args:
-        request: Incoming request carrying the bot verifier and raw request
-            data covered by the signature.
-        service: Authentication service used to resolve the Telegram identity.
+        request: Incoming request carrying the bot verifier and the signed
+            method, path, query, body, and headers.
 
     Returns:
-        RequestPrincipal: Verified bot identity with ``auth_method``
-            ``"bot_hmac"`` and the persisted user identifier.
+        BotPrincipal: Verified Telegram identity, nonce, and timestamp.
 
     Raises:
         AuthNotConfiguredError: If no bot request verifier is configured.
-        BotAuthenticationError: If the headers are malformed or the Telegram
-            identity has no user.
+        BotAuthenticationError: If the headers are malformed or the signature
+            is invalid, stale, or replayed.
         ServiceUnavailableError: If the replay store is unreachable.
 
     Notes:
-        - Missing bot configuration is reported before any header parsing, so
-          an unconfigured deployment always returns ``auth_not_configured``.
-        - The exact request body is read before verification and hashed with
-          SHA-256; Starlette caches it for the route.
-        - The raw path and query string are passed byte-for-byte after
-          Latin-1 decoding.
-        - Structlog context binds ``auth_method``, ``telegram_id``, and
-          ``user_id`` after a successful lookup.
+        - Reads and caches the raw body for the signature hash.
+        - Does not query ``AuthService`` and does not require an existing user.
         - Signatures, bodies, nonces, and the shared secret are never logged.
     """
     verifier = request.app.state.bot_request_verifier
@@ -497,7 +489,7 @@ async def _principal_from_bot(request: Request, service: AuthService) -> Request
     body_sha256 = hashlib.sha256(body).hexdigest()
     raw_path = request.scope.get("raw_path", request.url.path.encode()).decode("latin-1")
     raw_query = request.scope.get("query_string", b"").decode("latin-1")
-    principal = await verifier.verify(
+    principal: BotPrincipal = await verifier.verify(
         method=request.method,
         raw_path=raw_path,
         raw_query=raw_query,
@@ -507,6 +499,51 @@ async def _principal_from_bot(request: Request, service: AuthService) -> Request
         body_sha256=body_sha256,
         signature_header=request.headers.get("x-bot-signature", ""),
     )
+    return principal
+
+
+async def get_bot_principal(request: Request) -> BotPrincipal:
+    """
+    Authenticate a bot-only request without resolving an application user.
+
+    Purpose:
+        Support bot registration before a user exists while keeping the
+        existing ``CurrentAccessDep`` strict about unknown Telegram identities.
+
+    Args:
+        request: Incoming request carrying the signed bot headers.
+
+    Returns:
+        BotPrincipal: Verified Telegram identity from the HMAC headers.
+
+    Raises:
+        UnauthorizedError: If no bot headers are present.
+        BotAuthenticationError: If the headers are partial or invalid.
+        AuthNotConfiguredError: If the verifier is not configured.
+
+    Notes:
+        - Missing headers are checked before the verifier so an unauthenticated
+          request gets ``401`` even when ``BOT_HMAC_SECRET`` is unset.
+        - The request body is not parsed here; the route validates it later.
+    """
+    present = [request.headers.get(name) is not None for name in _BOT_HEADERS]
+    if not any(present):
+        raise UnauthorizedError("Authentication required")
+    if not all(present):
+        logger.warning(
+            "auth.bot_request.rejected",
+            reason="missing_headers",
+        )
+        raise BotAuthenticationError("Authentication required")
+    return await _verify_bot_principal(request)
+
+
+BotPrincipalDep = Annotated[BotPrincipal, Depends(get_bot_principal)]
+
+
+async def _principal_from_bot(request: Request, service: AuthService) -> RequestPrincipal:
+    """Verify bot headers and resolve the linked application user."""
+    principal = await _verify_bot_principal(request)
     user = await service.get_user_by_telegram_id(principal.telegram_id)
     if user is None:
         logger.warning(

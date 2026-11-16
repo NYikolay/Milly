@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 import backend.api.deps as deps
-from backend.api.deps import CurrentAccessDep, get_auth_service
+from backend.api.deps import BotPrincipalDep, CurrentAccessDep, get_auth_service
 from backend.core.config import Settings
 from backend.domain.auth.models import BotPrincipal
 from backend.domain.entities import TelegramProfile, User
@@ -82,6 +82,11 @@ async def principal_route(principal: CurrentAccessDep) -> dict[str, object]:
     return {"user_id": principal.user_id, "auth_method": principal.auth_method}
 
 
+async def bot_principal_route(principal: BotPrincipalDep) -> dict[str, object]:
+    """Return the verified bot identity without resolving an application user."""
+    return {"telegram_id": principal.telegram_id, "nonce": principal.nonce}
+
+
 async def echo_route(
     principal: CurrentAccessDep,
     payload: dict[str, str],
@@ -124,6 +129,7 @@ def make_test_app(
     app.dependency_overrides[get_auth_service] = lambda: service
     app.state.bot_request_verifier = verifier
     app.add_api_route("/_test/principal", principal_route, methods=["GET"])
+    app.add_api_route("/_test/bot-principal", bot_principal_route, methods=["GET"])
     app.add_api_route("/_test/echo", echo_route, methods=["POST"])
     return app, service
 
@@ -193,6 +199,119 @@ async def test_bot_headers_resolve_principal() -> None:
     body_sha256 = call["body_sha256"]
     assert isinstance(body_sha256, str)
     assert len(body_sha256) == 64
+
+
+async def test_bot_principal_route_skips_user_lookup() -> None:
+    """Verify the signature and return the principal without a user query."""
+    principal = BotPrincipal(
+        telegram_id=TELEGRAM_ID,
+        nonce=NONCE,
+        timestamp=TIMESTAMP,
+    )
+    app, service = make_test_app(
+        make_settings(),
+        user=None,
+        verifier=FakeBotVerifier(principal),
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(
+            "/_test/bot-principal",
+            headers=bot_headers(raw_path="/_test/bot-principal"),
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"telegram_id": TELEGRAM_ID, "nonce": NONCE}
+    assert service.telegram_ids == []
+    assert service.user_ids == []
+
+
+async def test_bot_principal_route_requires_headers() -> None:
+    """Reject a request without any bot authentication header."""
+    app, _ = make_test_app(
+        make_settings(),
+        user=None,
+        verifier=FakeBotVerifier(
+            BotPrincipal(telegram_id=TELEGRAM_ID, nonce=NONCE, timestamp=TIMESTAMP)
+        ),
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/_test/bot-principal")
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
+
+
+async def test_bot_principal_route_rejects_partial_headers() -> None:
+    """Reject a request carrying only part of the bot header set."""
+    app, _ = make_test_app(
+        make_settings(),
+        user=None,
+        verifier=FakeBotVerifier(
+            BotPrincipal(telegram_id=TELEGRAM_ID, nonce=NONCE, timestamp=TIMESTAMP)
+        ),
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(
+            "/_test/bot-principal",
+            headers={"X-Bot-Telegram-Id": str(TELEGRAM_ID)},
+        )
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
+
+
+async def test_bot_principal_route_requires_configured_verifier() -> None:
+    """Report missing bot configuration when all headers are present."""
+    app, _ = make_test_app(make_settings(), user=None, verifier=None)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(
+            "/_test/bot-principal",
+            headers=bot_headers(raw_path="/_test/bot-principal"),
+        )
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "auth_not_configured"
+
+
+async def test_bot_principal_route_checks_header_completeness_before_config() -> None:
+    """Return 401 for partial headers even when the verifier is unconfigured."""
+    app, _ = make_test_app(make_settings(), user=None, verifier=None)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(
+            "/_test/bot-principal",
+            headers={"X-Bot-Telegram-Id": str(TELEGRAM_ID)},
+        )
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
+
+
+async def test_bot_principal_route_rejects_invalid_signature() -> None:
+    """Reject a header set whose HMAC signature does not match."""
+    app, _ = make_test_app(
+        make_settings(),
+        user=None,
+        verifier=make_hmac_verifier(FakeNonceStore()),
+    )
+    headers = bot_headers(raw_path="/_test/bot-principal")
+    headers["X-Bot-Signature"] = "v1=" + "0" * 64
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/_test/bot-principal", headers=headers)
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
 
 
 async def test_bot_headers_reach_existing_auth_me_route() -> None:
