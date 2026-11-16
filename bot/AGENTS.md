@@ -68,13 +68,16 @@ docker-compose.yml
 | `WEBHOOK_HOST` | `0.0.0.0` | адрес aiohttp-сервера |
 | `WEBHOOK_PORT` | `8080` | порт aiohttp-сервера |
 | `DROP_PENDING_UPDATES` | `false` | передаётся в `set_webhook`/`delete_webhook` |
+| `WEB_APP_URL` | — | обязательна; http(s); trailing `/` отбрасывается |
 | `REDIS_URL` | `redis://localhost:6379/0` | только `redis://` или `rediss://` |
 | `BACKEND_API_BASE_URL` | — | http(s); задаётся только вместе с `BACKEND_HMAC_SECRET`; trailing `/` отбрасывается |
 | `BACKEND_HMAC_SECRET` | — | задаётся только вместе с URL; минимум 32 символа; тот же секрет, что `BOT_HMAC_SECRET` в backend |
 | `BACKEND_REQUEST_TIMEOUT_SECONDS` | `10` | положительный таймаут HTTP-запроса к backend |
 
 - В production без `WEBHOOK_BASE_URL` или `WEBHOOK_SECRET` старт падает с `ValidationError`.
+- `WEB_APP_URL` обязателен: без него старт падает с `ValidationError`; URL должен начинаться с `http://` или `https://`.
 - `BACKEND_API_BASE_URL` и `BACKEND_HMAC_SECRET` задаются парой; если задан только один — старт падает с `ValidationError`. Пустые `BACKEND_*=` считаются незаданными.
+- `BACKEND_API_BASE_URL` и `BACKEND_HMAC_SECRET` остаются необязательными при старте, но нужны для регистрации пользователя через `/start`.
 - `BACKEND_API_BASE_URL` должен быть доступен из контейнера бота. Текущие compose-файлы bot и backend не имеют общей сети, поэтому при деплое нужен доступный URL и соответствующий `RATE_LIMIT_EXEMPT_NETWORKS` в backend.
 - `.env` gitignored; канонический шаблон — `.env.example`. Не хардкодь токены и URL в коде.
 - В `docker-compose.yml` `REDIS_URL` переопределяется на `redis://redis:6379/0`.

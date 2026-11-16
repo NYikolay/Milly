@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     webhook_port: int = 8080
     drop_pending_updates: bool = False
 
+    web_app_url: str
+
     redis_url: SecretStr = SecretStr("redis://localhost:6379/0")
 
     backend_api_base_url: str | None = None
@@ -189,6 +191,50 @@ class Settings(BaseSettings):
                 "WEBHOOK_SECRET must contain 1-256 characters: "
                 "A-Z, a-z, 0-9, '_' or '-'",
             )
+        return value
+
+    @field_validator("web_app_url", mode="before")
+    @classmethod
+    def normalize_web_app_url(cls, value: object) -> object:
+        """
+        Normalize the Mini App URL.
+
+        Purpose:
+            Trim surrounding whitespace and remove a trailing slash before
+            validation and use in ``WebAppInfo``.
+
+        Args:
+            value: Raw field value to normalize.
+
+        Returns:
+            object: The normalized string when ``value`` is a string, otherwise
+                the value unchanged.
+        """
+        if isinstance(value, str):
+            return value.strip().rstrip("/")
+        return value
+
+    @field_validator("web_app_url")
+    @classmethod
+    def validate_web_app_url(cls, value: str) -> str:
+        """
+        Validate the Mini App URL scheme.
+
+        Purpose:
+            Ensure the inline Web App button receives a usable HTTP(S) URL.
+
+        Args:
+            value: Mini App URL to validate.
+
+        Returns:
+            str: The validated URL.
+
+        Raises:
+            ValueError: If the URL does not start with ``http://`` or
+                ``https://``.
+        """
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("WEB_APP_URL must be a valid HTTP(S) URL")
         return value
 
     @field_validator("redis_url", mode="before")
