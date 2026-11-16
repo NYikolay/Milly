@@ -5,7 +5,7 @@
 ## 1. Структура
 
 - `backend/`, `bot/`, `frontend/` — независимые сервисы с собственными `AGENTS.md`; они главные для своих поддеревьев.
-- `deploy/`, `compose.prod.yml`, `DEPLOY.md` — production deploy-слой.
+- `deploy/generate-env.sh`, `compose.dokploy.yml`, `DEPLOY.md` — production deploy-слой (Dokploy).
 - `docs/superpowers/` — спеки и планы.
 - Submodules не используются. Не добавляй `.gitmodules`, gitlink-и и `git subtree`.
 
@@ -13,7 +13,7 @@
 
 - Кросс-сервисное изменение (API + клиент, контракт, конфиг) делай одним коммитом/PR и проверяй все затронутые сервисы.
 - Следуй `backend/AGENTS.md`, `bot/AGENTS.md`, `frontend/AGENTS.md` для их каталогов.
-- Не меняй build-контексты `compose.prod.yml` без явной причины: `./backend`, `./bot`, `./frontend`.
+- Не меняй build-контексты `compose.dokploy.yml` без явной причины: `./backend`, `./bot`, `./frontend`.
 
 ## 3. Проверки
 
@@ -22,7 +22,7 @@
   poetry run ruff format --check src tests && poetry run mypy src tests)
 (cd bot && .venv/bin/python -m pytest) && pre-commit run --all-files
 (cd frontend && npm test && npm run typecheck && npm run build)
-docker compose --env-file .env.production.example -f compose.prod.yml config -q
+docker compose --env-file .env.production.example -f compose.dokploy.yml config -q
 ```
 
 ## 4. Worktrees

@@ -43,7 +43,6 @@ if [[ -f "$ENV_FILE" && "${FORCE:-0}" != "1" ]]; then
 fi
 
 prompt DOMAIN "Domain (no scheme, no path)" ""
-prompt ACME_EMAIL "Let's Encrypt email" ""
 prompt TELEGRAM_BOT_TOKEN "Telegram bot token" ""
 prompt TELEGRAM_BOT_USERNAME "Telegram bot username (without @, optional)" ""
 prompt ADMIN_USERNAME "Admin username" "admin"
@@ -64,7 +63,6 @@ DOMAIN="${DOMAIN,,}"
 
 [[ "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || die "invalid DOMAIN"
 [[ "$DOMAIN" != *".."* ]] || die "invalid DOMAIN"
-[[ "$ACME_EMAIL" == *"@"* ]] || die "invalid ACME_EMAIL"
 [[ "$TELEGRAM_BOT_TOKEN" == *:* ]] || die "TELEGRAM_BOT_TOKEN must contain ':'"
 [[ -n "$TELEGRAM_BOT_USERNAME" ]] || printf 'warning: TELEGRAM_BOT_USERNAME is empty; the Mini App bot link will be hidden\n' >&2
 [[ "$POSTGRES_USER" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "invalid POSTGRES_USER"
@@ -91,7 +89,6 @@ trap 'rm -f "$tmp_file"' EXIT
 
 cat >"$tmp_file" <<EOF
 DOMAIN=$DOMAIN
-ACME_EMAIL=$ACME_EMAIL
 
 POSTGRES_USER=$POSTGRES_USER
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
@@ -112,7 +109,6 @@ AUTH_JWT_SECRET=$AUTH_JWT_SECRET
 ADMIN_USERNAME=$ADMIN_USERNAME
 ADMIN_PASSWORD=$ADMIN_PASSWORD
 
-FORWARDED_ALLOW_IPS=172.30.0.10
 LOG_LEVEL=INFO
 DROP_PENDING_UPDATES=false
 EOF
@@ -122,4 +118,4 @@ mv "$tmp_file" "$ENV_FILE"
 trap - EXIT
 
 printf 'Wrote %s (mode 600)\n' "$ENV_FILE"
-printf 'Next: STAGING=1 %s/deploy/init-letsencrypt.sh\n' "$ROOT_DIR"
+printf 'Next: add these values to the Dokploy Environment tab and deploy %s/compose.dokploy.yml\n' "$ROOT_DIR"

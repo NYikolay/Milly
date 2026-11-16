@@ -11,7 +11,7 @@ Milly — Telegram Mini App для задач, напоминаний, фина�
 | `backend/` | FastAPI API, Taskiq workers, SQLAlchemy, Alembic |
 | `bot/` | aiogram 3 webhook/polling bot |
 | `frontend/` | React Router 8 SSR Mini App |
-| `deploy/`, `compose.prod.yml` | production nginx/certbot и Docker Compose |
+| `deploy/generate-env.sh`, `compose.dokploy.yml` | production deploy через Dokploy |
 
 ## Быстрый старт
 
