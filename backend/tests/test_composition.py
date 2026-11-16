@@ -28,6 +28,7 @@ from backend.api.deps import (
     get_task_service,
 )
 from backend.application.auth.service import AuthService
+from backend.application.bot_registration.service import BotRegistrationService
 from backend.application.task_management.labels import LabelService
 from backend.application.task_management.occurrence_catalog import OccurrenceCatalog
 from backend.application.task_management.occurrence_materializer import (
@@ -46,6 +47,7 @@ from backend.composition.auth import (
     build_bot_request_verifier,
     build_token_verifier,
 )
+from backend.composition.bot_registration import build_bot_registration_service
 from backend.composition.task_management import (
     TaskManagementAdapters,
     _build_task_management_adapters,
@@ -349,6 +351,12 @@ def test_topic_composition_builds_service() -> None:
     """Build the topic service over the supplied session."""
     service = build_topic_service(RecordingSession())  # type: ignore[arg-type]
     assert isinstance(service, TopicService)
+
+
+def test_bot_registration_composition_builds_service() -> None:
+    """Build the bot registration service over the supplied session."""
+    service = build_bot_registration_service(RecordingSession())  # type: ignore[arg-type]
+    assert isinstance(service, BotRegistrationService)
 
 
 def test_auth_composition_builds_auth_service() -> None:

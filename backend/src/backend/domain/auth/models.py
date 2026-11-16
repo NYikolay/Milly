@@ -84,6 +84,14 @@ class BotPrincipal:
 
 
 @dataclass(frozen=True)
+class BotRegistrationResult:
+    """Outcome of a bot-initiated Telegram registration."""
+
+    identity: TelegramIdentity
+    is_new: bool
+
+
+@dataclass(frozen=True)
 class AuthSettings:
     """Plain authentication configuration passed into the application layer."""
 

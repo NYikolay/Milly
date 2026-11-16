@@ -12,6 +12,7 @@ from backend.application.auth.errors import (
     BotAuthenticationError,
 )
 from backend.application.auth.service import AuthService
+from backend.application.bot_registration.service import BotRegistrationService
 from backend.application.ports.auth import TokenVerifier
 from backend.application.task_management.labels import LabelService
 from backend.application.task_management.palette import PaletteService
@@ -22,6 +23,7 @@ from backend.application.task_management.task_occurrences import TaskOccurrenceS
 from backend.application.task_management.tasks import TaskService
 from backend.application.topics.service import TopicService
 from backend.composition.auth import build_auth_service
+from backend.composition.bot_registration import build_bot_registration_service
 from backend.composition.task_management import (
     TaskManagementServices,
     build_task_management_services,
@@ -342,6 +344,34 @@ async def get_auth_service(request: Request, session: SessionDep) -> AuthService
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+async def get_bot_registration_service(session: SessionDep) -> BotRegistrationService:
+    """
+    Build the bot registration service for the current request.
+
+    Purpose:
+        Give the bot-only registration route the same request-scoped session
+        and transaction boundary as other protected routes.
+
+    Args:
+        session: Request-scoped database session.
+
+    Returns:
+        BotRegistrationService: Registration service backed by the session.
+
+    Notes:
+        - The service does not commit; ``SessionDep`` owns the transaction
+          boundary.
+    """
+    return build_bot_registration_service(session)
+
+
+BotRegistrationServiceDep = Annotated[
+    BotRegistrationService,
+    Depends(get_bot_registration_service),
+]
+
 security = HTTPBearer(auto_error=False)
 
 _BOT_HEADERS = (
