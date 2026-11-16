@@ -21,19 +21,21 @@ function tab(html: string, label: string): string {
 }
 
 describe("BottomNavigation", () => {
-  it("renders the glass capsule for the bottom bar", () => {
+  it("renders the glass capsule with auto-spaced tabs and 30px side padding", () => {
     const html = render("home");
 
     expect(html).toContain("glass-nav");
     expect(html).toContain("rounded-full");
+    expect(html).toContain("justify-between");
+    expect(html).toContain("px-[30px]");
+    expect(html).not.toContain("glass-tab-active");
   });
 
-  it("highlights only the active tab with the glass pill", () => {
+  it("highlights only the active tab by color, without a fill", () => {
     const html = render("tasks");
 
-    expect(html.match(/glass-tab-active/g)?.length).toBe(1);
     expect(tab(html, "Задачи")).toContain('aria-current="page"');
-    expect(tab(html, "Задачи")).toContain("glass-tab-active");
-    expect(tab(html, "Главная")).not.toContain("glass-tab-active");
+    expect(tab(html, "Задачи")).toContain("text-app-tab-accent");
+    expect(tab(html, "Главная")).not.toContain("text-app-tab-accent");
   });
 });

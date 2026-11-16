@@ -137,11 +137,11 @@
   --app-chip: var(--app-accent-soft);
   --app-track: #303033;
   --app-progress-track: #7a7d83;
-  --app-tab-active: rgba(255, 255, 255, 0.07);
+  --app-tab-active: rgba(255, 255, 255, 0.05);
   --app-tab-inactive: rgba(235, 235, 245, 0.92);
   --app-tab-accent: var(--app-accent);
-  --app-tab-active-highlight: rgba(255, 255, 255, 0.09);
-  --app-tab-active-shadow: rgba(0, 0, 0, 0.2);
+  --app-tab-active-highlight: rgba(255, 255, 255, 0.06);
+  --app-tab-active-shadow: rgba(0, 0, 0, 0.16);
   --app-icon-button: #303033;
   --app-icon-button-stroke: rgba(255, 255, 255, 0.06);
   --app-avatar-ring: transparent;
@@ -235,28 +235,6 @@
           linear-gradient(#000 0 0);
   mask-composite: exclude;
   pointer-events: none;
-}
-
-.glass-tab-active::before {
-  content: "";
-  position: absolute;
-  inset: 0 7px;
-  border-radius: inherit;
-  background-color: var(--app-tab-active);
-  background-image: linear-gradient(
-          180deg,
-          var(--app-tab-active-highlight) 0%,
-          rgb(255 255 255 / 0) 55%
-  );
-  box-shadow:
-          inset 0 1px 0 var(--app-tab-active-highlight),
-          0 2px 8px var(--app-tab-active-shadow);
-  pointer-events: none;
-}
-
-.glass-tab-active > * {
-  position: relative;
-  z-index: 1;
 }
 
 .glass-nav > * {

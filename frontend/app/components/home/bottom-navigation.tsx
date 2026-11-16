@@ -50,7 +50,7 @@ export function BottomNavigation({
     <nav
       aria-label="Основная навигация"
       className={cn(
-        "glass-nav flex h-[65px] items-stretch rounded-full p-[5px]",
+        "glass-nav flex h-[65px] items-center justify-between rounded-full px-[30px] py-[5px]",
         className,
       )}
     >
@@ -61,9 +61,9 @@ export function BottomNavigation({
           <button
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-full text-[13px] font-medium leading-4 tracking-[-0.08px] transition-colors active:opacity-70",
+              "flex min-w-0 flex-col items-center justify-center gap-[3px] text-[13px] font-medium leading-4 tracking-[-0.08px] transition-colors active:opacity-70",
               isActive
-                ? "glass-tab-active text-app-tab-accent"
+                ? "text-app-tab-accent"
                 : "text-app-tab-inactive",
             )}
             key={id}
