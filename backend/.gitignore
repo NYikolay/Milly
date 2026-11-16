@@ -28,6 +28,7 @@ htmlcov/
 .idea/
 .vscode/
 .opencode/
+.superpowers/
 graphify-out/
 *.swp
 *.swo
