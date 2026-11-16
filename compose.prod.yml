@@ -297,13 +297,13 @@ services:
         VITE_TG_BOT_USERNAME: "${TELEGRAM_BOT_USERNAME:-}"
     image: milly-frontend:production
     expose:
-      - "3000"
+      - "3001"
     healthcheck:
       test:
         - "CMD"
         - "node"
         - "-e"
-        - "fetch('http://127.0.0.1:3000/').then((response) => { if (!response.ok) process.exit(1); }).catch(() => process.exit(1));"
+        - "fetch('http://127.0.0.1:3001/').then((response) => { if (!response.ok) process.exit(1); }).catch(() => process.exit(1));"
       interval: 30s
       timeout: 5s
       retries: 5
