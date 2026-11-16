@@ -1,0 +1,435 @@
+name: milly
+
+x-app-build: &app-build
+  context: ./backend
+  target: runtime
+
+x-app-environment: &app-environment
+  APP_NAME: "${APP_NAME:-Milly API}"
+  APP_ENV: production
+  DEBUG: "false"
+  API_V1_STR: /api/v1
+  ENABLE_DOCS: "false"
+  LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+  LOG_JSON: "true"
+  CORS_ORIGINS: '[]'
+  ALLOWED_HOSTS: '["${DOMAIN}","api-internal","api"]'
+  MAX_REQUEST_BODY_BYTES: "1048576"
+  BOT_HMAC_SECRET: "${BOT_HMAC_SECRET:?BOT_HMAC_SECRET is required}"
+  BOT_HMAC_CLOCK_SKEW_SECONDS: "60"
+  RATE_LIMIT_EXEMPT_NETWORKS: '["172.31.0.0/24"]'
+  DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@pgbouncer:6432/${POSTGRES_DB:?}"
+  DIRECT_DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}"
+  DB_POOL_SIZE: "5"
+  DB_MAX_OVERFLOW: "5"
+  DB_POOL_RECYCLE: "1800"
+  DB_STATEMENT_TIMEOUT_MS: "30000"
+  DB_POOL_TIMEOUT_SECONDS: "10"
+  SQL_ECHO: "false"
+  NATS_URL: nats://nats:4222
+  NATS_USER: "${NATS_USER:?NATS_USER is required}"
+  NATS_PASSWORD: "${NATS_PASSWORD:?NATS_PASSWORD is required}"
+  NATS_STREAM: MILLY_TASKS
+  NATS_SUBJECT: milly.tasks
+  NATS_DURABLE: milly-workers
+  NATS_STREAM_MAX_AGE: "604800"
+  NATS_ACK_WAIT: "300"
+  NATS_MAX_DELIVER: "5"
+  REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/0"
+  TASKIQ_RESULT_EX_TIME: "86400"
+  TASKIQ_KEEP_RESULTS: "true"
+  TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:?TELEGRAM_BOT_TOKEN is required}"
+  TELEGRAM_INIT_DATA_MAX_AGE_SECONDS: "3600"
+  TELEGRAM_INIT_DATA_MAX_FUTURE_SKEW_SECONDS: "60"
+  AUTH_JWT_SECRET: "${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}"
+  AUTH_JWT_ISSUER: milly
+  AUTH_JWT_LEEWAY_SECONDS: "30"
+  AUTH_ACCESS_TTL_SECONDS: "900"
+  AUTH_REFRESH_TTL_SECONDS: "2592000"
+  AUTH_REFRESH_REUSE_GRACE_SECONDS: "30"
+  AUTH_REFRESH_COOKIE_NAME: milly_refresh
+  AUTH_REFRESH_COOKIE_SECURE: "true"
+  AUTH_REFRESH_COOKIE_SAMESITE: lax
+  ADMIN_USERNAME: "${ADMIN_USERNAME:-admin}"
+  ADMIN_PASSWORD: "${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}"
+  ADMIN_SESSION_MAX_AGE_SECONDS: "43200"
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:?POSTGRES_USER is required}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
+      POSTGRES_DB: "${POSTGRES_DB:?POSTGRES_DB is required}"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 60s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+      start_interval: 5s
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - data
+
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.1-p0
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: "${POSTGRES_USER:?POSTGRES_USER is required}"
+      DB_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
+      DB_NAME: "${POSTGRES_DB:?POSTGRES_DB is required}"
+      LISTEN_PORT: "6432"
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+      MAX_CLIENT_CONN: "200"
+      DEFAULT_POOL_SIZE: "20"
+      MIN_POOL_SIZE: "5"
+      RESERVE_POOL_SIZE: "5"
+      MAX_DB_CONNECTIONS: "40"
+      MAX_PREPARED_STATEMENTS: "200"
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits,statement_timeout
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -p 6432 -U "$$DB_USER" -d "$$DB_NAME"']
+      interval: 60s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+      start_interval: 5s
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - app
+      - data
+
+  nats:
+    image: nats:2.10-alpine
+    command:
+      - "-js"
+      - "-m"
+      - "8222"
+      - "--store_dir"
+      - "/data"
+      - "--user"
+      - "${NATS_USER:?NATS_USER is required}"
+      - "--pass"
+      - "${NATS_PASSWORD:?NATS_PASSWORD is required}"
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz"]
+      interval: 60s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+      start_interval: 5s
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - app
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" ping']
+      interval: 60s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+      start_interval: 5s
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - app
+
+  bot-redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - bot-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - internal
+
+  migrate:
+    build: *app-build
+    image: milly-backend:runtime
+    command: ["alembic", "upgrade", "head"]
+    environment: *app-environment
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    logging: *default-logging
+    networks:
+      - app
+      - data
+
+  api:
+    build: *app-build
+    image: milly-backend:runtime
+    command:
+      - "uvicorn"
+      - "backend.main:app"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8000"
+      - "--proxy-headers"
+      - "--forwarded-allow-ips"
+      - "${FORWARDED_ALLOW_IPS:-172.30.0.10}"
+      - "--no-access-log"
+    environment: *app-environment
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - 'import json, os, urllib.request; hosts = json.loads(os.environ.get("ALLOWED_HOSTS") or "[]"); host = next((item for item in hosts if item not in ("*", "")), "127.0.0.1"); urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8000/health/ready", headers={"Host": host}), timeout=5)'
+      interval: 60s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+      start_interval: 5s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      pgbouncer:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      edge: {}
+      internal:
+        aliases:
+          - api-internal
+      app: {}
+
+  worker:
+    build: *app-build
+    image: milly-backend:runtime
+    command:
+      - "taskiq"
+      - "worker"
+      - "backend.tasks.worker:broker"
+      - "backend.tasks.delivery"
+      - "backend.tasks.materialization"
+      - "--workers"
+      - "2"
+      - "--max-async-tasks"
+      - "20"
+      - "--wait-tasks-timeout"
+      - "300"
+      - "--no-configure-logging"
+    environment: *app-environment
+    stop_grace_period: 330s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      pgbouncer:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - app
+
+  scheduler:
+    build: *app-build
+    image: milly-backend:runtime
+    command:
+      - "taskiq"
+      - "scheduler"
+      - "backend.tasks.scheduler:scheduler"
+      - "backend.tasks.delivery"
+      - "backend.tasks.materialization"
+      - "--skip-first-run"
+      - "--no-configure-logging"
+    environment: *app-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - app
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: /api/v1
+        VITE_TG_BOT_USERNAME: "${TELEGRAM_BOT_USERNAME:-}"
+    image: milly-frontend:production
+    expose:
+      - "3000"
+    healthcheck:
+      test:
+        - "CMD"
+        - "node"
+        - "-e"
+        - "fetch('http://127.0.0.1:3000/').then((response) => { if (!response.ok) process.exit(1); }).catch(() => process.exit(1));"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - edge
+
+  bot:
+    build:
+      context: ./bot
+    image: milly-bot:production
+    environment:
+      ENVIRONMENT: production
+      BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:?TELEGRAM_BOT_TOKEN is required}"
+      WEB_APP_URL: "https://${DOMAIN:?DOMAIN is required}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      LOG_FORMAT: json
+      WEBHOOK_BASE_URL: "https://${DOMAIN:?DOMAIN is required}"
+      WEBHOOK_PATH: /webhook
+      WEBHOOK_SECRET: "${BOT_WEBHOOK_SECRET:?BOT_WEBHOOK_SECRET is required}"
+      WEBHOOK_HOST: 0.0.0.0
+      WEBHOOK_PORT: "8080"
+      REDIS_URL: redis://bot-redis:6379/0
+      DROP_PENDING_UPDATES: "${DROP_PENDING_UPDATES:-false}"
+      BACKEND_API_BASE_URL: http://api-internal:8000/api/v1
+      BACKEND_HMAC_SECRET: "${BOT_HMAC_SECRET:?BOT_HMAC_SECRET is required}"
+      BACKEND_REQUEST_TIMEOUT_SECONDS: "10"
+    expose:
+      - "8080"
+    init: true
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      bot-redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - edge
+      - internal
+
+  nginx:
+    build:
+      context: ./deploy/nginx
+    image: milly-nginx:production
+    environment:
+      DOMAIN: "${DOMAIN:?DOMAIN is required}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certbot-conf:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/nginx-health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      edge:
+        ipv4_address: 172.30.0.10
+
+  certbot:
+    image: certbot/certbot:v5.10.0
+    entrypoint: /bin/sh
+    command:
+      - "-c"
+      - |
+        trap 'exit 0' TERM INT
+        while :; do
+          certbot renew --webroot -w /var/www/certbot --quiet || true
+          sleep 43200 &
+          wait $!
+        done
+    volumes:
+      - certbot-conf:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    depends_on:
+      nginx:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+
+networks:
+  edge:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  internal:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.0.0/24
+  app:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.32.0.0/24
+  data:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.33.0.0/24
+
+volumes:
+  postgres-data:
+  nats-data:
+  redis-data:
+  bot-redis-data:
+  certbot-conf:
+  certbot-www:
