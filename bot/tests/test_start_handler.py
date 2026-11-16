@@ -128,12 +128,12 @@ def test_new_user_warns_then_creates_topics_and_shows_button() -> None:
     button = keyboard.inline_keyboard[0][0]
     assert isinstance(button.web_app, WebAppInfo)
     assert button.web_app.url == "https://milly.example"
-    assert bot.created == ["Задачи", "Напоминания", "Финансы", "Поддержка"]
+    assert bot.created == ["Поддержка", "Финансы", "Напоминания", "Задачи"]
     assert [call["name"] for call in backend.topic_calls] == [
-        "tasks",
-        "reminder",
-        "finance",
         "support",
+        "finance",
+        "reminder",
+        "tasks",
     ]
     assert [call["message_thread_id"] for call in backend.topic_calls] == [
         101,

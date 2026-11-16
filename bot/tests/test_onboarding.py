@@ -76,7 +76,7 @@ class FakeBackendClient:
 
 
 def test_topics_are_created_and_registered_in_fixed_order() -> None:
-    """Create tasks, reminder, finance, support and register each thread."""
+    """Create support, finance, reminder, tasks and register each thread."""
     bot = FakeBot()
     backend = FakeBackendClient()
 
@@ -90,31 +90,31 @@ def test_topics_are_created_and_registered_in_fixed_order() -> None:
     )
 
     assert [spec.name for spec in TOPIC_SPECS] == [
-        "tasks",
-        "reminder",
-        "finance",
         "support",
+        "finance",
+        "reminder",
+        "tasks",
     ]
     assert [title for _, title in bot.created] == [
-        "Задачи",
-        "Напоминания",
-        "Финансы",
         "Поддержка",
+        "Финансы",
+        "Напоминания",
+        "Задачи",
     ]
     assert [call["name"] for call in backend.calls] == [
-        "tasks",
-        "reminder",
-        "finance",
         "support",
+        "finance",
+        "reminder",
+        "tasks",
     ]
     assert all(call["chat_id"] == CHAT_ID for call in backend.calls)
     assert [call["message_thread_id"] for call in backend.calls] == [101, 102, 103, 104]
     assert result.failed == ()
     assert [spec.name for spec in result.created] == [
-        "tasks",
-        "reminder",
-        "finance",
         "support",
+        "finance",
+        "reminder",
+        "tasks",
     ]
 
 
@@ -132,9 +132,9 @@ def test_telegram_failure_does_not_stop_remaining_topics() -> None:
         )
     )
 
-    assert [title for _, title in bot.created] == ["Задачи", "Финансы", "Поддержка"]
+    assert [title for _, title in bot.created] == ["Поддержка", "Финансы", "Задачи"]
     assert [spec.name for spec in result.failed] == ["reminder"]
-    assert [spec.name for spec in result.created] == ["tasks", "finance", "support"]
+    assert [spec.name for spec in result.created] == ["support", "finance", "tasks"]
 
 
 def test_backend_conflict_is_treated_as_success() -> None:
@@ -153,10 +153,10 @@ def test_backend_conflict_is_treated_as_success() -> None:
 
     assert result.failed == ()
     assert [spec.name for spec in result.created] == [
-        "tasks",
-        "reminder",
-        "finance",
         "support",
+        "finance",
+        "reminder",
+        "tasks",
     ]
 
 
@@ -175,7 +175,7 @@ def test_backend_failure_marks_topic_failed() -> None:
     )
 
     assert [spec.name for spec in result.failed] == ["support"]
-    assert [spec.name for spec in result.created] == ["tasks", "reminder", "finance"]
+    assert [spec.name for spec in result.created] == ["finance", "reminder", "tasks"]
 
 
 def test_backend_timeout_marks_topic_failed_and_continues() -> None:
@@ -193,10 +193,10 @@ def test_backend_timeout_marks_topic_failed_and_continues() -> None:
     )
 
     assert [spec.name for spec in result.failed] == ["reminder"]
-    assert [spec.name for spec in result.created] == ["tasks", "finance", "support"]
+    assert [spec.name for spec in result.created] == ["support", "finance", "tasks"]
     assert [call["name"] for call in backend.calls] == [
-        "tasks",
-        "reminder",
-        "finance",
         "support",
+        "finance",
+        "reminder",
+        "tasks",
     ]
