@@ -64,8 +64,8 @@ async def create_topics(
 
     Notes:
         - Topics are processed in ``TOPIC_SPECS`` order.
-        - A Telegram failure or non-409 backend failure skips the topic but
-          does not stop the remaining topics.
+        - A Telegram failure, a backend timeout, or a non-409 backend failure
+          skips the topic but does not stop the remaining topics.
         - A backend ``409`` means the topic is already registered and counts as
           success.
         - No user-facing messages are sent here.
@@ -112,7 +112,7 @@ async def create_topics(
             )
             failed.append(spec)
             continue
-        except (aiohttp.ClientError, ValueError) as error:
+        except (aiohttp.ClientError, TimeoutError, ValueError) as error:
             logger.warning(
                 "bot.onboarding.topic_register_failed",
                 topic=spec.name,

@@ -48,10 +48,12 @@ class FakeBackendClient:
         *,
         failing: set[str] | None = None,
         conflict: set[str] | None = None,
+        timeout: set[str] | None = None,
     ) -> None:
         """Store failure sets and initialize recorded calls."""
         self.failing = failing or set()
         self.conflict = conflict or set()
+        self.timeout = timeout or set()
         self.calls: list[dict[str, Any]] = []
 
     async def create_topic(self, telegram_id: int, **kwargs: Any) -> dict[str, Any]:
@@ -66,6 +68,8 @@ class FakeBackendClient:
                 description="",
                 request_id="req",
             )
+        if name in self.timeout:
+            raise TimeoutError("backend timed out")
         if name in self.failing:
             raise aiohttp.ClientError("backend failed")
         return {"id": len(self.calls)}
@@ -172,3 +176,27 @@ def test_backend_failure_marks_topic_failed() -> None:
 
     assert [spec.name for spec in result.failed] == ["support"]
     assert [spec.name for spec in result.created] == ["tasks", "reminder", "finance"]
+
+
+def test_backend_timeout_marks_topic_failed_and_continues() -> None:
+    """Treat a backend timeout as a failure without aborting later topics."""
+    bot = FakeBot()
+    backend = FakeBackendClient(timeout={"reminder"})
+
+    result = asyncio.run(
+        create_topics(
+            bot,  # type: ignore[arg-type]
+            backend,  # type: ignore[arg-type]
+            telegram_id=TELEGRAM_ID,
+            chat_id=CHAT_ID,
+        )
+    )
+
+    assert [spec.name for spec in result.failed] == ["reminder"]
+    assert [spec.name for spec in result.created] == ["tasks", "finance", "support"]
+    assert [call["name"] for call in backend.calls] == [
+        "tasks",
+        "reminder",
+        "finance",
+        "support",
+    ]
