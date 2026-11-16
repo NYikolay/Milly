@@ -1,3 +1,4 @@
+files: ^backend/
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -26,13 +27,13 @@ repos:
     hooks:
       - id: graphify-update
         name: graphify update
-        entry: bash -c 'if command -v graphify >/dev/null 2>&1; then graphify update .; fi'
+        entry: bash -c 'if command -v graphify >/dev/null 2>&1; then cd "$(git rev-parse --show-toplevel)/backend" && graphify update .; fi'
         language: system
         pass_filenames: false
         always_run: true
       - id: pytest
         name: pytest
-        entry: bash -c 'cd "$(git rev-parse --show-toplevel)" && .venv/bin/python -m pytest'
+        entry: bash -c 'cd "$(git rev-parse --show-toplevel)/backend" && .venv/bin/python -m pytest'
         language: system
         types: [python]
         pass_filenames: false

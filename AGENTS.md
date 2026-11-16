@@ -20,7 +20,7 @@
 ```bash
 (cd backend && poetry run pytest -q && poetry run ruff check . && \
   poetry run ruff format --check src tests && poetry run mypy src tests)
-(cd bot && .venv/bin/python -m pytest && pre-commit run --all-files)
+(cd bot && .venv/bin/python -m pytest) && pre-commit run --all-files
 (cd frontend && npm test && npm run typecheck && npm run build)
 docker compose --env-file .env.production.example -f compose.prod.yml config -q
 ```

@@ -1,0 +1,36 @@
+default_install_hook_types: [pre-commit, pre-push]
+
+repos:
+  - repo: local
+    hooks:
+      - id: backend-hooks
+        name: backend pre-commit
+        entry: pre-commit run --config backend/.pre-commit-config.yaml --hook-stage pre-commit --files
+        language: system
+        files: ^backend/
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: bot-hooks
+        name: bot pre-commit
+        entry: pre-commit run --config bot/.pre-commit-config.yaml --hook-stage pre-commit --files
+        language: system
+        files: ^bot/
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: backend-hooks-push
+        name: backend pre-push
+        entry: pre-commit run --config backend/.pre-commit-config.yaml --hook-stage pre-push --files
+        language: system
+        files: ^backend/
+        require_serial: true
+        stages: [pre-push]
+
+      - id: bot-hooks-push
+        name: bot pre-push
+        entry: pre-commit run --config bot/.pre-commit-config.yaml --hook-stage pre-push --files
+        language: system
+        files: ^bot/
+        require_serial: true
+        stages: [pre-push]

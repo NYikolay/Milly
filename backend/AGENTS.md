@@ -18,6 +18,8 @@ poetry run mypy src tests
 graphify update .
 ```
 
+Pre-commit-хуки запускаются из корня монорепозитория: корневой `.pre-commit-config.yaml` — агрегатор, который вызывает `backend/.pre-commit-config.yaml`. `pre-commit install` выполняй только из корня.
+
 Проект работает на Python 3.14, FastAPI 0.156.x, Pydantic 2.x и SQLAlchemy 2.x. Новые runtime/dev-зависимости не добавляй без явной необходимости.
 
 ## 2. Границы слоёв

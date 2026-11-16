@@ -18,7 +18,7 @@
 poetry install
 .venv/bin/python -m src
 .venv/bin/python -m pytest
-pre-commit run --all-files
+(cd .. && pre-commit run --all-files)
 docker compose watch   # dev: бот в Docker, перезапуск при правках src/
 ```
 
@@ -108,7 +108,7 @@ docker-compose.yml
 - `pytest-asyncio` не установлен: асинхронные тесты пиши через `asyncio.run(...)`.
 - `tests/conftest.py` автоматически очищает env-переменные; фикстуры `make_settings` и `restore_logging`. В тестах `Settings` создавай с `_env_file=None`, чтобы не читать локальный `.env`.
 - Тесты не требуют живых Redis/Telegram: бот, диспетчер и сетевые вызовы подменяются фейками; `RedisStorage` проверяется по типу.
-- Pre-commit: базовые hooks, ruff (с `--fix`), ruff-format, isort, `graphify update`; pytest запускается только на pre-push.
+- Pre-commit: базовые hooks, ruff (с `--fix`), ruff-format, isort, `graphify update`; pytest запускается только на pre-push. Корневой `.pre-commit-config.yaml` — агрегатор: вызывает `bot/.pre-commit-config.yaml` и backend-конфиг для изменённых каталогов. `pre-commit install` выполняй только из корня монорепозитория.
 - `pre-commit run --all-files` не видит untracked-файлы; для них проверяй `pre-commit run --files $(git ls-files --others --exclude-standard)`.
 - Перед завершением задачи: `pytest` + pre-commit; при изменениях Docker — `docker build -t milly-bot:dev .` и `docker compose config --quiet`.
 

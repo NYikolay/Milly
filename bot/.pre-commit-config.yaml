@@ -27,7 +27,7 @@ repos:
     hooks:
       - id: graphify-update
         name: graphify update
-        entry: bash -c 'if command -v graphify >/dev/null 2>&1; then graphify update .; fi'
+        entry: bash -c 'if command -v graphify >/dev/null 2>&1; then cd "$(git rev-parse --show-toplevel)/bot" && graphify update .; fi'
         language: system
         pass_filenames: false
         always_run: true
