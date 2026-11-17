@@ -6,7 +6,12 @@ app/
     auth/                     # AuthGate и AuthScreen (loading/error/no-init-data)
     errors/                   # ErrorScreen, AppErrorPage, AppErrorBoundary
     home/                     # секции главного экрана
-    layout/app-shell.tsx      # каркас с safe-area и max-w-md
+    layout/
+      app-shell.tsx           # каркас с safe-area и max-w-md
+      route-skeleton.tsx      # скелетон экрана по текущему маршруту
+      swipe-back-layer.tsx    # pointer-жест от левого края, motion values,
+                              #   навигация
+      swipe-back-indicator.tsx # круглая плашка со стрелкой
     tasks/detail/             # экран деталей и редактирования, карточка, удаление
       task-detail-screen.tsx  # оболочка /tasks/:id и /tasks/:id/edit (включая occurrence)
       task-edit-screen.tsx    # форма редактирования названия/описания и сохранение
@@ -104,6 +109,13 @@ app/
       completion-cache.ts     # общие поля завершения и замена задачи в списке
       task-completion.ts      # общая фабрика оптимистичной мутации
       completion-feedback.ts  # общий текст ошибки и pending id
+    ui/                       # чистые помощники UI: фокус, клавиатура, поповеры,
+                              #   свайп, метрики viewport
+      focus-scroll.ts         # дельта прокрутки до видимости сфокусированного элемента
+      keyboard-motion.ts      # reducer анимации клавиатуры: target, transition, intent
+      popover-position.ts     # позиция поповера меню: above/below, gutter, maxHeight
+      swipe-back.ts           # константы, проверка маршрута/оверлея, state machine
+      viewport-metrics.ts     # keyboardInset/layoutInset и base height из viewport-сэмплов
     voice/                    # запись и загрузка голоса
     cn.ts                     # склейка классов
     layout.ts                 # нижние отступы контента
@@ -113,7 +125,7 @@ app/
     auth-provider.tsx         # bootstrap, auth state, retry, auth-events
     telegram-provider.tsx     # init, тема, insets, события, haptics, useTelegram
   routes/
-    _app.tsx                  # pathless layout: AppShell > AuthGate > Outlet
+    _app.tsx                  # pathless layout: AppShell > AuthGate > SwipeBackLayer > Outlet
     home.tsx                  # главный экран на /
     tasks.tsx                 # экран «Задачи на сегодня» на /tasks
     task-detail.tsx           # экран деталей на /tasks/:id (persisted)

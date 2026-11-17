@@ -130,6 +130,15 @@
   анимации. Короткие микропереходы (нажатие, поворот шевронов, цвета)
   остаются на Tailwind-классах `transition-opacity`,
   `transition-transform`, `transition-colors`.
+- Индикатор свайпа назад — fixed-слой `z-30` (`pointer-events-none`,
+  `aria-hidden`), слева по центру с `--app-inset-left`; плашка `44×44`,
+  `rounded-full bg-app-icon-button text-app-icon`, иконка
+  `chevron-left.svg` `24×24` через `AssetIcon`. Появление — `opacity`,
+  `scale` 0.8→1 и `x` −16px→0 от прогресса жеста, исчезновение —
+  `~160ms` `easeOut`; при `prefers-reduced-motion` — только `opacity`.
+- Новые модалки, шторки и поповеры обязаны иметь
+  `role="dialog" aria-modal="true"`, `role="listbox"` или `role="menu"`,
+  иначе свайп от левого края не увидит открытый оверлей.
 - Модалка удаления проекта: две панели `rounded-[25px] bg-app-card`,
   заголовок и предупреждение `13px`, кнопка удаления `48px`
   `app-destructive`, «Отмена» `50px` `app-accent`, нижний safe-area.
