@@ -275,7 +275,7 @@ export function RepeatSettingsStep({
                 <button
                   aria-expanded={isUntilOpen}
                   aria-label="Дата окончания"
-                  className="flex min-h-11 items-center gap-[10px] text-left text-[16px] text-app-text-secondary active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+                  className="flex min-h-11 min-w-0 items-center gap-[10px] text-left text-[16px] text-app-text-secondary active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
                   onClick={() => setIsUntilOpen((current) => !current)}
                   type="button"
                 >

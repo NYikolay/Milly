@@ -154,6 +154,16 @@ describe("RepeatSettingsStep", () => {
     expect(html).toContain("text-[16px] text-app-text-secondary");
   });
 
+  it("lets the until date button shrink so the row fits at 320px", () => {
+    const html = render(
+      buildRepeat({ end: { type: "until", date: "2026-11-13" } }),
+    );
+
+    expect(html).toMatch(
+      /<button(?=[^>]*aria-label="Дата окончания")(?=[^>]*min-w-0)[^>]*>/,
+    );
+  });
+
   it("renders the until option with a calendar", () => {
     const html = render(
       buildRepeat({ end: { type: "until", date: "2026-11-13" } }),
