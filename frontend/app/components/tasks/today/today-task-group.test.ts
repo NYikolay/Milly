@@ -88,6 +88,28 @@ describe("TodayTaskGroup", () => {
     expect(countCheckboxes(html)).toBe(4);
   });
 
+  it("places the show-all control above the list in the heading row", () => {
+    const html = render();
+
+    expect(html.indexOf("Посмотреть все (4)")).toBeLessThan(
+      html.indexOf('id="planned-list"'),
+    );
+    expect(html).not.toContain("Свернуть");
+  });
+
+  it("puts the collapse control at the bottom of the card after the last task", () => {
+    const html = render({ expanded: true });
+    const listStart = html.indexOf('id="planned-list"');
+    const lastTask = html.indexOf("Задача 4");
+    const collapse = html.indexOf("Свернуть");
+
+    expect(listStart).toBeLessThan(lastTask);
+    expect(lastTask).toBeLessThan(collapse);
+    expect(html).not.toContain("Посмотреть все");
+    expect(html).toContain("mt-[15px]");
+    expect(html).toContain("overflow-hidden");
+  });
+
   it("hides the expand control when everything fits the preview", () => {
     const html = render({ tasks: tasks(2), previewLimit: 2 });
 

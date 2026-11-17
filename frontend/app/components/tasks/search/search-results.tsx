@@ -78,21 +78,25 @@ export function SearchResults({
           {completionError}
         </p>
       ) : null}
-      {groups.map((group) => (
-        <SearchDayGroup
-          expanded={expandedDates.has(group.date)}
-          group={group}
-          key={group.date}
-          now={now}
-          onOpenTask={onOpenTask}
-          onToggleExpanded={onToggleDay}
-          onToggleTask={onToggleTask}
-          pendingTaskKey={pendingTaskKey}
-          projectsById={projectsById}
-          timeZone={timeZone}
-          today={today}
-        />
-      ))}
+      {groups.length > 0 ? (
+        <div className="flex flex-col gap-[15px]">
+          {groups.map((group) => (
+            <SearchDayGroup
+              expanded={expandedDates.has(group.date)}
+              group={group}
+              key={group.date}
+              now={now}
+              onOpenTask={onOpenTask}
+              onToggleExpanded={onToggleDay}
+              onToggleTask={onToggleTask}
+              pendingTaskKey={pendingTaskKey}
+              projectsById={projectsById}
+              timeZone={timeZone}
+              today={today}
+            />
+          ))}
+        </div>
+      ) : null}
       {showPlaceholderSkeleton ? <SearchTasksSkeleton /> : null}
       {showEmptyCard ? <SearchEmptyCard /> : null}
       {hasNextPage ? (

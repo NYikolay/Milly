@@ -126,6 +126,20 @@ describe("TodayTasksView", () => {
     );
   });
 
+  it("separates task groups with a 15px gap", () => {
+    const html = renderView({
+      tasks: [...plannedTasks(1), ...completedTasks(1)],
+      progress: progress(2, 1),
+    });
+    const wrapper = html.indexOf("flex flex-col gap-[15px] pt-4");
+    const planned = html.indexOf("В планах");
+    const completed = html.indexOf("Выполнено");
+
+    expect(wrapper).toBeGreaterThan(-1);
+    expect(planned).toBeGreaterThan(wrapper);
+    expect(completed).toBeGreaterThan(planned);
+  });
+
   it("renders the empty state without quick access cards", () => {
     const html = renderView();
 

@@ -77,37 +77,41 @@ export function TodayTasksView({
           {completionError}
         </p>
       ) : null}
-      {planned.length > 0 ? (
-        <TodayTaskGroup
-          expanded={expanded.planned}
-          id="planned"
-          now={now}
-          onOpenTask={onOpenTask}
-          onToggleExpanded={() => onToggleExpanded("planned")}
-          onToggleTask={onToggleTask}
-          pendingTaskKey={pendingTaskKey}
-          previewLimit={PLANNED_PREVIEW_LIMIT}
-          projectsById={projectsById}
-          tasks={planned}
-          timeZone={timeZone}
-          title="В планах"
-        />
-      ) : null}
-      {completed.length > 0 ? (
-        <TodayTaskGroup
-          expanded={expanded.completed}
-          id="completed"
-          now={now}
-          onOpenTask={onOpenTask}
-          onToggleExpanded={() => onToggleExpanded("completed")}
-          onToggleTask={onToggleTask}
-          pendingTaskKey={pendingTaskKey}
-          previewLimit={COMPLETED_PREVIEW_LIMIT}
-          projectsById={projectsById}
-          tasks={completed}
-          timeZone={timeZone}
-          title="Выполнено"
-        />
+      {planned.length > 0 || completed.length > 0 ? (
+        <div className="flex flex-col gap-[15px] pt-4">
+          {planned.length > 0 ? (
+            <TodayTaskGroup
+              expanded={expanded.planned}
+              id="planned"
+              now={now}
+              onOpenTask={onOpenTask}
+              onToggleExpanded={() => onToggleExpanded("planned")}
+              onToggleTask={onToggleTask}
+              pendingTaskKey={pendingTaskKey}
+              previewLimit={PLANNED_PREVIEW_LIMIT}
+              projectsById={projectsById}
+              tasks={planned}
+              timeZone={timeZone}
+              title="В планах"
+            />
+          ) : null}
+          {completed.length > 0 ? (
+            <TodayTaskGroup
+              expanded={expanded.completed}
+              id="completed"
+              now={now}
+              onOpenTask={onOpenTask}
+              onToggleExpanded={() => onToggleExpanded("completed")}
+              onToggleTask={onToggleTask}
+              pendingTaskKey={pendingTaskKey}
+              previewLimit={COMPLETED_PREVIEW_LIMIT}
+              projectsById={projectsById}
+              tasks={completed}
+              timeZone={timeZone}
+              title="Выполнено"
+            />
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

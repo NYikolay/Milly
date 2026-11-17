@@ -97,6 +97,28 @@ describe("SearchDayGroup", () => {
     expect(render(4, true)).not.toContain("Свернуть");
   });
 
+  it("places the show-all control above the day list", () => {
+    const html = render(5);
+
+    expect(html.indexOf("Посмотреть все (5)")).toBeLessThan(
+      html.indexOf('id="search-day-2026-11-16-list"'),
+    );
+    expect(html).not.toContain("Свернуть");
+  });
+
+  it("puts the collapse control after the last task inside the card", () => {
+    const html = render(5, true);
+    const listStart = html.indexOf('id="search-day-2026-11-16-list"');
+    const lastTask = html.lastIndexOf("Задача 5");
+    const collapse = html.indexOf("Свернуть");
+
+    expect(listStart).toBeLessThan(lastTask);
+    expect(lastTask).toBeLessThan(collapse);
+    expect(html).not.toContain("Посмотреть все");
+    expect(html).toContain("mt-[15px]");
+    expect(html).toContain("overflow-hidden");
+  });
+
   it("labels today and tomorrow", () => {
     expect(render(1, false, "2026-11-16")).toContain("Сегодня");
     expect(render(1, false, "2026-11-17")).toContain("Завтра");

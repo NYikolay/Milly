@@ -114,6 +114,22 @@ describe("SearchResults", () => {
     expect(html.indexOf("Завтра")).toBeLessThan(html.indexOf("18.11.2026"));
   });
 
+  it("separates day blocks with a 15px gap", () => {
+    const html = render({
+      groups: [
+        { date: "2026-11-18", tasks: tasks(1, 1, "2026-11-18") },
+        { date: "2026-11-19", tasks: tasks(1, 2, "2026-11-19") },
+      ],
+    });
+    const wrapper = html.indexOf('class="flex flex-col gap-[15px]"');
+    const firstDay = html.indexOf("18.11.2026");
+    const secondDay = html.indexOf("19.11.2026");
+
+    expect(wrapper).toBeGreaterThan(-1);
+    expect(firstDay).toBeGreaterThan(wrapper);
+    expect(secondDay).toBeGreaterThan(firstDay);
+  });
+
   it("does not show the old single-day title", () => {
     expect(
       render({ groups: [{ date: "2026-11-16", tasks: [task({ id: 1 })] }] }),
