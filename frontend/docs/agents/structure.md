@@ -8,6 +8,7 @@ app/
     home/                     # секции главного экрана
     layout/
       app-shell.tsx           # каркас с safe-area и max-w-md
+      route-skeleton.tsx      # скелетон экрана по текущему маршруту
       swipe-back-layer.tsx    # pointer-жест от левого края, motion values,
                               #   навигация
       swipe-back-indicator.tsx # круглая плашка со стрелкой
@@ -108,8 +109,13 @@ app/
       completion-cache.ts     # общие поля завершения и замена задачи в списке
       task-completion.ts      # общая фабрика оптимистичной мутации
       completion-feedback.ts  # общий текст ошибки и pending id
-    ui/                       # чистые помощники UI-жестов
+    ui/                       # чистые помощники UI: фокус, клавиатура, поповеры,
+                              #   свайп, метрики viewport
+      focus-scroll.ts         # дельта прокрутки до видимости сфокусированного элемента
+      keyboard-motion.ts      # reducer анимации клавиатуры: target, transition, intent
+      popover-position.ts     # позиция поповера меню: above/below, gutter, maxHeight
       swipe-back.ts           # константы, проверка маршрута/оверлея, state machine
+      viewport-metrics.ts     # keyboardInset/layoutInset и base height из viewport-сэмплов
     voice/                    # запись и загрузка голоса
     cn.ts                     # склейка классов
     layout.ts                 # нижние отступы контента

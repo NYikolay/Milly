@@ -17,9 +17,18 @@ import {
 
 describe("isSwipeBackRoute", () => {
   it("disables every top-level route", () => {
-    for (const path of SWIPE_BACK_TOP_LEVEL_PATHS) {
+    for (const path of ["/", "/tasks", "/tasks/search", "/tasks/projects"]) {
       expect(isSwipeBackRoute(path)).toBe(false);
     }
+  });
+
+  it("pins the top-level path list", () => {
+    expect(SWIPE_BACK_TOP_LEVEL_PATHS).toEqual([
+      "/",
+      "/tasks",
+      "/tasks/search",
+      "/tasks/projects",
+    ]);
   });
 
   it("enables nested routes", () => {
@@ -44,6 +53,14 @@ describe("isSwipeBackRoute", () => {
 describe("isSwipeBackOverlayOpen", () => {
   it("is false without a root", () => {
     expect(isSwipeBackOverlayOpen(null)).toBe(false);
+  });
+
+  it("pins the overlay selector roles", () => {
+    expect(SWIPE_BACK_OVERLAY_SELECTOR).toContain(
+      '[role="dialog"][aria-modal="true"]',
+    );
+    expect(SWIPE_BACK_OVERLAY_SELECTOR).toContain('[role="listbox"]');
+    expect(SWIPE_BACK_OVERLAY_SELECTOR).toContain('[role="menu"]');
   });
 
   it("queries the shared overlay selector", () => {
@@ -97,8 +114,18 @@ describe("swipe gesture state machine", () => {
     expect(gesture.progress).toBeCloseTo(20 / 96);
   });
 
+  it("activates at exactly the activation distance", () => {
+    expect(moveSwipeBack(started, 1, 18, 100).phase).toBe("active");
+    expect(moveSwipeBack(started, 1, 17, 100).phase).toBe("pending");
+  });
+
   it("cancels on vertical movement", () => {
     expect(moveSwipeBack(started, 1, 11, 130).phase).toBe("idle");
+  });
+
+  it("cancels at exactly the vertical cancel distance", () => {
+    expect(moveSwipeBack(started, 1, 10, 112).phase).toBe("idle");
+    expect(moveSwipeBack(started, 1, 10, 111).phase).toBe("pending");
   });
 
   it("cancels on leftward movement", () => {
