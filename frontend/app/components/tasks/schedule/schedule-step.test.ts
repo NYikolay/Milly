@@ -189,8 +189,8 @@ describe("ScheduleStep", () => {
   it("uses 16px row labels and white row icons", () => {
     const html = render();
 
-    expect(html).toContain("size-5 text-app-text");
-    expect(html).toContain("text-[16px] text-app-text");
+    expect(html).toContain('size-5 text-app-text"');
+    expect(html).toContain('text-[16px] text-app-text"');
     expect(html).toContain("text-[16px] text-app-text-secondary");
     expect(html).toContain("text-[16px] text-app-accent");
   });
@@ -209,7 +209,7 @@ describe("ScheduleStep", () => {
   it("renders the repeat chevron at 24px in the primary text color", () => {
     const html = render();
 
-    expect(html).toContain("size-6 text-app-text");
+    expect(html).toContain('size-6 text-app-text"');
   });
 
   it("renders the locked repeat state without opening the menu", () => {
