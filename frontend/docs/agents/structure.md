@@ -119,7 +119,7 @@ app/
     auth-provider.tsx         # bootstrap, auth state, retry, auth-events
     telegram-provider.tsx     # init, тема, insets, события, haptics, useTelegram
   routes/
-    _app.tsx                  # pathless layout: AppShell > AuthGate > Outlet
+    _app.tsx                  # pathless layout: AppShell > AuthGate > SwipeBackLayer > Outlet
     home.tsx                  # главный экран на /
     tasks.tsx                 # экран «Задачи на сегодня» на /tasks
     task-detail.tsx           # экран деталей на /tasks/:id (persisted)
