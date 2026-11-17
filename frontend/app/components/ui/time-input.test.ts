@@ -31,6 +31,19 @@ describe("TimeInput", () => {
     expect(html).toContain('min="20:00"');
   });
 
+  it("renders the large schedule pill", () => {
+    const html = renderToStaticMarkup(
+      createElement(TimeInput, {
+        value: "16:00",
+        onChange: () => {},
+        size: "large",
+      }),
+    );
+
+    expect(html).toContain("h-[51px]");
+    expect(html).toContain("text-[16px]");
+  });
+
   it("renders the compact reminders pill", () => {
     const html = renderToStaticMarkup(
       createElement(TimeInput, {
