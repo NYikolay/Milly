@@ -29,7 +29,7 @@ const CUSTOM_OPTION_INDEX = REPEAT_MENU_OPTIONS.length;
 const OPTION_COUNT = REPEAT_MENU_OPTIONS.length + 1;
 
 const OPTION_CLASSES =
-  "flex min-h-[53px] w-full items-center justify-between gap-[10px] text-left text-[15px] transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent";
+  "flex min-h-[53px] w-full items-center justify-between gap-[10px] text-left text-[16px] transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent";
 
 export interface RepeatMenuContentProps {
   repeat: TaskRepeat | null;
@@ -186,7 +186,7 @@ export function RepeatMenuContent({
         tabIndex={CUSTOM_OPTION_INDEX === focusIndex ? 0 : -1}
         type="button"
       >
-        <span className="truncate">Настроить…</span>
+        <span className="truncate">Настроить...</span>
         {preset === "custom" ? (
           <AssetIcon
             className="size-6 shrink-0 text-app-accent"
@@ -370,7 +370,7 @@ export function RepeatMenu(props: RepeatMenuProps): ReactElement {
         <motion.div
           ref={listRef}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          className="fixed z-[60] overflow-y-auto overscroll-contain rounded-[25px] border border-app-stroke bg-app-card p-[15px]"
+          className="fixed z-[60] overflow-y-auto overscroll-contain rounded-[28px] border border-app-stroke bg-app-card p-[15px]"
           exit={{
             opacity: 0,
             scale: shouldReduceMotion ? 1 : 0.96,

@@ -72,6 +72,9 @@ describe("RepeatSettingsStep", () => {
     expect(html).toContain(
       "Задача будет создана в вашем календаре согласно заданному интервалу",
     );
+    expect(html).toMatch(
+      /<button(?=[^>]*aria-label="Период повторения")(?=[^>]*h-\[51px\])(?=[^>]*text-\[16px\])[^>]*>/,
+    );
   });
 
   it("selects the never end option", () => {
@@ -121,14 +124,44 @@ describe("RepeatSettingsStep", () => {
     expect(isApplyDisabled(html)).toBe(true);
   });
 
-  it("styles the count input like the interval input", () => {
+  it("uses the Figma sizes for the interval and count inputs", () => {
     const html = render(
       buildRepeat({ end: { type: "after_count", count: 10 } }),
     );
 
-    expect(html).toContain("w-[114px]");
-    expect(html).toContain("bg-app-track");
-    expect(html).toContain("text-app-accent");
+    expect(html).toMatch(
+      /<input(?=[^>]*aria-label="Интервал")(?=[^>]*w-\[114px\])(?=[^>]*text-\[16px\])(?=[^>]*font-semibold)(?=[^>]*text-app-accent)[^>]*>/,
+    );
+    expect(html).toMatch(
+      /<input(?=[^>]*aria-label="Количество повторов")(?=[^>]*w-\[65px\])(?=[^>]*text-\[16px\])(?=[^>]*text-app-text)[^>]*>/,
+    );
+    expect(html).toContain("повторов");
+  });
+
+  it("uses a 10px selected radio dot and solid secondary borders", () => {
+    const html = render(buildRepeat());
+
+    expect(html).toContain("size-2.5");
+    expect(html).toContain("border-app-text-secondary");
+    expect(html).not.toContain("border-app-text-secondary/55");
+  });
+
+  it("renders the selected until date in secondary text", () => {
+    const html = render(
+      buildRepeat({ end: { type: "until", date: "2026-11-13" } }),
+    );
+
+    expect(html).toContain("text-[16px] text-app-text-secondary");
+  });
+
+  it("lets the until date button shrink so the row fits at 320px", () => {
+    const html = render(
+      buildRepeat({ end: { type: "until", date: "2026-11-13" } }),
+    );
+
+    expect(html).toMatch(
+      /<button(?=[^>]*aria-label="Дата окончания")(?=[^>]*min-w-0)[^>]*>/,
+    );
   });
 
   it("renders the until option with a calendar", () => {

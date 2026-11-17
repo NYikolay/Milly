@@ -186,6 +186,32 @@ describe("ScheduleStep", () => {
     expect(html).not.toContain("-ml-[9px]");
   });
 
+  it("uses 16px row labels and white row icons", () => {
+    const html = render();
+
+    expect(html).toContain('size-5 text-app-text"');
+    expect(html).toContain('text-[16px] text-app-text"');
+    expect(html).toContain("text-[16px] text-app-text-secondary");
+    expect(html).toContain("text-[16px] text-app-accent");
+  });
+
+  it("uses the frame spacing for the date, repeat and deadline rows", () => {
+    const html = render();
+
+    expect(html).toContain("mt-[10px]");
+    expect(html).toContain("min-h-[36px] pb-[15px]");
+    expect(html.match(/min-h-\[43px\]/g)).toHaveLength(2);
+    expect(html.match(/flex h-7 items-center/g)).toHaveLength(2);
+    expect(html).not.toContain("mt-[15px] border-t border-app-stroke pt-[15px]");
+    expect(html).not.toContain("pt-[17px]");
+  });
+
+  it("renders the repeat chevron at 24px in the primary text color", () => {
+    const html = render();
+
+    expect(html).toContain('size-6 text-app-text"');
+  });
+
   it("renders the locked repeat state without opening the menu", () => {
     const html = render({ repeat: createPresetRepeat("day") }, { repeatLocked: true });
 

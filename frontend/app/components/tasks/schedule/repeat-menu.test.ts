@@ -105,7 +105,13 @@ describe("RepeatMenu", () => {
     expect(html).toContain("Каждую неделю");
     expect(html).toContain("Каждый месяц");
     expect(html).toContain("Каждый год");
-    expect(html).toContain("Настроить…");
+    expect(html).toContain("Настроить...");
+  });
+
+  it("uses 16px option text", () => {
+    const html = render();
+
+    expect(html).toContain("text-[16px]");
   });
 
   it("marks the off preset when there is no repeat", () => {
@@ -130,7 +136,7 @@ describe("RepeatMenu", () => {
       end: { type: "never" },
     });
 
-    expect(optionSelected(html, "Настроить…")).toBe(true);
+    expect(optionSelected(html, "Настроить...")).toBe(true);
     expect(html).toMatch(
       /<button(?=[^>]*aria-selected="true")[^>]*>(?:(?!<\/button>).)*text-app-accent/s,
     );
@@ -222,7 +228,7 @@ describe("RepeatMenu", () => {
       onClose,
     });
 
-    findButton(element, "Настроить…")?.props.onClick();
+    findButton(element, "Настроить...")?.props.onClick();
 
     expect(onCustom).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -257,7 +263,7 @@ describe("RepeatMenu", () => {
       onCustom: () => {},
       onClose: () => {},
     });
-    const button = findButton(element, "Настроить…");
+    const button = findButton(element, "Настроить...");
 
     expect(button?.props.className).toContain("text-app-accent");
     expect(button?.props.className).not.toContain("text-app-text");

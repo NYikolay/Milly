@@ -210,26 +210,28 @@ export function ScheduleStep({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex min-h-[43px] items-center justify-between gap-[15px]">
-        <span className="flex items-center gap-[10px] text-[15px] text-app-text">
-          <AssetIcon className="size-5 text-app-text-secondary" src={clockIcon} />
+      <div className="flex min-h-[43px] items-center justify-between gap-[15px] pt-[15px]">
+        <span className="flex items-center gap-[15px] text-[16px] text-app-text">
+          <AssetIcon className="size-5 text-app-text" src={clockIcon} />
           Весь день
         </span>
-        <Switch
-          checked={value.allDay}
-          label="Весь день"
-          onCheckedChange={handleAllDayChange}
-        />
+        <div className="flex h-7 items-center">
+          <Switch
+            checked={value.allDay}
+            label="Весь день"
+            onCheckedChange={handleAllDayChange}
+          />
+        </div>
       </div>
-      <div className="mt-[15px]">
+      <div className="mt-[10px]">
         <button
           aria-expanded={isCalendarOpen}
           aria-label="Дата задачи"
-          className={cn(ROW_CLASSES, "min-h-[35px]")}
+          className={cn(ROW_CLASSES, "min-h-[36px] pb-[15px]")}
           onClick={() => setIsCalendarOpen((current) => !current)}
           type="button"
         >
-          <span className="flex min-w-0 items-center gap-[10px]">
+          <span className="flex min-w-0 items-center gap-[15px]">
             <AssetIcon
               className={cn(
                 "size-5 shrink-0 text-app-text-secondary transition-transform",
@@ -237,12 +239,12 @@ export function ScheduleStep({
               )}
               src={chevronDownIcon}
             />
-            <span className="truncate text-[15px] text-app-text-secondary">
+            <span className="truncate text-[16px] text-app-text-secondary">
               {formatScheduleDate(selectedDate)}
             </span>
           </span>
           {value.allDay ? null : (
-            <span className="shrink-0 text-[15px] text-app-accent">
+            <span className="shrink-0 text-[16px] text-app-accent">
               {value.dueTime}
             </span>
           )}
@@ -261,18 +263,19 @@ export function ScheduleStep({
             />
           </div>
           <Collapsible open={!value.allDay}>
-            <div className="mt-[15px] flex min-h-11 items-center justify-between gap-[15px] border-t border-app-stroke pt-[17px]">
+            <div className="mt-[15px] flex min-h-[81px] items-center justify-between gap-[15px] py-[15px]">
               <span className="text-[16px] text-app-text">Время</span>
               <TimeInput
                 min={minTime}
                 onChange={handleTimeChange}
+                size="large"
                 value={value.dueTime}
               />
             </div>
           </Collapsible>
         </Collapsible>
       </div>
-      <div className="mt-[15px] border-t border-app-stroke pt-[15px]">
+      <div className="border-t border-app-stroke">
         <button
           aria-expanded={!repeatLocked && isRepeatMenuOpen}
           aria-label={repeatSummary}
@@ -282,15 +285,15 @@ export function ScheduleStep({
           ref={repeatButtonRef}
           type="button"
         >
-          <span className="flex min-w-0 items-center gap-[10px]">
-            <AssetIcon className="size-5 shrink-0 text-app-text-secondary" src={repeatIcon} />
-            <span className="truncate text-[15px] text-app-text">
+          <span className="flex min-w-0 items-center gap-[15px]">
+            <AssetIcon className="size-5 shrink-0 text-app-text" src={repeatIcon} />
+            <span className="truncate text-[16px] text-app-text">
               {repeatSummary}
             </span>
           </span>
           <span aria-hidden="true" className="flex shrink-0 items-center">
             <AssetIcon
-              className="size-[15px] text-app-text-secondary"
+              className="size-6 text-app-text"
               src={chevronUpDownIcon}
             />
           </span>
@@ -310,20 +313,22 @@ export function ScheduleStep({
         ) : null}
       </div>
       {allowDeadline && value.repeat === null ? (
-        <div className="mt-[15px] border-t border-app-stroke pt-[15px]">
-          <div className="flex min-h-[51px] items-center justify-between gap-[15px]">
-            <span className="flex items-center gap-[10px] text-[15px] text-app-text">
+        <div className="border-t border-app-stroke">
+          <div className="flex min-h-[43px] items-center justify-between gap-[15px] pt-[15px]">
+            <span className="flex items-center gap-[15px] text-[16px] text-app-text">
               <AssetIcon
-                className="size-5 text-app-text-secondary"
+                className="size-5 text-app-text"
                 src={deadlineIcon}
               />
               Дедлайн
             </span>
-            <Switch
-              checked={value.deadlineEnabled}
-              label="Дедлайн"
-              onCheckedChange={handleDeadlineEnabledChange}
-            />
+            <div className="flex h-7 items-center">
+              <Switch
+                checked={value.deadlineEnabled}
+                label="Дедлайн"
+                onCheckedChange={handleDeadlineEnabledChange}
+              />
+            </div>
           </div>
           <Collapsible
             className="-mx-[10px] px-[10px]"
@@ -332,13 +337,13 @@ export function ScheduleStep({
             <button
               aria-expanded={isDeadlineCalendarOpen}
               aria-label="Дата дедлайна"
-              className={cn(ROW_CLASSES, "min-h-[35px]")}
+              className={cn(ROW_CLASSES, "mt-[15px] min-h-[36px] pb-[15px]")}
               onClick={() =>
                 setIsDeadlineCalendarOpen((current) => !current)
               }
               type="button"
             >
-              <span className="flex min-w-0 items-center gap-[10px]">
+              <span className="flex min-w-0 items-center gap-[15px]">
                 <AssetIcon
                   className={cn(
                     "size-5 shrink-0 text-app-text-secondary transition-transform",
@@ -346,12 +351,12 @@ export function ScheduleStep({
                   )}
                   src={chevronDownIcon}
                 />
-                <span className="truncate text-[15px] text-app-text-secondary">
+                <span className="truncate text-[16px] text-app-text-secondary">
                   {formatScheduleDate(value.deadlineDate)}
                 </span>
               </span>
               {value.allDay ? null : (
-                <span className="shrink-0 text-[15px] text-app-accent">
+                <span className="shrink-0 text-[16px] text-app-accent">
                   {value.deadlineTime}
                 </span>
               )}
@@ -371,11 +376,12 @@ export function ScheduleStep({
               </div>
             </Collapsible>
             <Collapsible open={!value.allDay}>
-              <div className="mt-[10px] flex min-h-11 items-center justify-between gap-[15px]">
+              <div className="mt-[15px] flex min-h-[81px] items-center justify-between gap-[15px] py-[15px]">
                 <span className="text-[16px] text-app-text">Время</span>
                 <TimeInput
                   ariaLabel="Время дедлайна"
                   onChange={(deadlineTime) => onChange({ deadlineTime })}
+                  size="large"
                   value={value.deadlineTime}
                 />
               </div>
