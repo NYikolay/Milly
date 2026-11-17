@@ -64,6 +64,8 @@ def render_reminder_text(
         - The default priority is omitted.
         - At most three labels are listed; the remaining count is appended.
         - Every user-provided string is HTML-escaped before interpolation.
+        - Callers pass the user's current profile timezone so the due line
+          matches the Mini App.
     """
     title = html.escape(content.title, quote=False)
     lines = ["⏰ <b>Напоминание о задаче</b>", "", f"📝 <b>{title}</b>"]

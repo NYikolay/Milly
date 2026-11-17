@@ -336,8 +336,8 @@ class ReminderDispatcher:
             series_reader: Series and series-label lookups used to recheck
                 reminder content.
             project_reader: Project activity and name lookups.
-            account_repository: Telegram reminder delivery target lookup for the
-                reminder owner.
+            account_repository: Telegram reminder delivery target and profile
+                timezone lookup for the reminder owner.
             unit_of_work: Transaction boundary for claims, delivery outcomes,
                 and slot updates.
             sender: Telegram-like message sender.
@@ -383,6 +383,8 @@ class ReminderDispatcher:
               non-deleted owner, and active project before sending.
             - The registered reminder forum topic is preferred; users without
               one receive the message in their profile chat.
+            - Due times are rendered in the user's current profile timezone,
+              falling back to the reminder timezone when the profile has none.
             - A missing Telegram target fails the delivery without sending.
             - Retryable failures stay pending with exponential backoff; the
               fifth failed attempt marks the delivery failed.
@@ -527,6 +529,9 @@ class ReminderDispatcher:
                     failed_final += 1
                     await self._unit_of_work.commit()
                     continue
+                display_timezone = (
+                    await self._account_repository.get_user_timezone(reminder.user_id)
+                ) or reminder.timezone
                 kind = ReminderKind(reminder.kind)
                 try:
                     message_id = await self._sender.send_text(
@@ -536,7 +541,7 @@ class ReminderDispatcher:
                             kind=kind,
                             offset_minutes=reminder.offset_minutes,
                             now=now,
-                            timezone_name=reminder.timezone,
+                            timezone_name=display_timezone,
                         ),
                         message_thread_id=target.message_thread_id,
                     )

@@ -36,8 +36,9 @@ class SqlAlchemyAccountRepository:
         Load the IANA timezone of a user.
 
         Purpose:
-            Convert a local task-list date into UTC day bounds and compute
-            scheduled reminder slots without depending on the auth layer.
+            Convert a local task-list date into UTC day bounds, compute
+            scheduled reminder slots, and render reminder text in the user's
+            current timezone without depending on the auth layer.
 
         Args:
             user_id: Owner identifier.

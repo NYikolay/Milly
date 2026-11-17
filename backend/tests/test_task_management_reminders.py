@@ -440,6 +440,87 @@ async def test_dispatch_sends_text_with_task_details() -> None:
     assert repository.deliveries[1].telegram_message_id == 55
 
 
+async def test_dispatch_renders_before_due_due_time_in_the_user_timezone() -> None:
+    """A legacy before-due reminder without a timezone renders in the profile timezone."""
+    repository = FakeTaskManagementRepository()
+    seed_telegram(repository)
+    repository.user_timezones[USER_ID] = "Europe/Moscow"
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            title="Task",
+            due_at=fixed_now() + timedelta(minutes=30),
+            timezone="Asia/Tokyo",
+            reminders_enabled=True,
+        )
+    )
+    repository.insert_reminder(
+        make_reminder(
+            reminder_id=1,
+            task_id=task.id,
+            kind=ReminderKind.BEFORE_DUE,
+            offset_minutes=30,
+            timezone=None,
+            next_run_at=fixed_now() - timedelta(minutes=1),
+        )
+    )
+    sender = FakeSender()
+
+    sent = await make_dispatcher(repository, sender).dispatch_due()
+
+    assert sent == 1
+    _, text = sender.calls[0]
+    assert "📅 Срок: сегодня, 15:30" in text
+
+
+async def test_dispatch_renders_scheduled_due_time_in_the_current_user_timezone() -> None:
+    """A scheduled reminder renders its due time in the current profile timezone."""
+    repository = FakeTaskManagementRepository()
+    make_scheduled_reminder(repository)
+    repository.user_timezones[USER_ID] = "Europe/Moscow"
+    sender = FakeSender()
+
+    sent = await make_dispatcher(repository, sender).dispatch_due()
+
+    assert sent == 1
+    _, text = sender.calls[0]
+    assert "📅 Срок: завтра, 15:00" in text
+
+
+async def test_dispatch_falls_back_to_the_reminder_timezone_without_a_user_timezone() -> None:
+    """A missing profile timezone falls back to the reminder timezone."""
+    repository = FakeTaskManagementRepository()
+    seed_telegram(repository)
+    task = repository.insert_task(
+        make_task(
+            task_id=1,
+            title="Task",
+            due_at=fixed_now() + timedelta(days=1),
+            timezone="Asia/Tokyo",
+            reminders_enabled=True,
+        )
+    )
+    repository.insert_reminder(
+        make_reminder(
+            reminder_id=1,
+            task_id=task.id,
+            kind=ReminderKind.SCHEDULED,
+            offset_minutes=None,
+            interval_days=1,
+            time_of_day=time(9, 0),
+            timezone="Asia/Tokyo",
+            next_run_at=fixed_now() - timedelta(minutes=1),
+        )
+    )
+    sender = FakeSender()
+
+    sent = await make_dispatcher(repository, sender).dispatch_due()
+
+    assert sent == 1
+    _, text = sender.calls[0]
+    assert "📅 Срок: завтра, 21:00" in text
+
+
 async def test_dispatch_sends_reminders_to_the_users_reminder_topic() -> None:
     """A registered reminder topic overrides the profile chat and carries its thread."""
     repository = FakeTaskManagementRepository()
