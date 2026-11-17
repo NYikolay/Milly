@@ -124,15 +124,15 @@ export function LabelsStep({
     content = <p className={STATUS_CLASSES}>Ничего не найдено</p>;
   } else {
     content = (
-      <ul className="flex flex-col px-[15px]">
-        {filteredItems.map((label, index) => {
+      <ul className="flex flex-col">
+        {filteredItems.map((label) => {
           const isSelected = visibleSelected.includes(label.id);
 
           return (
             <li key={label.id}>
               <button
                 aria-checked={isSelected}
-                className="flex h-[50px] w-full items-center gap-[15px] text-left transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+                className="flex h-[52px] w-full items-center gap-[15px] text-left transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
                 onClick={() => toggleLabel(label.id)}
                 role="checkbox"
                 type="button"
@@ -140,28 +140,22 @@ export function LabelsStep({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "flex size-5 shrink-0 items-center justify-center rounded-full border",
+                    "flex size-5 shrink-0 items-center justify-center rounded-full",
                     isSelected
-                      ? "border-app-accent"
-                      : "border-app-text-secondary/55",
+                      ? "border-2 border-app-accent"
+                      : "border-[1.5px] border-app-text-secondary/55",
                   )}
                 >
                   {isSelected ? (
-                    <span className="size-[15px] rounded-full bg-app-accent" />
+                    <span className="size-2.5 rounded-full bg-app-accent" />
                   ) : null}
                 </span>
-                <span
-                  className={cn(
-                    "flex h-full min-w-0 flex-1 items-center gap-[5px]",
-                    index < filteredItems.length - 1 &&
-                      "border-b border-app-stroke",
-                  )}
-                >
+                <span className="flex h-full min-w-0 flex-1 items-center gap-[10px] border-b border-app-stroke">
                   <span className="shrink-0" style={{ color: label.color.hex }}>
                     <AssetIcon className="size-[18px]" src={tagIcon} />
                   </span>
                   <span
-                    className="min-w-0 flex-1 truncate text-[15px] leading-[1.3]"
+                    className="min-w-0 flex-1 truncate text-[16px] leading-[1.3]"
                     style={{ color: label.color.hex }}
                   >
                     {label.name}

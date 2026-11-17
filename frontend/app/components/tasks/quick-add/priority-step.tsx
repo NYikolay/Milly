@@ -35,7 +35,10 @@ export function PriorityStep({
           return (
             <button
               aria-checked={isSelected}
-              className="flex h-[50px] w-full items-center gap-[15px] text-left text-[15px] text-app-text transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+              className={cn(
+                "flex w-full items-center gap-[15px] text-left text-[16px] text-app-text transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
+                isLast ? "h-[51px]" : "h-[52px]",
+              )}
               key={option.value}
               onClick={() => onChange(option.value)}
               role="radio"

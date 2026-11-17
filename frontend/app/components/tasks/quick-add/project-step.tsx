@@ -111,7 +111,10 @@ export function ProjectStep({
             <Fragment key={row.id ?? "no-project"}>
               <button
                 aria-checked={isSelected}
-                className="flex h-[50px] w-full items-center gap-[15px] text-left transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+                className={cn(
+                  "flex w-full items-center gap-[15px] text-left transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
+                  isLast ? "h-[58px]" : "h-[59px]",
+                )}
                 onClick={() => onChange(row.id)}
                 role="radio"
                 type="button"
@@ -123,7 +126,7 @@ export function ProjectStep({
                 )}
                 <span
                   className={cn(
-                    "flex h-full min-w-0 flex-1 items-center gap-[5px]",
+                    "flex h-full min-w-0 flex-1 items-center gap-[10px]",
                     !isLast && "border-b border-app-stroke",
                   )}
                 >
@@ -131,7 +134,7 @@ export function ProjectStep({
                     colorHex={row.colorHex}
                     icon={row.icon}
                   />
-                  <span className="truncate text-[15px] leading-[1.3] text-app-text">
+                  <span className="truncate text-[16px] leading-[1.3] text-app-text">
                     {row.name}
                   </span>
                 </span>

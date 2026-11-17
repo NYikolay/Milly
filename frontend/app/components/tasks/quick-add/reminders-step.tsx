@@ -89,7 +89,7 @@ export function RemindersStep({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex h-[59px] items-center justify-between gap-[15px]">
+      <div className="flex h-[59px] items-center justify-between gap-[15px] border-b border-app-stroke">
         <span className="text-[16px] text-app-text">Автонапоминания</span>
         <Switch
           checked={value.remindersEnabled}
@@ -123,7 +123,7 @@ export function RemindersStep({
                   <div className="flex flex-wrap items-start gap-[15px]">
                     <input
                       aria-label="За сколько до завершения задачи напомнить"
-                      className="h-12 w-[114px] shrink-0 rounded-[15px] bg-app-track p-0 text-center text-[16px] font-semibold text-app-accent outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45"
+                      className="h-[49px] w-[114px] shrink-0 rounded-[15px] bg-app-track p-0 text-center text-[16px] font-semibold text-app-accent outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45"
                       inputMode="numeric"
                       onChange={(event) =>
                         onAmountInputChange(
@@ -140,6 +140,7 @@ export function RemindersStep({
                           onChange({ beforeDueUnit })
                         }
                         options={REMINDER_UNIT_OPTIONS}
+                        size="large"
                         value={value.beforeDueUnit}
                       />
                     </div>
@@ -165,20 +166,7 @@ export function RemindersStep({
               </div>
               <Collapsible open={value.scheduledEnabled}>
                 <div className="flex flex-col gap-[5px] pt-[10px]">
-                  <div className="flex flex-wrap items-end gap-[15px]">
-                    <div className="flex w-[215px] max-w-full shrink-0 flex-col gap-[5px]">
-                      <span className="px-[15px] text-[13px] text-app-text-secondary">
-                        Повторять
-                      </span>
-                      <SelectField
-                        ariaLabel="Повторять"
-                        onChange={(scheduledIntervalDays) =>
-                          onChange({ scheduledIntervalDays })
-                        }
-                        options={REMINDER_INTERVAL_OPTIONS}
-                        value={value.scheduledIntervalDays}
-                      />
-                    </div>
+                  <div className="flex flex-wrap items-center gap-[15px]">
                     <div className="flex w-[114px] shrink-0 flex-col gap-[5px]">
                       <span className="px-[15px] text-[13px] text-app-text-secondary">
                         Время
@@ -190,6 +178,20 @@ export function RemindersStep({
                         }
                         size="compact"
                         value={value.scheduledTime}
+                      />
+                    </div>
+                    <div className="flex w-[215px] max-w-full shrink-0 flex-col gap-[5px]">
+                      <span className="px-[15px] text-[13px] text-app-text-secondary">
+                        Повторять
+                      </span>
+                      <SelectField
+                        ariaLabel="Повторять"
+                        onChange={(scheduledIntervalDays) =>
+                          onChange({ scheduledIntervalDays })
+                        }
+                        options={REMINDER_INTERVAL_OPTIONS}
+                        size="large"
+                        value={value.scheduledIntervalDays}
                       />
                     </div>
                   </div>

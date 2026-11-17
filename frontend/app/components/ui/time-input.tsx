@@ -4,7 +4,7 @@ import { cn } from "~/lib/cn";
 
 const SIZE_CLASSES = {
   default: "h-11 rounded-[15px] text-[17px]",
-  compact: "h-12 rounded-[15px] text-[16px]",
+  compact: "h-[49px] rounded-[15px] text-[16px]",
 } as const;
 
 export interface TimeInputProps {

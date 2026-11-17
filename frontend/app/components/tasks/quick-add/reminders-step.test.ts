@@ -83,6 +83,17 @@ describe("RemindersStep", () => {
     expect(html).toContain("По расписанию");
     expect(html).toContain("Каждый день");
     expect(html).toContain("14:00");
+    expect(html.indexOf("Время")).toBeLessThan(html.indexOf("Повторять"));
+  });
+
+  it("uses the Figma field heights and row divider", () => {
+    const html = render({
+      value: { scheduledEnabled: true },
+    });
+
+    expect(html).toContain("h-[49px]");
+    expect(html).toContain("h-[51px]");
+    expect(html.match(/border-b border-app-stroke/g)).toHaveLength(1);
   });
 
   it("hides settings when the master switch is off", () => {

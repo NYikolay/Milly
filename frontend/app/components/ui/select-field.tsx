@@ -14,6 +14,11 @@ const POPUP_GAP = 8;
 const OPTION_HEIGHT = 54;
 const POPUP_VERTICAL_PADDING = 30;
 
+const SIZE_CLASSES = {
+  default: "h-[49px] text-[15px]",
+  large: "h-[51px] text-[16px]",
+} as const;
+
 export interface SelectOption<T extends string | number> {
   value: T;
   label: string;
@@ -25,6 +30,7 @@ export interface SelectFieldProps<T extends string | number> {
   onChange: (value: T) => void;
   ariaLabel: string;
   className?: string;
+  size?: keyof typeof SIZE_CLASSES;
 }
 
 interface PopupPosition {
@@ -67,6 +73,7 @@ export function SelectField<T extends string | number>({
   onChange,
   ariaLabel,
   className,
+  size = "default",
 }: SelectFieldProps<T>): ReactElement {
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
@@ -237,7 +244,8 @@ export function SelectField<T extends string | number>({
         aria-haspopup="listbox"
         aria-label={ariaLabel}
         className={cn(
-          "flex h-[49px] w-full items-center justify-between gap-[10px] rounded-[15px] bg-app-track px-[15px] text-left text-[15px] text-app-text transition-colors active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
+          "flex w-full items-center justify-between gap-[10px] rounded-[15px] bg-app-track px-[15px] text-left text-app-text transition-colors active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
+          SIZE_CLASSES[size],
           className,
         )}
         onClick={handleToggle}

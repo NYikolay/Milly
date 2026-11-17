@@ -58,18 +58,19 @@ describe("LabelsStep", () => {
     expect(html).toContain("tag-raw.svg");
     expect(html).not.toContain("tag.svg");
     expect(html).toContain("size-[18px]");
-    expect(html).toContain("h-[50px]");
+    expect(html).toContain("h-[52px]");
     expect(html).toContain("size-5");
-    expect(html).toContain("size-[15px]");
+    expect(html).toContain("border-2");
+    expect(html).toContain("size-2.5");
+    expect(html).toContain("gap-[10px]");
     expect(html).toContain(
-      "min-w-0 flex-1 truncate text-[15px] leading-[1.3]",
+      "min-w-0 flex-1 truncate text-[16px] leading-[1.3]",
     );
     expect(html).toContain('placeholder="Поиск"');
     expect(html).toContain('aria-label="Поиск меток"');
     expect(html).toContain("h-[45px]");
     expect(html).toContain("mt-[15px]");
-    expect(html).toContain("flex flex-col px-[15px]");
-    expect(html).not.toContain("flex flex-col gap-[10px] px-[15px]");
+    expect(html).not.toContain("flex flex-col px-[15px]");
   });
 
   it("renders the selection from the controlled selectedIds", () => {
@@ -78,19 +79,20 @@ describe("LabelsStep", () => {
 
     const empty = render({ labels: [label], selectedIds: [] });
     expect(empty).toContain('aria-checked="false"');
+    expect(empty).toContain("border-[1.5px]");
     expect(empty).toContain("border-app-text-secondary/55");
   });
 
-  it("draws a divider only between label rows", () => {
+  it("draws a divider under every label row", () => {
     const single = render({ labels: [label] });
 
-    expect(single.match(/border-b border-app-stroke/g)).toBeNull();
+    expect(single.match(/border-b border-app-stroke/g)).toHaveLength(1);
 
     const multiple = render({
       labels: [label, { ...label, id: 4, name: "Работа" }],
     });
 
-    expect(multiple.match(/border-b border-app-stroke/g)).toHaveLength(1);
+    expect(multiple.match(/border-b border-app-stroke/g)).toHaveLength(2);
   });
 
   it("filters labels by name case-insensitively", () => {

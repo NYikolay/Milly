@@ -46,6 +46,9 @@ describe("PriorityStep", () => {
 
     expect(html).toContain("gap-[15px]");
     expect(html).not.toContain("gap-[10px]");
+    expect(html).toContain("text-[16px]");
+    expect(html.match(/h-\[52px\]/g)).toHaveLength(3);
+    expect(html.match(/h-\[51px\]/g)).toHaveLength(1);
     expect(html).not.toMatch(/<button[^>]*border-b/);
     expect(html.match(/border-b border-app-stroke/g)).toHaveLength(3);
   });

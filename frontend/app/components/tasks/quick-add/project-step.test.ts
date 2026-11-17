@@ -64,11 +64,12 @@ describe("ProjectStep", () => {
     expect(html).toContain("text-white");
     expect(html).toContain("background-color:#16A34A");
     expect(html).toContain(
-      "truncate text-[15px] leading-[1.3] text-app-text",
+      "truncate text-[16px] leading-[1.3] text-app-text",
     );
+    expect(html).toContain("gap-[10px]");
     expect(html).toContain('aria-checked="true"');
-    expect(html).toContain("h-[50px]");
-    expect(html).not.toContain("h-[59px]");
+    expect(html.match(/h-\[59px\]/g)).toHaveLength(1);
+    expect(html.match(/h-\[58px\]/g)).toHaveLength(1);
   });
 
   it("renders the project search field", () => {
