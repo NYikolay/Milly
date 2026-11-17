@@ -22,6 +22,7 @@ describe("SearchTasksPageSkeleton", () => {
     expect(
       html.match(/size-\[45px\] shrink-0 rounded-\[50px\]/g)?.length,
     ).toBe(2);
+    expect(html).toContain("touch-pan-x");
     expect(html).toContain("w-[118px]");
     expect(html).toContain("w-[86px]");
     expect(html).toContain("w-[132px]");

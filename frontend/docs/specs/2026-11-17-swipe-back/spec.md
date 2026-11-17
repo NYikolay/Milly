@@ -117,8 +117,11 @@ Error-экраны `_app` (`ErrorBoundary`) заменяют layout, поэто�
 - `pointercancel` текущего pointer, `window.blur`, смена `pathname` —
   сброс и анимация исчезновения; `pointerup`/`pointermove` от другого
   `pointerId` игнорируются.
-- Никаких `preventDefault` и изменений `touch-action`: страница
-  продолжает прокручиваться, тапы и клики не блокируются.
+- `preventDefault` не вызывается. На `html` задан
+  `touch-action: pan-y pinch-zoom`, чтобы браузер не забирал
+  горизонтальный пан как нативный жест и не присылал `pointercancel`;
+  вертикальный скролл и pinch-zoom сохраняются. Горизонтальные
+  скроллеры используют `touch-pan-x`. Тапы и клики не блокируются.
 
 ### FR-3. Порог срабатывания и возврат
 

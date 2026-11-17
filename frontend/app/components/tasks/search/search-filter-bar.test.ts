@@ -54,6 +54,7 @@ describe("SearchFilterBar", () => {
     expect(html).not.toContain("tabindex");
     expect(html).toContain("[scrollbar-width:none]");
     expect(html).toContain("overflow-x-auto");
+    expect(html).toContain("touch-pan-x");
     expect(html).not.toContain("-mx-4");
   });
 

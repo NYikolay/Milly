@@ -37,7 +37,7 @@ export function SearchFilterBar({
       : "Все фильтры";
 
   return (
-    <div className="flex shrink-0 gap-[5px] overflow-x-auto pt-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="flex shrink-0 touch-pan-x gap-[5px] overflow-x-auto pt-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <div className="relative">
         <OptionChip
           active={activeFilterCount > 0}

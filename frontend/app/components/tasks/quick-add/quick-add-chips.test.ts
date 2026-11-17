@@ -118,6 +118,13 @@ describe("QuickAddChips", () => {
     expect(html).toContain("size-4.5");
   });
 
+  it("keeps horizontal chip scrolling with the swipe-back touch-action", () => {
+    const html = render();
+
+    expect(html).toContain("touch-pan-x");
+    expect(html).toContain("overflow-x-auto");
+  });
+
   it("uses the compact repeat icon when a repeat is set", () => {
     const html = render({ repeat: createPresetRepeat("week") });
 
