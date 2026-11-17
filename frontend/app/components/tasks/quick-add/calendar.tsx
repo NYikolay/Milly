@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { ReactElement } from "react";
+import type {
+  PointerEvent as ReactPointerEvent,
+  ReactElement,
+} from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import chevronLeftIcon from "~/assets/icons/chevron-left.svg";
@@ -12,6 +15,12 @@ import {
   isDateInRange,
 } from "~/lib/tasks/date-time";
 import type { MonthCell } from "~/lib/tasks/date-time";
+import {
+  getCalendarSwipeDirection,
+  isCalendarSwipePointer,
+  resolveCalendarMonthSwipe,
+  shouldCancelCalendarSwipe,
+} from "~/lib/ui/calendar-swipe";
 
 const DEFAULT_MIN_DATE = "2025-01-01";
 const DEFAULT_MAX_DATE = "2100-12-31";
@@ -21,6 +30,13 @@ const DAYS_PER_WEEK = 7;
 interface MonthView {
   year: number;
   month: number;
+}
+
+interface CalendarSwipeGesture {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startedAt: number;
 }
 
 export interface CalendarProps {
@@ -75,6 +91,7 @@ export function Calendar({
   const [view, setView] = useState<MonthView>(() => toMonth(value));
   const [direction, setDirection] = useState<1 | -1>(1);
   const viewRef = useRef(view);
+  const swipeGestureRef = useRef<CalendarSwipeGesture | null>(null);
   const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
@@ -119,6 +136,62 @@ export function Calendar({
     onSelect(cell.date);
   }
 
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!isCalendarSwipePointer(event.pointerType, event.isPrimary)) {
+      return;
+    }
+
+    swipeGestureRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startedAt: performance.now(),
+    };
+  }
+
+  function handlePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    const gesture = swipeGestureRef.current;
+
+    if (!gesture || gesture.pointerId !== event.pointerId) {
+      return;
+    }
+
+    swipeGestureRef.current = null;
+
+    const delta = resolveCalendarMonthSwipe(
+      getCalendarSwipeDirection(
+        event.clientX - gesture.startX,
+        event.clientY - gesture.startY,
+        performance.now() - gesture.startedAt,
+      ),
+      canGoPrevious,
+      canGoNext,
+    );
+
+    if (delta !== null) {
+      goToMonth(delta);
+    }
+  }
+
+  function cancelSwipeForPointer(pointerId: number) {
+    if (
+      shouldCancelCalendarSwipe(
+        swipeGestureRef.current?.pointerId ?? null,
+        pointerId,
+      )
+    ) {
+      swipeGestureRef.current = null;
+    }
+  }
+
+  function handlePointerCancel(event: ReactPointerEvent<HTMLDivElement>) {
+    cancelSwipeForPointer(event.pointerId);
+  }
+
+  function handlePointerLeave(event: ReactPointerEvent<HTMLDivElement>) {
+    cancelSwipeForPointer(event.pointerId);
+  }
+
   return (
     <div className={cn("w-full", className)}>
       <div className="flex items-center justify-between">
@@ -144,7 +217,13 @@ export function Calendar({
           <AssetIcon className="size-6" src={chevronRightIcon} />
         </button>
       </div>
-      <div className="relative mt-4 overflow-hidden">
+      <div
+        className="relative mt-4 touch-pan-y overflow-hidden"
+        onPointerCancel={handlePointerCancel}
+        onPointerDown={handlePointerDown}
+        onPointerLeave={handlePointerLeave}
+        onPointerUp={handlePointerUp}
+      >
         <AnimatePresence custom={direction} initial={false} mode="wait">
           <motion.div
             animate="center"

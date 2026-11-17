@@ -32,6 +32,7 @@ describe("Calendar", () => {
     expect(html.match(/role="gridcell"/g)).toHaveLength(42);
     expect(html.match(/role="grid"/g)).toHaveLength(1);
     expect(html).toContain("overflow-hidden");
+    expect(html).toContain("touch-pan-y");
   });
 
   it("disables past days and previous-month navigation", () => {
