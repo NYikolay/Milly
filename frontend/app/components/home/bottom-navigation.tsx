@@ -1,39 +1,44 @@
-import coopIcon from "~/assets/icons/coop.svg";
+import financeIcon from "~/assets/icons/finance.svg";
 import homeIcon from "~/assets/icons/home.svg";
+import laptopIcon from "~/assets/icons/laptop.svg";
 import tasksIcon from "~/assets/icons/tasks.svg";
-import financeIcon from "~/assets/icons/finance.svg"
 
 import { AssetIcon } from "~/components/ui/asset-icon";
 import { cn } from "~/lib/cn";
+import type { TabId } from "./bottom-navigation-tabs";
+
+export type { TabId } from "./bottom-navigation-tabs";
 
 const TABS = [
   {
     id: "home",
     label: "Главная",
     iconSrc: homeIcon,
-    iconClassName: undefined,
+    iconClassName: "size-6",
+    widthClassName: "w-[54px]",
   },
   {
     id: "tasks",
     label: "Задачи",
     iconSrc: tasksIcon,
-    iconClassName: undefined,
+    iconClassName: "size-6",
+    widthClassName: "w-[54px]",
   },
   {
     id: "finance",
     label: "Финансы",
     iconSrc: financeIcon,
-    iconClassName: undefined,
+    iconClassName: "size-6",
+    widthClassName: "w-[54px]",
   },
   {
     id: "workspaces",
-    label: "Воркспейсы",
-    iconSrc: coopIcon,
-    iconClassName: "h-7 w-6",
+    label: "Доступ",
+    iconSrc: laptopIcon,
+    iconClassName: "size-6",
+    widthClassName: "w-[54px]",
   },
 ] as const;
-
-export type TabId = (typeof TABS)[number]["id"];
 
 interface BottomNavigationProps {
   active?: TabId;
@@ -50,28 +55,27 @@ export function BottomNavigation({
     <nav
       aria-label="Основная навигация"
       className={cn(
-        "glass-nav flex h-[65px] items-center justify-between rounded-[35px] px-[30px] py-[5px]",
+        "nav-capsule flex h-[65px] items-center justify-around rounded-[28px] px-6 py-1 max-[359px]:px-4",
         className,
       )}
     >
-      {TABS.map(({ id, label, iconSrc, iconClassName }) => {
+      {TABS.map(({ id, label, iconSrc, iconClassName, widthClassName }) => {
         const isActive = id === active;
 
         return (
           <button
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "flex min-w-0 flex-col items-center justify-center gap-[3px] text-[13px] font-medium leading-4 tracking-[-0.08px] transition-colors active:opacity-70",
-              isActive
-                ? "text-app-tab-accent"
-                : "text-app-tab-inactive",
+              "flex shrink-0 flex-col items-center justify-between text-xs font-normal leading-[1.4] tracking-normal transition-colors active:opacity-70",
+              widthClassName,
+              isActive ? "text-app-tab-accent" : "text-app-tab-inactive",
             )}
             key={id}
             onClick={() => onSelect?.(id)}
             type="button"
           >
-            <AssetIcon className={iconClassName ?? "size-6"} src={iconSrc} />
-            <span className="max-w-full truncate">{label}</span>
+            <AssetIcon className={iconClassName} src={iconSrc} />
+            <span className="whitespace-nowrap">{label}</span>
           </button>
         );
       })}

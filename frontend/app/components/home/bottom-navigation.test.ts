@@ -21,14 +21,35 @@ function tab(html: string, label: string): string {
 }
 
 describe("BottomNavigation", () => {
-  it("renders the glass capsule with auto-spaced tabs and 30px side padding", () => {
+  it("renders the Figma capsule geometry", () => {
     const html = render("home");
 
-    expect(html).toContain("glass-nav");
-    expect(html).toContain("rounded-[25px]");
+    expect(html).toContain("nav-capsule");
+    expect(html).not.toContain("glass-nav");
+    expect(html).toContain("h-[65px]");
+    expect(html).toContain("rounded-[28px]");
     expect(html).toContain("justify-between");
-    expect(html).toContain("px-[30px]");
-    expect(html).not.toContain("glass-tab-active");
+    expect(html).toContain("px-6");
+    expect(html).not.toContain("px-10");
+    expect(html).toContain("max-[359px]:px-4");
+    expect(html).toContain("py-1");
+    expect(html).toContain("text-xs");
+    expect(html).toContain("font-normal");
+    expect(html).toContain("leading-[1.4]");
+    expect(html).toContain("w-[54px]");
+    expect(html).toContain("shrink-0");
+    expect(html).not.toContain("min-w-[");
+    expect(html).not.toContain("truncate");
+    expect(html).toContain("whitespace-nowrap");
+  });
+
+  it("renders all four tabs", () => {
+    const html = render("home");
+
+    expect(html).toContain("Главная");
+    expect(html).toContain("Задачи");
+    expect(html).toContain("Финансы");
+    expect(html).toContain("Воркспейсы");
   });
 
   it("highlights only the active tab by color, without a fill", () => {

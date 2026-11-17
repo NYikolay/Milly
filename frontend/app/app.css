@@ -92,11 +92,8 @@
   --app-divider: rgba(0, 0, 0, 0.15);
   --app-skeleton-base: #e6e6ec;
   --app-skeleton-highlight: rgba(255, 255, 255, 0.85);
-  --app-glass-bg: rgba(255, 255, 255, 0.62);
-  --app-glass-highlight: rgba(255, 255, 255, 0.9);
-  --app-glass-edge: rgba(255, 255, 255, 0.92);
-  --app-glass-edge-soft: rgba(15, 23, 42, 0.06);
-  --app-glass-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
+  --app-nav-bg: rgba(255, 255, 255, 0.62);
+  --app-nav-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
   --app-secondary-bg: #efeff4;
   --app-link: #007aff;
   --app-button: #007aff;
@@ -138,8 +135,8 @@
   --app-track: #303033;
   --app-progress-track: #7a7d83;
   --app-tab-active: rgba(255, 255, 255, 0.05);
-  --app-tab-inactive: rgba(235, 235, 245, 0.92);
-  --app-tab-accent: var(--app-accent);
+  --app-tab-inactive: rgba(255, 255, 255, 0.6);
+  --app-tab-accent: #387aff;
   --app-tab-active-highlight: rgba(255, 255, 255, 0.06);
   --app-tab-active-shadow: rgba(0, 0, 0, 0.16);
   --app-icon-button: #303033;
@@ -148,11 +145,8 @@
   --app-divider: rgba(255, 255, 255, 0.05);
   --app-skeleton-base: #2a2a2c;
   --app-skeleton-highlight: rgba(255, 255, 255, 0.08);
-  --app-glass-bg: rgba(28, 28, 30, 0.74);
-  --app-glass-highlight: rgba(255, 255, 255, 0.1);
-  --app-glass-edge: rgba(255, 255, 255, 0.14);
-  --app-glass-edge-soft: rgba(255, 255, 255, 0.03);
-  --app-glass-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  --app-nav-bg: rgba(46, 46, 48, 0.6);
+  --app-nav-shadow: 0 6px 18.9px rgba(0, 0, 0, 0.1);
   --app-secondary-bg: #212121;
   --app-link: #007aff;
   --app-button: #007aff;
@@ -191,57 +185,11 @@
   min-height: var(--tg-viewport-stable-height, 100dvh);
 }
 
-.glass-nav {
-  --glass-sheen: 0.65;
-  position: relative;
-  isolation: isolate;
-  background:
-          radial-gradient(
-                  120% 120% at 50% 0%,
-                  rgb(255 255 255 / calc(var(--glass-sheen) * 0.05)) 0%,
-                  rgb(255 255 255 / 0) 60%
-          )
-          padding-box,
-          var(--app-glass-bg);
-  -webkit-backdrop-filter: blur(30px) saturate(160%);
-  backdrop-filter: blur(30px) saturate(160%);
-  box-shadow:
-          inset 0 1px 0 var(--app-glass-highlight),
-          var(--app-glass-shadow);
-}
-
-:root[data-app-theme="dark"] .glass-nav {
-  --glass-sheen: 1;
-}
-
-.glass-nav::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(
-          180deg,
-          var(--app-glass-edge) 0%,
-          var(--app-glass-edge-soft) 34%,
-          var(--app-glass-edge-soft) 66%,
-          rgb(255 255 255 / calc(var(--glass-sheen) * 0.1)) 100%
-  );
-  -webkit-mask:
-          linear-gradient(#000 0 0) content-box,
-          linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-          linear-gradient(#000 0 0) content-box,
-          linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
-}
-
-.glass-nav > * {
-  position: relative;
-  z-index: 1;
+.nav-capsule {
+  background: var(--app-nav-bg);
+  -webkit-backdrop-filter: blur(28px);
+  backdrop-filter: blur(28px);
+  box-shadow: var(--app-nav-shadow);
 }
 
 .skeleton-shimmer {
