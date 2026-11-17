@@ -1,10 +1,13 @@
-export const SWIPE_BACK_EDGE_PX = 24;
+export const SWIPE_BACK_EDGE_PX = 40;
 export const SWIPE_BACK_ACTIVATE_PX = 8;
 export const SWIPE_BACK_CANCEL_PX = 12;
+export const SWIPE_BACK_REVERSE_CANCEL_PX = 16;
+export const SWIPE_BACK_HORIZONTAL_RATIO = 1.25;
 export const SWIPE_BACK_PROGRESS_PX = 96;
 export const SWIPE_BACK_TRIGGER_PX = 72;
 export const SWIPE_BACK_FLICK_PX = 32;
 export const SWIPE_BACK_FLICK_VELOCITY = 0.5;
+export const SWIPE_BACK_INDICATOR_MIN_PROGRESS = 0.7;
 export const SWIPE_BACK_TOP_LEVEL_PATHS: readonly string[] = [
   "/",
   "/tasks",
@@ -45,6 +48,45 @@ export function isSwipeBackOverlayOpen(
 
 export function swipeBackProgress(distance: number): number {
   return Math.min(1, Math.max(0, distance / SWIPE_BACK_PROGRESS_PX));
+}
+
+export function swipeBackIndicatorProgress(progress: number): number {
+  return Math.max(SWIPE_BACK_INDICATOR_MIN_PROGRESS, Math.min(1, progress));
+}
+
+export function didSwipeBackActivate(
+  previous: SwipeBackGesture,
+  next: SwipeBackGesture,
+): boolean {
+  return previous.phase !== "active" && next.phase === "active";
+}
+
+export function shouldPreventSwipeBackTouchMove(
+  gesture: SwipeBackGesture,
+  x: number,
+  y: number,
+): boolean {
+  if (gesture.phase === "idle") {
+    return false;
+  }
+
+  if (gesture.phase === "active") {
+    return x - gesture.startX > -SWIPE_BACK_REVERSE_CANCEL_PX;
+  }
+
+  const dx = x - gesture.startX;
+  const dy = y - gesture.startY;
+
+  return (
+    dx >= SWIPE_BACK_ACTIVATE_PX &&
+    dx > Math.abs(dy) * SWIPE_BACK_HORIZONTAL_RATIO
+  );
+}
+
+export function shouldDetachSwipeBackScrollGuard(
+  gesture: SwipeBackGesture,
+): boolean {
+  return gesture.phase === "idle";
 }
 
 export function shouldTriggerSwipeBack(
@@ -110,11 +152,18 @@ export function moveSwipeBack(
       return cancelSwipeBack();
     }
 
-    if (dx < SWIPE_BACK_ACTIVATE_PX || dx <= Math.abs(dy) * 1.25) {
+    if (
+      dx < SWIPE_BACK_ACTIVATE_PX ||
+      dx <= Math.abs(dy) * SWIPE_BACK_HORIZONTAL_RATIO
+    ) {
       return gesture;
     }
 
     return { ...gesture, phase: "active", progress: swipeBackProgress(dx) };
+  }
+
+  if (dx <= -SWIPE_BACK_REVERSE_CANCEL_PX) {
+    return cancelSwipeBack();
   }
 
   return { ...gesture, progress: swipeBackProgress(dx) };

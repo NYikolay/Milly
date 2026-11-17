@@ -3,15 +3,20 @@ import { describe, expect, it, vi } from "vitest";
 import {
   SWIPE_BACK_EDGE_PX,
   SWIPE_BACK_OVERLAY_SELECTOR,
+  SWIPE_BACK_REVERSE_CANCEL_PX,
   SWIPE_BACK_TOP_LEVEL_PATHS,
   cancelSwipeBack,
+  didSwipeBackActivate,
   isSwipeBackOverlayOpen,
   isSwipeBackRoute,
   isSwipeBackStart,
   moveSwipeBack,
   releaseSwipeBack,
+  shouldDetachSwipeBackScrollGuard,
+  shouldPreventSwipeBackTouchMove,
   shouldTriggerSwipeBack,
   startSwipeBack,
+  swipeBackIndicatorProgress,
   swipeBackProgress,
 } from "./swipe-back";
 
@@ -201,5 +206,77 @@ describe("swipe gesture state machine", () => {
 
   it("resets on cancel", () => {
     expect(cancelSwipeBack().phase).toBe("idle");
+  });
+});
+
+describe("sticky indicator and reverse cancel", () => {
+  it("pins the widened edge zone", () => {
+    expect(SWIPE_BACK_EDGE_PX).toBe(40);
+  });
+
+  it("keeps the indicator visible once active", () => {
+    expect(swipeBackIndicatorProgress(0)).toBe(0.7);
+    expect(swipeBackIndicatorProgress(0.4)).toBe(0.7);
+    expect(swipeBackIndicatorProgress(0.85)).toBe(0.85);
+    expect(swipeBackIndicatorProgress(1)).toBe(1);
+  });
+
+  it("reports activation only on the active transition", () => {
+    const pending = startSwipeBack(1, 10, 100, 1000);
+    const active = moveSwipeBack(pending, 1, 30, 101);
+
+    expect(didSwipeBackActivate(pending, active)).toBe(true);
+    expect(didSwipeBackActivate(active, active)).toBe(false);
+    expect(didSwipeBackActivate(pending, pending)).toBe(false);
+    expect(didSwipeBackActivate(active, cancelSwipeBack())).toBe(false);
+  });
+
+  it("keeps the gesture active on a small return", () => {
+    const started = startSwipeBack(1, 10, 100, 1000);
+    const active = moveSwipeBack(started, 1, 90, 101);
+    const returned = moveSwipeBack(active, 1, -5, 101);
+
+    expect(returned.phase).toBe("active");
+    expect(returned.progress).toBe(0);
+  });
+
+  it("cancels after a deliberate reverse swipe", () => {
+    const started = startSwipeBack(1, 10, 100, 1000);
+    const active = moveSwipeBack(started, 1, 90, 101);
+
+    expect(SWIPE_BACK_REVERSE_CANCEL_PX).toBe(16);
+    expect(moveSwipeBack(active, 1, -6, 101).phase).toBe("idle");
+  });
+});
+
+describe("touchmove scroll guard", () => {
+  const started = startSwipeBack(1, 10, 100, 1000);
+
+  it("blocks scrolling for a horizontal pending gesture", () => {
+    expect(shouldPreventSwipeBackTouchMove(started, 18, 101)).toBe(true);
+    expect(shouldPreventSwipeBackTouchMove(started, 18, 108)).toBe(false);
+    expect(shouldPreventSwipeBackTouchMove(started, 8, 100)).toBe(false);
+  });
+
+  it("keeps blocking while the active gesture is held", () => {
+    const active = moveSwipeBack(started, 1, 90, 101);
+
+    expect(shouldPreventSwipeBackTouchMove(active, 0, 100)).toBe(true);
+    expect(shouldPreventSwipeBackTouchMove(active, -6, 100)).toBe(false);
+  });
+
+  it("never blocks an idle gesture", () => {
+    expect(
+      shouldPreventSwipeBackTouchMove(cancelSwipeBack(), 90, 100),
+    ).toBe(false);
+  });
+
+  it("detaches the guard only when the gesture leaves for idle", () => {
+    const pending = startSwipeBack(1, 10, 100, 1000);
+    const active = moveSwipeBack(pending, 1, 30, 101);
+
+    expect(shouldDetachSwipeBackScrollGuard(pending)).toBe(false);
+    expect(shouldDetachSwipeBackScrollGuard(active)).toBe(false);
+    expect(shouldDetachSwipeBackScrollGuard(cancelSwipeBack())).toBe(true);
   });
 });
