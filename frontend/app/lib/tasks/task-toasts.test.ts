@@ -50,39 +50,35 @@ describe("task toasts", () => {
     expect(sonner.success).toHaveBeenCalledWith("Повторение остановлено");
   });
 
-  it("shows a past-due error toast without an icon", () => {
+  it("shows a past-due error toast with an error icon", () => {
     showTaskPastDueToast();
 
     expect(sonner.error).toHaveBeenCalledWith(
       "Нельзя вернуть в работу задачу с прошедшей датой. Сначала измените дату задачи.",
-      { icon: null },
     );
   });
 
-  it("shows a priority update error toast without an icon", () => {
+  it("shows a priority update error toast with an error icon", () => {
     showTaskPriorityUpdateErrorToast();
 
     expect(sonner.error).toHaveBeenCalledWith(
       "Не удалось изменить приоритет. Попробуйте ещё раз.",
-      { icon: null },
     );
   });
 
-  it("shows a project update error toast without an icon", () => {
+  it("shows a project update error toast with an error icon", () => {
     showTaskProjectUpdateErrorToast();
 
     expect(sonner.error).toHaveBeenCalledWith(
       "Не удалось изменить проект. Попробуйте ещё раз.",
-      { icon: null },
     );
   });
 
-  it("shows a labels update error toast without an icon", () => {
+  it("shows a labels update error toast with an error icon", () => {
     showTaskLabelsUpdateErrorToast();
 
     expect(sonner.error).toHaveBeenCalledWith(
       "Не удалось изменить метки. Попробуйте ещё раз.",
-      { icon: null },
     );
   });
 });

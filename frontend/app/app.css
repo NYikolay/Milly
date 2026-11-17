@@ -15,6 +15,7 @@
   --color-app-accent-soft: var(--app-accent-soft);
   --color-app-stroke: var(--app-stroke);
   --color-app-success: var(--app-success);
+  --color-app-warning: var(--app-warning);
   --color-app-destructive: var(--app-destructive);
   --color-app-icon: var(--app-icon);
   --color-app-chip: var(--app-chip);
@@ -77,6 +78,10 @@
   --app-accent: #007aff;
   --app-accent-soft: #eaf3ff;
   --app-success: #31d158;
+  --app-warning: #ffd21e;
+  --app-toast-success-glow: rgba(50, 229, 94, 0.12);
+  --app-toast-warning-glow: rgba(255, 212, 38, 0.11);
+  --app-toast-error-glow: rgba(229, 57, 53, 0.13);
   --app-icon: #212121;
   --app-chip: var(--app-accent-soft);
   --app-track: #f2f2f7;
@@ -130,6 +135,10 @@
   --app-accent: #007aff;
   --app-accent-soft: #31373f;
   --app-success: #32e55e;
+  --app-warning: #ffd21e;
+  --app-toast-success-glow: rgba(50, 229, 94, 0.12);
+  --app-toast-warning-glow: rgba(255, 212, 38, 0.11);
+  --app-toast-error-glow: rgba(229, 57, 53, 0.13);
   --app-icon: #efeff4;
   --app-chip: var(--app-accent-soft);
   --app-track: #303033;

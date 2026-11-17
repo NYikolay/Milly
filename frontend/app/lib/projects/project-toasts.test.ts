@@ -43,12 +43,11 @@ describe("project toasts", () => {
     expect(sonner.success).toHaveBeenCalledWith("Проект удалён");
   });
 
-  it("shows an archive error toast without an icon", () => {
+  it("shows an archive error toast with an error icon", () => {
     showProjectArchiveErrorToast();
 
     expect(sonner.error).toHaveBeenCalledWith(
       "Не удалось перенести проект в архив. Попробуйте ещё раз.",
-      { icon: null },
     );
   });
 
@@ -64,12 +63,11 @@ describe("project toasts", () => {
     expect(sonner.success).toHaveBeenCalledWith("Проект изменён");
   });
 
-  it("shows an unarchive error toast without an icon", () => {
+  it("shows an unarchive error toast with an error icon", () => {
     showProjectUnarchiveErrorToast();
 
     expect(sonner.error).toHaveBeenCalledWith(
       "Не удалось восстановить проект. Попробуйте ещё раз.",
-      { icon: null },
     );
   });
 });

@@ -33,9 +33,9 @@ export function showProjectDeletedToast(): void {
 }
 
 export function showProjectArchiveErrorToast(): void {
-  toast.error(PROJECT_ARCHIVE_ERROR, { icon: null });
+  toast.error(PROJECT_ARCHIVE_ERROR);
 }
 
 export function showProjectUnarchiveErrorToast(): void {
-  toast.error(PROJECT_UNARCHIVE_ERROR, { icon: null });
+  toast.error(PROJECT_UNARCHIVE_ERROR);
 }

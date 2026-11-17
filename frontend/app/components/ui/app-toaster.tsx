@@ -2,30 +2,72 @@ import { useEffect, useState } from "react";
 import type { ComponentProps, ReactElement } from "react";
 import { Toaster } from "sonner";
 
+import cancelIcon from "~/assets/icons/cancel.svg?no-inline";
+import circleCheckFilledIcon from "~/assets/icons/circle-check-filled.svg?no-inline";
+import warningIcon from "~/assets/icons/warning.svg?no-inline";
+import { AssetIcon } from "~/components/ui/asset-icon";
+import { cn } from "~/lib/cn";
+
 const TOAST_DURATION_MS = 3000;
 const TOAST_EDGE_OFFSET = 15;
+const BOTTOM_NAV_HEIGHT = 65;
+const BOTTOM_NAV_GAP = 14;
 const TOAST_OFFSET = {
-  top: "max(15px, var(--app-inset-top))",
+  bottom: `calc(max(30px, var(--app-inset-bottom)) + ${BOTTOM_NAV_HEIGHT + BOTTOM_NAV_GAP}px)`,
   left: TOAST_EDGE_OFFSET,
   right: TOAST_EDGE_OFFSET,
+};
+
+const TOAST_BADGE_CLASSES =
+  "flex size-8 shrink-0 items-center justify-center rounded-full bg-app-accent-soft";
+
+interface ToastBadgeProps {
+  src: string;
+  className: string;
+}
+
+function ToastBadge({ src, className }: ToastBadgeProps): ReactElement {
+  return (
+    <span className={TOAST_BADGE_CLASSES}>
+      <AssetIcon className={cn("size-5", className)} src={src} />
+    </span>
+  );
+}
+
+const TOAST_ICONS = {
+  success: (
+    <ToastBadge className="text-app-success" src={circleCheckFilledIcon} />
+  ),
+  error: <ToastBadge className="text-app-destructive" src={cancelIcon} />,
+  warning: <ToastBadge className="text-app-warning" src={warningIcon} />,
+};
+
+const TOAST_GLOW_BASE =
+  "after:pointer-events-none after:absolute after:-top-3 after:-right-4 after:-bottom-3 after:-left-4 after:content-['']";
+
+const TOAST_CLASS_NAMES = {
+  toast:
+    "relative flex min-h-[62px] w-full items-center gap-4 overflow-hidden rounded-[28px] bg-app-card px-4 py-3 shadow-[0_8px_10px_rgba(0,0,0,0.2),0_6px_30px_rgba(0,0,0,0.12),0_16px_24px_rgba(0,0,0,0.14)]",
+  content: "flex min-w-0 flex-1 flex-col",
+  title: "text-[15px] font-normal leading-[1.3] text-app-text",
+  description: "text-[13px] leading-[1.4] text-app-text-secondary",
+  icon: "flex shrink-0",
+  success: `${TOAST_GLOW_BASE} after:[background-image:radial-gradient(106px_at_32px_41px,var(--app-toast-success-glow),transparent)]`,
+  warning: `${TOAST_GLOW_BASE} after:[background-image:radial-gradient(106px_at_32px_41px,var(--app-toast-warning-glow),transparent)]`,
+  error: `${TOAST_GLOW_BASE} after:[background-image:radial-gradient(120px_at_32px_32px,var(--app-toast-error-glow),transparent)]`,
 };
 
 export const APP_TOASTER_PROPS = {
   containerAriaLabel: "Уведомления",
   duration: TOAST_DURATION_MS,
   gap: 10,
+  icons: TOAST_ICONS,
   mobileOffset: TOAST_OFFSET,
   offset: TOAST_OFFSET,
-  position: "top-center",
+  position: "bottom-center",
   toastOptions: {
     unstyled: true,
-    classNames: {
-      toast:
-        "flex w-full items-center gap-[10px] rounded-[20px] border border-app-stroke bg-app-card p-[15px] shadow-[0_10px_30px_rgba(0,0,0,0.18)]",
-      content: "flex min-w-0 flex-1 flex-col",
-      title: "text-[15px] font-medium leading-[1.3] text-app-text",
-      icon: "flex size-5 shrink-0 items-center justify-center text-app-success",
-    },
+    classNames: TOAST_CLASS_NAMES,
   },
 } satisfies Omit<ComponentProps<typeof Toaster>, "children">;
 
@@ -40,7 +82,8 @@ export const APP_TOASTER_PROPS = {
  *
  * Notes:
  *     Placement and spacing live in `APP_TOASTER_PROPS`; safe-area offsets
- *     keep toasts below the Telegram content area.
+ *     keep toasts above the Telegram bottom inset. Each type keeps its own
+ *     icon badge and radial color wash over the card content.
  */
 export function AppToaster(): ReactElement | null {
   const [mounted, setMounted] = useState(false);

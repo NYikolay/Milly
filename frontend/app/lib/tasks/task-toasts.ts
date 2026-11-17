@@ -30,17 +30,17 @@ export function showRepeatStoppedToast(): void {
 }
 
 export function showTaskPastDueToast(): void {
-  toast.error(TASK_PAST_DUE_MESSAGE, { icon: null });
+  toast.error(TASK_PAST_DUE_MESSAGE);
 }
 
 export function showTaskPriorityUpdateErrorToast(): void {
-  toast.error(TASK_PRIORITY_UPDATE_ERROR, { icon: null });
+  toast.error(TASK_PRIORITY_UPDATE_ERROR);
 }
 
 export function showTaskProjectUpdateErrorToast(): void {
-  toast.error(TASK_PROJECT_UPDATE_ERROR, { icon: null });
+  toast.error(TASK_PROJECT_UPDATE_ERROR);
 }
 
 export function showTaskLabelsUpdateErrorToast(): void {
-  toast.error(TASK_LABELS_UPDATE_ERROR, { icon: null });
+  toast.error(TASK_LABELS_UPDATE_ERROR);
 }

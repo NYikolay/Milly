@@ -9,21 +9,63 @@ describe("AppToaster", () => {
     expect(renderToStaticMarkup(createElement(AppToaster))).toBe("");
   });
 
-  it("positions toasts at the top with 15px edge offsets", () => {
-    expect(APP_TOASTER_PROPS.position).toBe("top-center");
+  it("positions toasts 14px above the bottom navigation", () => {
+    expect(APP_TOASTER_PROPS.position).toBe("bottom-center");
     expect(APP_TOASTER_PROPS.offset).toEqual({
-      top: "max(15px, var(--app-inset-top))",
+      bottom: "calc(max(30px, var(--app-inset-bottom)) + 79px)",
       left: 15,
       right: 15,
     });
     expect(APP_TOASTER_PROPS.mobileOffset).toEqual(APP_TOASTER_PROPS.offset);
   });
 
-  it("keeps a 20px radius, 15px padding and 10px icon gap", () => {
+  it("matches the Figma toast card: 62px min height, 28px radius, 16px padding and gap", () => {
     const { toast } = APP_TOASTER_PROPS.toastOptions.classNames;
 
-    expect(toast).toContain("rounded-[20px]");
-    expect(toast).toContain("p-[15px]");
-    expect(toast).toContain("gap-[10px]");
+    expect(toast).toContain("min-h-[62px]");
+    expect(toast).toContain("rounded-[28px]");
+    expect(toast).toContain("px-4");
+    expect(toast).toContain("py-3");
+    expect(toast).toContain("gap-4");
+    expect(toast).toContain("bg-app-card");
+    expect(toast).toContain("overflow-hidden");
+    expect(toast).not.toContain("border-app-stroke");
+  });
+
+  it("uses the Figma typography for title and description", () => {
+    const { title, description } = APP_TOASTER_PROPS.toastOptions.classNames;
+
+    expect(title).toContain("text-[15px]");
+    expect(title).toContain("font-normal");
+    expect(title).toContain("leading-[1.3]");
+    expect(description).toContain("text-[13px]");
+    expect(description).toContain("leading-[1.4]");
+    expect(description).toContain("text-app-text-secondary");
+  });
+
+  it("spreads the icon color behind each toast type", () => {
+    const { success, error, warning } = APP_TOASTER_PROPS.toastOptions.classNames;
+
+    expect(success).toContain("radial-gradient");
+    expect(success).toContain("var(--app-toast-success-glow)");
+    expect(error).toContain("radial-gradient");
+    expect(error).toContain("var(--app-toast-error-glow)");
+    expect(warning).toContain("radial-gradient");
+    expect(warning).toContain("var(--app-toast-warning-glow)");
+  });
+
+  it("renders the badge glyphs for success, error and warning", () => {
+    const { icons } = APP_TOASTER_PROPS;
+
+    const success = renderToStaticMarkup(icons?.success);
+    const error = renderToStaticMarkup(icons?.error);
+    const warning = renderToStaticMarkup(icons?.warning);
+
+    expect(success).toContain("bg-app-accent-soft");
+    expect(success).toContain("text-app-success");
+    expect(error).toContain("bg-app-accent-soft");
+    expect(error).toContain("text-app-destructive");
+    expect(warning).toContain("bg-app-accent-soft");
+    expect(warning).toContain("text-app-warning");
   });
 });
