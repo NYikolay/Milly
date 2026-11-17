@@ -1,4 +1,4 @@
-import chevronRightIcon from "~/assets/icons/chevron_right.svg";
+import chevronRightIcon from "~/assets/icons/chevron-right.svg";
 import excelLogo from "~/assets/icons/excel_logo.svg";
 import logoIcon from "~/assets/icons/Logo.svg";
 

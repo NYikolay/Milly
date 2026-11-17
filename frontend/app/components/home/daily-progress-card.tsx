@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import chevronRightIcon from "~/assets/icons/chevron_right.svg";
+import chevronRightIcon from "~/assets/icons/chevron-right.svg";
 
 import { AssetIcon } from "~/components/ui/asset-icon";
 import { Skeleton } from "~/components/ui/skeleton";
