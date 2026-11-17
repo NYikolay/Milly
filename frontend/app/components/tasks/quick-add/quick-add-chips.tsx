@@ -13,7 +13,6 @@ import { formatAllDayChip, formatDueChip } from "~/lib/tasks/date-time";
 import { priorityShortLabel } from "~/lib/tasks/priority";
 import type { Priority, TaskRepeat } from "~/lib/tasks/types";
 
-import { ProjectIconBadge } from "./project-icon-badge";
 import type { QuickAddStep } from "./quick-add-step";
 
 export type QuickAddChipStep = QuickAddStep;
@@ -78,7 +77,7 @@ export function QuickAddChips({
   );
 
   return (
-    <div className="flex touch-pan-x gap-[5px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="flex touch-pan-x gap-[10px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <OptionChip
         active
         ariaLabel="Дата и время задачи"
@@ -98,13 +97,6 @@ export function QuickAddChips({
         onClick={() => onOpenStep("due")}
       />
       <OptionChip
-        ariaLabel="Приоритет задачи"
-        buttonRef={chipRefs?.priority}
-        className="w-[45px] justify-center text-center"
-        label={priorityShortLabel(priority)}
-        onClick={() => onOpenStep("priority")}
-      />
-      <OptionChip
         ariaLabel="Выбрать метки"
         buttonRef={chipRefs?.labels}
         icon={labelsIcon}
@@ -112,13 +104,27 @@ export function QuickAddChips({
         onClick={() => onOpenStep("labels")}
       />
       <OptionChip
+        ariaLabel="Приоритет задачи"
+        buttonRef={chipRefs?.priority}
+        className="w-[45px] justify-center text-center"
+        label={priorityShortLabel(priority)}
+        onClick={() => onOpenStep("priority")}
+      />
+      <OptionChip
         ariaLabel={project ? `Проект: ${project.name}` : "Выбрать проект"}
         buttonRef={chipRefs?.project}
         icon={
-          <ProjectIconBadge
-            colorHex={project ? project.color.hex : null}
-            icon={project ? getProjectIcon(project.icon) : NO_PROJECT_ICON}
-          />
+          <span
+            className={
+              project ? "inline-flex" : "inline-flex text-app-text-secondary"
+            }
+            style={project ? { color: project.color.hex } : undefined}
+          >
+            <AssetIcon
+              className="size-[18px]"
+              src={project ? getProjectIcon(project.icon) : NO_PROJECT_ICON}
+            />
+          </span>
         }
         label={project?.name ?? "Без проекта"}
         onClick={() => onOpenStep("project")}

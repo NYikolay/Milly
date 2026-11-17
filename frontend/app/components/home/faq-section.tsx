@@ -32,10 +32,10 @@ export function FaqSection({ onAction }: FaqSectionProps) {
   return (
     <section
       aria-labelledby="faq-title"
-      className="flex flex-col gap-2 pt-[15px]"
+      className="flex flex-col gap-2 pt-[16px]"
     >
       <SectionHeading id="faq-title">FAQ</SectionHeading>
-      <div className="rounded-[20px] bg-app-card p-[15px]">
+      <div className="rounded-[28px] bg-app-card p-[15px]">
         {FAQ_ITEMS.map((item, index) => (
           <button
             className="flex h-[67px] w-full items-center gap-3 text-left active:opacity-70"
@@ -51,7 +51,7 @@ export function FaqSection({ onAction }: FaqSectionProps) {
               )}
             >
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] leading-[1.3] text-app-text">
+                <span className="block text-[16px] leading-[1.3] text-app-text">
                   {item.title}
                 </span>
                 <span className="mt-[6px] block text-[13px] leading-[1.4] text-app-text-secondary">
@@ -59,7 +59,7 @@ export function FaqSection({ onAction }: FaqSectionProps) {
                 </span>
               </span>
               <AssetIcon
-                className="size-6 shrink-0 text-app-text-secondary"
+                className="size-[18px] shrink-0 text-app-text-secondary"
                 src={chevronRightIcon}
               />
             </span>

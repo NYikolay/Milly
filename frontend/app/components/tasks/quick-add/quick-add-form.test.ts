@@ -49,6 +49,7 @@ describe("QuickAddForm", () => {
     expect(html).not.toContain("Введите быструю задачу");
     expect(html).not.toContain(">Название<");
     expect(html).toContain("h-[104px]");
+    expect(html).toContain("rounded-[28px]");
     expect(html).toContain("focus-within:outline-2");
     expect(html).toContain("text-[16px]");
   });

@@ -102,18 +102,21 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   return (
     <main className="flex flex-1 flex-col">
       <div
-        className="flex flex-1 flex-col gap-2 px-[15px]"
+        className="flex flex-1 flex-col gap-2 px-4"
         onBlur={handleBlur}
         onFocus={handleFocus}
         style={{
           paddingBottom: CONTENT_BOTTOM_PADDING,
         }}
       >
-        <HomeHeader greeting={greeting} />
+        <HomeHeader
+          greeting={greeting}
+          onSettings={() => haptics.selection()}
+          photoUrl={photoUrl}
+        />
         <DailyProgressCard
           completed={summary?.completed ?? 0}
           total={summary?.total ?? 0}
-          photoUrl={photoUrl}
           status={progressStatus}
           onOpen={() => haptics.selection()}
         />

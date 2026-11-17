@@ -49,14 +49,14 @@ export function QuickAddForm({
 
   return (
     <form className="flex flex-col gap-[10px]" onSubmit={onSubmit}>
-      <div className="relative h-[104px] w-full rounded-[20px] border border-app-stroke bg-app-card focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-app-accent/45">
+      <div className="relative h-[104px] w-full rounded-[28px] bg-app-card focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-app-accent/45">
         <Controller
           control={form.control}
           name="title"
           render={({ field }) => (
             <textarea
               aria-label="Название задачи"
-              className="h-full w-full resize-none rounded-[20px] bg-transparent pl-[15px] pt-[12px] pr-[60px] pb-[30px] text-[16px] leading-[1.3] text-app-text placeholder:text-app-input-hint focus-visible:outline-none"
+              className="h-full w-full resize-none rounded-[28px] bg-transparent pl-[15px] pt-[12px] pr-[60px] pb-[38px] text-[16px] leading-[1.3] text-app-text placeholder:text-app-input-hint focus-visible:outline-none"
               maxLength={TITLE_MAX_LENGTH}
               onBlur={field.onBlur}
               onChange={(event) => {
@@ -69,7 +69,7 @@ export function QuickAddForm({
             />
           )}
         />
-        <span className="pointer-events-none absolute bottom-[12px] right-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
+        <span className="pointer-events-none absolute bottom-[12px] right-[15px] text-[16px] leading-[1.3] text-app-text-secondary">
           {draft.title.length}/{TITLE_MAX_LENGTH}
         </span>
       </div>

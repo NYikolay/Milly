@@ -68,24 +68,22 @@ describe("QuickAddChips", () => {
 
     expect(html).toContain("Без проекта");
     expect(html).toContain("no-project.svg");
-    expect(html).toContain("bg-app-track");
-    expect(html).toContain("text-app-text");
-    expect(html).toContain("size-7");
+    expect(html).toContain("size-[18px]");
+    expect(html).toContain("text-app-text-secondary");
     expect(html).not.toContain("file.svg");
     expect(html.indexOf("Выбрать метки")).toBeLessThan(
       html.indexOf("Выбрать проект"),
     );
   });
 
-  it("renders the selected project name and badge", () => {
+  it("renders the selected project name and plain icon", () => {
     const html = render({ project: projectFixture });
 
     expect(html).toContain("Личное");
     expect(html).toContain('aria-label="Проект: Личное"');
     expect(html).toContain("book.svg");
-    expect(html).toContain("size-7");
-    expect(html).toContain("text-white");
-    expect(html).toContain("background-color:#16A34A");
+    expect(html).toContain("size-[18px]");
+    expect(html).toContain("color:#16A34A");
     expect(html).not.toContain("Без проекта");
   });
 
@@ -113,9 +111,19 @@ describe("QuickAddChips", () => {
   it("uses the home menu spacing and compact icons", () => {
     const html = render();
 
-    expect(html).toContain("gap-[5px]");
+    expect(html).toContain("gap-[10px]");
     expect(html).toContain("size-[18px]");
-    expect(html).toContain("size-4.5");
+  });
+
+  it("keeps labels before priority in the Figma order", () => {
+    const html = render();
+
+    expect(html.indexOf("Выбрать метки")).toBeLessThan(
+      html.indexOf("Приоритет задачи"),
+    );
+    expect(html.indexOf("Приоритет задачи")).toBeLessThan(
+      html.indexOf("Выбрать проект"),
+    );
   });
 
   it("keeps horizontal chip scrolling with the swipe-back touch-action", () => {

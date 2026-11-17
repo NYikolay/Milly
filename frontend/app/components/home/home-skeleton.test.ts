@@ -5,21 +5,22 @@ import { describe, expect, it } from "vitest";
 import { HomeSkeleton } from "./home-skeleton";
 
 describe("HomeSkeleton", () => {
-  it("mirrors the home dashboard structure with shimmering blocks", () => {
+  it("mirrors the refreshed home dashboard structure with shimmering blocks", () => {
     const html = renderToStaticMarkup(createElement(HomeSkeleton));
 
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('aria-label="Загружаем главный экран"');
     expect(html).toContain("skeleton-shimmer");
-    expect(html).toContain("size-[50px]");
-    expect(html).toContain("h-[29px]");
-    expect(html).toContain("h-[24px]");
-    expect(html).toContain("h-[18px]");
+    expect(html).toContain("px-4");
+    expect(html).toContain("size-[45px]");
+    expect(html).toContain("size-[40px]");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("gap-[10px]");
+    expect(html).toContain("h-[19px]");
     expect(html).toContain("h-[104px]");
     expect(html).toContain("h-[45px]");
     expect(html).toContain("h-[50px]");
     expect(html).toContain("h-[67px]");
-    expect(html).toContain("rounded-[20px] bg-app-card p-[15px]");
   });
 
   it("does not expose greeting or progress copy", () => {

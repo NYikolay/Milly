@@ -1,6 +1,5 @@
 import type { ReactElement } from "react";
 
-import logoIcon from "~/assets/icons/Logo.svg";
 import { Skeleton } from "~/components/ui/skeleton";
 import { cn } from "~/lib/cn";
 import { CONTENT_BOTTOM_PADDING } from "~/lib/layout";
@@ -16,36 +15,36 @@ export function HomeSkeleton(): ReactElement {
       role="status"
     >
       <div
-        className="flex flex-1 flex-col gap-2 px-[15px]"
+        className="flex flex-1 flex-col gap-2 px-4"
         style={{
           paddingBottom: CONTENT_BOTTOM_PADDING,
         }}
       >
-        <header className="flex flex-col items-center gap-[5px] pb-[15px] pt-[15px]">
-          <img alt="" className="size-[50px]" src={logoIcon} />
-          <Skeleton className="h-[29px] w-[180px] rounded-[10px]" />
+        <header className="flex items-center justify-between gap-[5px] py-[15px]">
+          <div className="flex min-w-0 items-center gap-[15px]">
+            <Skeleton className="size-[45px] shrink-0 rounded-full" />
+            <Skeleton className="h-[29px] w-[180px] rounded-[10px]" />
+          </div>
+          <Skeleton className="size-[45px] shrink-0 rounded-full" />
         </header>
 
-        <div className="flex w-full flex-col gap-[10px] rounded-[20px] bg-app-card p-[15px]">
-          <div className="flex w-full items-center gap-[10px]">
-            <Skeleton className="size-[30px] shrink-0 rounded-full" />
-            <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-              <Skeleton className="h-[24px] w-1/2 rounded-[8px]" />
-              <Skeleton className="h-[18px] w-2/3 rounded-[6px]" />
-            </div>
-            <Skeleton className="size-6 shrink-0 rounded-full" />
+        <div className="flex min-h-[72px] w-full items-center gap-[10px] rounded-[28px] bg-app-card p-[15px]">
+          <Skeleton className="size-[40px] shrink-0 rounded-full" />
+          <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
+            <Skeleton className="h-[19px] w-1/2 rounded-[8px]" />
+            <Skeleton className="h-[18px] w-2/3 rounded-[6px]" />
           </div>
-          <Skeleton className="h-1 w-full rounded-full" />
+          <Skeleton className="size-[18px] shrink-0 rounded-full" />
         </div>
 
         <section className="flex flex-col gap-[10px] pt-[15px]">
-          <Skeleton className="mx-[15px] h-[18px] w-[160px] rounded-[6px]" />
+          <Skeleton className="mx-[15px] h-[19px] w-[160px] rounded-[6px]" />
           <div className="flex flex-col gap-[10px]">
-            <div className="flex h-[104px] w-full flex-col gap-[10px] rounded-[20px] border border-app-stroke bg-app-card p-[15px]">
+            <div className="flex h-[104px] w-full flex-col gap-[10px] rounded-[28px] bg-app-card p-[15px]">
               <Skeleton className="h-[18px] w-3/4 rounded-[6px]" />
               <Skeleton className="h-[18px] w-1/2 rounded-[6px]" />
             </div>
-            <div className="flex gap-[5px] overflow-hidden">
+            <div className="flex gap-[10px] overflow-hidden">
               <Skeleton className="h-[45px] w-[118px] shrink-0 rounded-[50px]" />
               <Skeleton className="h-[45px] w-[92px] shrink-0 rounded-[50px]" />
               <Skeleton className="h-[45px] w-[104px] shrink-0 rounded-[50px]" />
@@ -59,9 +58,9 @@ export function HomeSkeleton(): ReactElement {
           </div>
         </section>
 
-        <section className="flex flex-col gap-2 pt-[15px]">
-          <Skeleton className="mx-[15px] h-[18px] w-[34px] rounded-[6px]" />
-          <div className="rounded-[20px] bg-app-card p-[15px]">
+        <section className="flex flex-col gap-2 pt-[16px]">
+          <Skeleton className="mx-[15px] h-[19px] w-[34px] rounded-[6px]" />
+          <div className="rounded-[28px] bg-app-card p-[15px]">
             {FAQ_ROW_INDEXES.map((index) => (
               <div
                 className="flex h-[67px] w-full items-center gap-3"
@@ -76,10 +75,10 @@ export function HomeSkeleton(): ReactElement {
                   )}
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-[6px]">
-                    <Skeleton className="h-[15px] w-1/3 rounded-[5px]" />
+                    <Skeleton className="h-[19px] w-1/3 rounded-[5px]" />
                     <Skeleton className="h-[13px] w-1/2 rounded-[5px]" />
                   </div>
-                  <Skeleton className="size-6 shrink-0 rounded-full" />
+                  <Skeleton className="size-[18px] shrink-0 rounded-full" />
                 </div>
               </div>
             ))}

@@ -9,7 +9,7 @@ export function SectionHeading({
 }) {
   return (
     <h2
-      className="px-[15px] text-[15px] font-semibold leading-[18px] text-app-text-secondary"
+      className="px-[15px] text-[16px] font-semibold leading-[19px] text-app-text-secondary"
       id={id}
     >
       {children}

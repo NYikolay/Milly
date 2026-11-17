@@ -17,34 +17,36 @@ function renderCard(props: DailyProgressCardProps): string {
 }
 
 describe("DailyProgressCard", () => {
-  it("renders the user avatar when a photo url is available", () => {
+  it("renders the Figma progress card with a proportional ring", () => {
     const html = renderCard({
       completed: 10,
       total: 15,
-      photoUrl: "https://t.me/i/userpic/320/user.jpg",
     });
 
-    expect(html).toContain('src="https://t.me/i/userpic/320/user.jpg"');
-    expect(html).toContain("size-[30px]");
-    expect(html).toContain("rounded-full");
-    expect(html).toContain("object-cover");
-    expect(html).toContain("Всё идёт по плану");
     expect(html).toContain('href="/tasks"');
+    expect(html).toContain("Всё идёт по плану!");
+    expect(html).toContain("10 из 15 задач на сегодня выполнено");
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('aria-valuenow="10"');
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("min-h-[72px]");
+    expect(html).toContain("size-[40px]");
+    expect(html).toContain("size-[18px]");
   });
 
-  it("keeps the card without an avatar when the photo url is missing", () => {
+  it("renders the empty state with an accent dot", () => {
     const html = renderCard({
-      completed: 10,
-      total: 15,
-      photoUrl: null,
+      completed: 0,
+      total: 0,
     });
 
-    expect(html).not.toContain("<img");
-    expect(html).toContain("Всё идёт по плану");
-    expect(html).toContain("10 из 15 задач выполнено");
+    expect(html).toContain("Чем займёмся?");
+    expect(html).toContain("Создайте первую задачу на сегодня");
+    expect(html).toContain('aria-valuenow="0"');
+    expect(html).toContain("stroke-app-accent");
   });
 
-  it("renders a loading state without progress copy", () => {
+  it("renders a loading state without progress copy or progress semantics", () => {
     const html = renderCard({
       completed: 0,
       status: "loading",
@@ -54,8 +56,10 @@ describe("DailyProgressCard", () => {
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("Загружаем прогресс");
     expect(html).toContain("skeleton-shimmer");
-    expect(html).not.toContain("Всё идёт по плану");
+    expect(html).not.toContain("Всё идёт по плану!");
     expect(html).not.toContain("Чем займёмся?");
+    expect(html).not.toContain('role="progressbar"');
+    expect(html).not.toContain("stroke-app-accent");
   });
 
   it("renders an error state that still opens the tasks screen", () => {
@@ -68,5 +72,6 @@ describe("DailyProgressCard", () => {
     expect(html).toContain("Не удалось загрузить прогресс");
     expect(html).toContain("Откройте задачи и повторите попытку");
     expect(html).toContain('href="/tasks"');
+    expect(html).not.toContain("stroke-app-accent");
   });
 });
