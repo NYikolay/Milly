@@ -41,8 +41,8 @@ function render(overrides: Partial<QuickAddChipsProps> = {}) {
       dueTime: "16:00",
       allDay: false,
       repeat: null,
-      remindersEnabled: true,
-      beforeDueEnabled: true,
+      remindersEnabled: false,
+      beforeDueEnabled: false,
       scheduledEnabled: false,
       onOpenStep: () => {},
       ...overrides,
@@ -51,19 +51,68 @@ function render(overrides: Partial<QuickAddChipsProps> = {}) {
 }
 
 describe("QuickAddChips", () => {
-  it("renders date, labels, project, priority and reminder chips without extra icons", () => {
+  it("renders date, reminder, priority, project and labels chips in Figma order", () => {
     const html = render();
 
-    expect(html).toContain("Сегодня, 16:00");
-    expect(html).toContain("Без проекта");
-    expect(html).toContain("P2");
-    expect(html).toContain("Напоминание");
-    expect(html).toContain("calendar.svg");
-    expect(html).not.toContain("flag.svg");
-    expect(html).not.toContain("clock.svg");
+    const due = html.indexOf("Дата и время задачи");
+    const reminder = html.indexOf("Автонапоминания");
+    const priority = html.indexOf("Приоритет задачи");
+    const project = html.indexOf("Выбрать проект");
+    const labels = html.indexOf("Выбрать метки");
+
+    expect(due).toBeGreaterThanOrEqual(0);
+    expect(due).toBeLessThan(reminder);
+    expect(reminder).toBeLessThan(priority);
+    expect(priority).toBeLessThan(project);
+    expect(project).toBeLessThan(labels);
   });
 
-  it("renders the no-project chip after labels by default", () => {
+  it("marks configured reminders with the neutral active border", () => {
+    const active = render({
+      remindersEnabled: true,
+      beforeDueEnabled: true,
+    });
+    const inactive = render({ remindersEnabled: false });
+    const reminderClass = (html: string) =>
+      html.match(/<button[^>]*aria-label="Автонапоминания"[^>]*>/)?.[0] ??
+      "";
+
+    const activeClass = reminderClass(active).match(/class="([^"]*)"/)?.[1] ?? "";
+    const inactiveClass =
+      reminderClass(inactive).match(/class="([^"]*)"/)?.[1] ?? "";
+
+    expect(activeClass.split(" ")).toContain("border-app-stroke-active");
+    expect(activeClass.split(" ")).not.toContain("border-app-stroke");
+    expect(inactiveClass.split(" ")).toContain("border-app-stroke");
+    expect(inactiveClass.split(" ")).not.toContain(
+      "border-app-stroke-active",
+    );
+  });
+
+  it("uses a tight icon gap only on the date chip", () => {
+    const html = render();
+    const dueChip =
+      html.match(/<button[^>]*aria-label="Дата и время задачи"[^>]*>/)?.[0] ??
+      "";
+
+    expect(dueChip).toContain("gap-[2px]");
+    expect(dueChip).not.toContain("gap-[5px]");
+  });
+
+  it("uses compact wrapping chips without horizontal scrolling", () => {
+    const html = render();
+
+    expect(html).toContain("flex flex-wrap");
+    expect(html).toContain("gap-[5px]");
+    expect(html).toContain("h-[30px]");
+    expect(html).toContain("rounded-[25px]");
+    expect(html).not.toContain("overflow-x-auto");
+    expect(html).not.toContain("touch-pan-x");
+    expect(html).not.toContain("border-app-accent");
+    expect(html).not.toContain("text-app-accent");
+  });
+
+  it("renders the no-project chip with a plain icon", () => {
     const html = render();
 
     expect(html).toContain("Без проекта");
@@ -71,9 +120,6 @@ describe("QuickAddChips", () => {
     expect(html).toContain("size-[18px]");
     expect(html).toContain("text-app-text-secondary");
     expect(html).not.toContain("file.svg");
-    expect(html.indexOf("Выбрать метки")).toBeLessThan(
-      html.indexOf("Выбрать проект"),
-    );
   });
 
   it("renders the selected project name and plain icon", () => {
@@ -87,17 +133,6 @@ describe("QuickAddChips", () => {
     expect(html).not.toContain("Без проекта");
   });
 
-  it("renders the project chip after the labels chip", () => {
-    const html = render({ project: projectFixture });
-
-    expect(html.indexOf("Выбрать метки")).toBeLessThan(
-      html.indexOf('aria-label="Проект: Личное"'),
-    );
-    expect(html.indexOf('aria-label="Проект: Личное"')).toBeLessThan(
-      html.indexOf("Автонапоминания"),
-    );
-  });
-
   it("keeps the existing tag icon in the selected labels chip", () => {
     const html = render({
       labels: [labelFixture],
@@ -108,36 +143,38 @@ describe("QuickAddChips", () => {
     expect(html).not.toContain("tag-raw.svg");
   });
 
-  it("uses the home menu spacing and compact icons", () => {
+  it("renders bell and flag icons for reminder and priority chips", () => {
     const html = render();
 
-    expect(html).toContain("gap-[10px]");
+    expect(html).toContain("bell.svg");
+    expect(html).toContain("flag.svg");
+    expect(html).toContain("P2");
+    expect(html).toContain("font-semibold");
     expect(html).toContain("size-[18px]");
   });
 
-  it("keeps labels before priority in the Figma order", () => {
+  it("does not render extra calendar or repeat icons without a repeat", () => {
     const html = render();
 
-    expect(html.indexOf("Выбрать метки")).toBeLessThan(
-      html.indexOf("Приоритет задачи"),
-    );
-    expect(html.indexOf("Приоритет задачи")).toBeLessThan(
-      html.indexOf("Выбрать проект"),
-    );
+    expect(html).toContain("calendar.svg");
+    expect(html).not.toContain("repeat.svg");
+    expect(html).not.toContain("clock.svg");
   });
 
-  it("keeps horizontal chip scrolling with the swipe-back touch-action", () => {
-    const html = render();
+  it("caps long chip labels and truncates them", () => {
+    const html = render({
+      project: { ...projectFixture, name: "Очень длинное название проекта" },
+    });
 
-    expect(html).toContain("touch-pan-x");
-    expect(html).toContain("overflow-x-auto");
+    expect(html).toContain("max-w-full");
+    expect(html).toContain("truncate");
   });
 
   it("uses the compact repeat icon when a repeat is set", () => {
     const html = render({ repeat: createPresetRepeat("week") });
 
     expect(html).toContain("repeat.svg");
-    expect(html).toContain("size-[18px]");
+    expect(html).toContain("size-[15px]");
   });
 
   it("renders the all-day label without the time", () => {

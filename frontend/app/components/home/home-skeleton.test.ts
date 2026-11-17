@@ -17,10 +17,14 @@ describe("HomeSkeleton", () => {
     expect(html).toContain("rounded-[28px]");
     expect(html).toContain("gap-[10px]");
     expect(html).toContain("h-[19px]");
-    expect(html).toContain("h-[104px]");
-    expect(html).toContain("h-[45px]");
-    expect(html).toContain("h-[50px]");
+    expect(html).toContain("h-[21px]");
+    expect(html).toContain("flex-wrap");
+    expect(html).toContain("h-[30px]");
+    expect(html).toContain("size-[35px]");
     expect(html).toContain("h-[67px]");
+    expect(html).not.toContain("h-[104px]");
+    expect(html).not.toContain("h-[45px]");
+    expect(html).not.toContain("h-[50px]");
   });
 
   it("does not expose greeting or progress copy", () => {

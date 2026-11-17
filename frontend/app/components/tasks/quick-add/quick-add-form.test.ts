@@ -8,7 +8,13 @@ import type { QuickTaskDraft } from "~/lib/tasks/quick-task-schema";
 
 import { QuickAddForm } from "./quick-add-form";
 
-function Harness({ title = "" }: { title?: string }) {
+function Harness({
+  title = "",
+  isPending = false,
+}: {
+  title?: string;
+  isPending?: boolean;
+}) {
   const draft = {
     ...createQuickTaskDefaults(
       new Date("2026-11-05T13:07:42Z"),
@@ -25,7 +31,7 @@ function Harness({ title = "" }: { title?: string }) {
     draft,
     error: null,
     form,
-    isPending: false,
+    isPending,
     labels: [],
     now: new Date("2026-11-05T13:07:42Z"),
     onOpenStep: () => {},
@@ -37,7 +43,7 @@ function Harness({ title = "" }: { title?: string }) {
 }
 
 describe("QuickAddForm", () => {
-  it("renders the inline Figma form with counter, mic and no description", () => {
+  it("renders the new card layout with counter, mic and icon submit", () => {
     const html = renderToStaticMarkup(createElement(Harness));
 
     expect(html).toContain('class="flex flex-col gap-[10px]"');
@@ -45,13 +51,38 @@ describe("QuickAddForm", () => {
     expect(html).toContain("Запись к стоматологу завтра в 10 утра");
     expect(html).toContain('aria-label="Название задачи"');
     expect(html).toContain('aria-label="Записать голосом"');
-    expect(html).toContain("Добавить задачу");
-    expect(html).not.toContain("Введите быструю задачу");
-    expect(html).not.toContain(">Название<");
-    expect(html).toContain("h-[104px]");
+    expect(html).toContain('aria-label="Добавить задачу"');
     expect(html).toContain("rounded-[28px]");
-    expect(html).toContain("focus-within:outline-2");
-    expect(html).toContain("text-[16px]");
+    expect(html).toContain("border-app-stroke");
+    expect(html).toContain("p-[15px]");
+    expect(html).toContain("gap-[15px]");
+    expect(html).toContain("has-[textarea:focus]:border-app-stroke-active");
+    expect(html).toContain("field-sizing-content");
+    expect(html).toContain("max-h-[84px]");
+    expect(html).toContain("overflow-y-auto");
+    expect(html).toContain("size-[35px]");
+    expect(html).toContain("arrow_up.svg");
+    expect(html).not.toContain("h-[104px]");
+    expect(html).not.toContain(">Добавить задачу<");
+  });
+
+  it("shows a spinner and aria-busy while saving", () => {
+    const html = renderToStaticMarkup(
+      createElement(Harness, { title: "Тест", isPending: true }),
+    );
+
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("animate-spin");
+    expect(html).not.toContain("arrow_up.svg");
+  });
+
+  it("keeps the arrow icon when not saving", () => {
+    const html = renderToStaticMarkup(
+      createElement(Harness, { title: "Тест" }),
+    );
+
+    expect(html).not.toContain("animate-spin");
+    expect(html).toContain("arrow_up.svg");
   });
 
   it("renders the title and counter from the draft", () => {

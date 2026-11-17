@@ -1,11 +1,13 @@
-import type { ReactElement, Ref } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 
+import bellIcon from "~/assets/icons/bell.svg?no-inline";
 import calendarIcon from "~/assets/icons/calendar.svg?no-inline";
+import flagIcon from "~/assets/icons/flag.svg?no-inline";
 import repeatIcon from "~/assets/icons/repeat.svg?no-inline";
 import tagPlusIcon from "~/assets/icons/tag-plus.svg";
 import tagIcon from "~/assets/icons/tag.svg?no-inline";
 import { AssetIcon } from "~/components/ui/asset-icon";
-import { OptionChip } from "~/components/ui/option-chip";
+import { cn } from "~/lib/cn";
 import type { LabelResponse } from "~/lib/labels/types";
 import { getProjectIcon, NO_PROJECT_ICON } from "~/lib/projects/project-icons";
 import type { ProjectResponse } from "~/lib/projects/types";
@@ -37,6 +39,50 @@ export interface QuickAddChipsProps {
   scheduledEnabled: boolean;
   onOpenStep: (step: QuickAddChipStep) => void;
   chipRefs?: QuickAddChipRefs;
+}
+
+interface QuickAddChipProps {
+  ariaLabel: string;
+  icon?: ReactNode;
+  endIcon?: ReactNode;
+  iconGap?: "tight" | "default";
+  label: string;
+  onOpen: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
+  className?: string;
+  active?: boolean;
+}
+
+function QuickAddChip({
+  ariaLabel,
+  icon,
+  endIcon,
+  iconGap = "default",
+  label,
+  onOpen,
+  buttonRef,
+  className,
+  active = false,
+}: QuickAddChipProps): ReactElement {
+  return (
+    <button
+      ref={buttonRef}
+      aria-haspopup="dialog"
+      aria-label={ariaLabel}
+      className={cn(
+        "inline-flex h-[30px] max-w-full shrink-0 items-center whitespace-nowrap rounded-[25px] border bg-app-card px-[10px] text-[13px] leading-[1.4] text-app-text-secondary transition-colors active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
+        iconGap === "tight" ? "gap-[2px]" : "gap-[5px]",
+        active ? "border-app-stroke-active" : "border-app-stroke",
+        className,
+      )}
+      onClick={onOpen}
+      type="button"
+    >
+      {icon}
+      <span className="min-w-0 truncate">{label}</span>
+      {endIcon}
+    </button>
+  );
 }
 
 export function QuickAddChips({
@@ -77,14 +123,13 @@ export function QuickAddChips({
   );
 
   return (
-    <div className="flex touch-pan-x gap-[10px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <OptionChip
-        active
+    <div className="flex flex-wrap gap-[5px]">
+      <QuickAddChip
         ariaLabel="Дата и время задачи"
         buttonRef={chipRefs?.due}
         endIcon={
           repeat !== null ? (
-            <AssetIcon className="size-[18px]" src={repeatIcon} />
+            <AssetIcon className="size-[15px]" src={repeatIcon} />
           ) : null
         }
         icon={<AssetIcon className="size-[18px]" src={calendarIcon} />}
@@ -94,23 +139,25 @@ export function QuickAddChips({
             ? formatAllDayChip(dueDate, timeZone, now)
             : formatDueChip(dueDate, dueTime, timeZone, now)
         }
-        onClick={() => onOpenStep("due")}
+        onOpen={() => onOpenStep("due")}
       />
-      <OptionChip
-        ariaLabel="Выбрать метки"
-        buttonRef={chipRefs?.labels}
-        icon={labelsIcon}
-        label={labelsText}
-        onClick={() => onOpenStep("labels")}
+      <QuickAddChip
+        active={remindersEnabled && (beforeDueEnabled || scheduledEnabled)}
+        ariaLabel="Автонапоминания"
+        buttonRef={chipRefs?.reminders}
+        icon={<AssetIcon className="size-[18px]" src={bellIcon} />}
+        label="Напоминание"
+        onOpen={() => onOpenStep("reminders")}
       />
-      <OptionChip
+      <QuickAddChip
         ariaLabel="Приоритет задачи"
         buttonRef={chipRefs?.priority}
-        className="w-[45px] justify-center text-center"
+        className="font-semibold"
+        icon={<AssetIcon className="size-[18px]" src={flagIcon} />}
         label={priorityShortLabel(priority)}
-        onClick={() => onOpenStep("priority")}
+        onOpen={() => onOpenStep("priority")}
       />
-      <OptionChip
+      <QuickAddChip
         ariaLabel={project ? `Проект: ${project.name}` : "Выбрать проект"}
         buttonRef={chipRefs?.project}
         icon={
@@ -127,14 +174,14 @@ export function QuickAddChips({
           </span>
         }
         label={project?.name ?? "Без проекта"}
-        onClick={() => onOpenStep("project")}
+        onOpen={() => onOpenStep("project")}
       />
-      <OptionChip
-        active={remindersEnabled && (beforeDueEnabled || scheduledEnabled)}
-        ariaLabel="Автонапоминания"
-        buttonRef={chipRefs?.reminders}
-        label="Напоминание"
-        onClick={() => onOpenStep("reminders")}
+      <QuickAddChip
+        ariaLabel="Выбрать метки"
+        buttonRef={chipRefs?.labels}
+        icon={labelsIcon}
+        label={labelsText}
+        onOpen={() => onOpenStep("labels")}
       />
     </div>
   );

@@ -39,21 +39,21 @@ export function HomeSkeleton(): ReactElement {
 
         <section className="flex flex-col gap-[10px] pt-[15px]">
           <Skeleton className="mx-[15px] h-[19px] w-[160px] rounded-[6px]" />
-          <div className="flex flex-col gap-[10px]">
-            <div className="flex h-[104px] w-full flex-col gap-[10px] rounded-[28px] bg-app-card p-[15px]">
-              <Skeleton className="h-[18px] w-3/4 rounded-[6px]" />
-              <Skeleton className="h-[18px] w-1/2 rounded-[6px]" />
+          <div className="flex w-full flex-col gap-[15px] rounded-[28px] border border-app-stroke bg-app-card p-[15px]">
+            <Skeleton className="h-[21px] w-3/4 rounded-[6px]" />
+            <div className="flex flex-wrap gap-[5px]">
+              <Skeleton className="h-[30px] w-[140px] rounded-[25px]" />
+              <Skeleton className="h-[30px] w-[125px] rounded-[25px]" />
+              <Skeleton className="h-[30px] w-[55px] rounded-[25px]" />
+              <Skeleton className="h-[30px] w-[90px] rounded-[25px]" />
+              <Skeleton className="h-[30px] w-[120px] rounded-[25px]" />
             </div>
-            <div className="flex gap-[10px] overflow-hidden">
-              <Skeleton className="h-[45px] w-[118px] shrink-0 rounded-[50px]" />
-              <Skeleton className="h-[45px] w-[92px] shrink-0 rounded-[50px]" />
-              <Skeleton className="h-[45px] w-[104px] shrink-0 rounded-[50px]" />
-              <Skeleton className="h-[45px] w-[45px] shrink-0 rounded-[50px]" />
-              <Skeleton className="h-[45px] w-[120px] shrink-0 rounded-[50px]" />
-            </div>
-            <div className="flex items-center gap-[10px]">
-              <Skeleton className="h-[50px] flex-1 rounded-[25px]" />
-              <Skeleton className="size-[50px] shrink-0 rounded-full" />
+            <div className="flex items-center justify-between gap-[10px]">
+              <Skeleton className="h-[18px] w-[35px] rounded-[6px]" />
+              <div className="flex items-center gap-[10px]">
+                <Skeleton className="size-[35px] rounded-full" />
+                <Skeleton className="size-[35px] rounded-full" />
+              </div>
             </div>
           </div>
         </section>

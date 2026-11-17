@@ -14,6 +14,7 @@
   --color-app-accent: var(--app-accent);
   --color-app-accent-soft: var(--app-accent-soft);
   --color-app-stroke: var(--app-stroke);
+  --color-app-stroke-active: var(--app-stroke-active);
   --color-app-success: var(--app-success);
   --color-app-warning: var(--app-warning);
   --color-app-destructive: var(--app-destructive);
@@ -75,6 +76,7 @@
   --app-hint: #a2acb0;
   --app-input-hint: #707579;
   --app-stroke: #e9e9ee;
+  --app-stroke-active: #31373f;
   --app-accent: #007aff;
   --app-accent-soft: #eaf3ff;
   --app-success: #31d158;
@@ -132,6 +134,7 @@
   --app-hint: #a2acb0;
   --app-input-hint: #707579;
   --app-stroke: #2E2E30;
+  --app-stroke-active: #31373f;
   --app-accent: #387aff;
   --app-accent-soft: #31373f;
   --app-success: #32e55e;

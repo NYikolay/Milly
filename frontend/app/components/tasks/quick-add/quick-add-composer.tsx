@@ -203,6 +203,7 @@ function QuickAddComposerContent({
       return;
     }
 
+    haptics.impact("light");
     setError(null);
     abortRef.current?.abort();
 
@@ -230,7 +231,7 @@ function QuickAddComposerContent({
       className="flex flex-col gap-[10px] pt-[15px]"
     >
       <SectionHeading id="quick-add-title">
-        Быстрое создание задачи
+        Создайте задачу
       </SectionHeading>
       <QuickAddForm
         chipRefs={chipRefs}
