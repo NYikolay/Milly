@@ -13,12 +13,16 @@ import { SwipeBackIndicator } from "~/components/layout/swipe-back-indicator";
 import { shouldGoBack } from "~/lib/errors/navigation";
 import {
   cancelSwipeBack,
+  didSwipeBackActivate,
   isSwipeBackOverlayOpen,
   isSwipeBackRoute,
   isSwipeBackStart,
   moveSwipeBack,
   releaseSwipeBack,
+  shouldDetachSwipeBackScrollGuard,
+  shouldPreventSwipeBackTouchMove,
   startSwipeBack,
+  swipeBackIndicatorProgress,
 } from "~/lib/ui/swipe-back";
 import type { SwipeBackGesture } from "~/lib/ui/swipe-back";
 import { useTelegram } from "~/providers/telegram-provider";
@@ -38,6 +42,7 @@ export function SwipeBackLayer({ children }: PropsWithChildren): ReactElement {
   const translateX = useTransform(progress, [0, 1], [-16, 0]);
   const gestureRef = useRef<SwipeBackGesture>(IDLE_GESTURE);
   const hideAnimationRef = useRef<ReturnType<typeof animate> | null>(null);
+  const detachSwipeScrollGuardRef = useRef<(() => void) | null>(null);
   const locationRef = useRef(location.pathname);
   const navigateRef = useRef(navigate);
   const hapticsRef = useRef(haptics);
@@ -64,6 +69,44 @@ export function SwipeBackLayer({ children }: PropsWithChildren): ReactElement {
   }, []);
 
   useEffect(() => {
+    function handleTouchMove(event: TouchEvent): void {
+      const gesture = gestureRef.current;
+
+      if (gesture.phase === "idle") {
+        return;
+      }
+
+      const touch = event.touches[0];
+
+      if (!touch) {
+        return;
+      }
+
+      if (
+        shouldPreventSwipeBackTouchMove(gesture, touch.clientX, touch.clientY)
+      ) {
+        event.preventDefault();
+      }
+    }
+
+    function attachScrollGuard(): void {
+      if (detachSwipeScrollGuardRef.current) {
+        return;
+      }
+
+      document.addEventListener("touchmove", handleTouchMove, {
+        passive: false,
+      });
+      detachSwipeScrollGuardRef.current = () => {
+        document.removeEventListener("touchmove", handleTouchMove);
+      };
+    }
+
+    function detachScrollGuard(): void {
+      detachSwipeScrollGuardRef.current?.();
+      detachSwipeScrollGuardRef.current = null;
+    }
+
     function isEnabled(): boolean {
       return (
         isSwipeBackRoute(locationRef.current) &&
@@ -81,6 +124,7 @@ export function SwipeBackLayer({ children }: PropsWithChildren): ReactElement {
       }
 
       if (gestureRef.current.phase !== "idle") {
+        detachScrollGuard();
         gestureRef.current = cancelSwipeBack();
         hideIndicator();
       }
@@ -95,6 +139,7 @@ export function SwipeBackLayer({ children }: PropsWithChildren): ReactElement {
         event.clientY,
         performance.now(),
       );
+      attachScrollGuard();
     }
 
     function handlePointerMove(event: PointerEvent): void {
@@ -107,6 +152,7 @@ export function SwipeBackLayer({ children }: PropsWithChildren): ReactElement {
         return;
       }
 
+      const wasActive = gesture.phase === "active";
       const next = moveSwipeBack(
         gesture,
         event.pointerId,
@@ -118,7 +164,20 @@ export function SwipeBackLayer({ children }: PropsWithChildren): ReactElement {
 
       if (next.phase === "active") {
         stopHideAnimation();
-        progress.set(next.progress);
+
+        if (didSwipeBackActivate(gesture, next)) {
+          hapticsRef.current.impact("light");
+        }
+
+        progress.set(swipeBackIndicatorProgress(next.progress));
+      } else {
+        if (shouldDetachSwipeBackScrollGuard(next)) {
+          detachScrollGuard();
+        }
+
+        if (wasActive) {
+          hideIndicator();
+        }
       }
     }
 
@@ -141,6 +200,7 @@ export function SwipeBackLayer({ children }: PropsWithChildren): ReactElement {
       );
 
       gestureRef.current = result.gesture;
+      detachScrollGuard();
       hideIndicator();
 
       if (result.trigger && isEnabled()) {
@@ -154,6 +214,7 @@ export function SwipeBackLayer({ children }: PropsWithChildren): ReactElement {
         return;
       }
 
+      detachScrollGuard();
       gestureRef.current = cancelSwipeBack();
       hideIndicator();
     }
@@ -163,6 +224,7 @@ export function SwipeBackLayer({ children }: PropsWithChildren): ReactElement {
         return;
       }
 
+      detachScrollGuard();
       gestureRef.current = cancelSwipeBack();
       hideIndicator();
     }
@@ -176,6 +238,7 @@ export function SwipeBackLayer({ children }: PropsWithChildren): ReactElement {
     window.addEventListener("blur", handleBlur);
 
     return () => {
+      detachScrollGuard();
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("pointermove", handlePointerMove);
       document.removeEventListener("pointerup", handlePointerUp);
@@ -185,6 +248,9 @@ export function SwipeBackLayer({ children }: PropsWithChildren): ReactElement {
   }, [progress]);
 
   useEffect(() => {
+    detachSwipeScrollGuardRef.current?.();
+    detachSwipeScrollGuardRef.current = null;
+
     if (gestureRef.current.phase === "idle") {
       return;
     }

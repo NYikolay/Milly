@@ -123,13 +123,13 @@
 
 :root[data-app-theme="dark"] {
   color-scheme: dark;
-  --app-bg: #171717;
-  --app-card: #212121;
+  --app-bg: #000000;
+  --app-card: #17171A;
   --app-text: #ffffff;
-  --app-text-secondary: #aaaaaa;
+  --app-text-secondary: #848487;
   --app-hint: #a2acb0;
   --app-input-hint: #707579;
-  --app-stroke: #303033;
+  --app-stroke: #2E2E30;
   --app-accent: #007aff;
   --app-accent-soft: #31373f;
   --app-success: #32e55e;

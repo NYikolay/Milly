@@ -1,6 +1,6 @@
 # Свайп от левого края для возврата назад
 
-- Жест — pointer-свайп вправо, начавшийся у левой кромки viewport;
+- Жест — pointer-свайп вправо, начавшийся в левой зоне viewport (40px);
   работает только на вложенных экранах и только при наличии шага назад
   по истории. Спека — `docs/specs/2026-11-17-swipe-back/spec.md`.
 
@@ -30,16 +30,41 @@
   `[role="dialog"][aria-modal="true"]`, `[role="listbox"]` и
   `[role="menu"]`.
 - `pointerdown` — primary-указатель типа `touch` или `pen`, старт в зоне
-  `clientX <= 24px` (`SWIPE_BACK_EDGE_PX`); мышь и desktop не
+  `clientX <= 40px` (`SWIPE_BACK_EDGE_PX`); мышь и desktop не
   поддерживаются.
 - Активация: `dx >= 8px` и `dx > |dy| * 1.25`; до этого жест в `pending`,
   индикатор не показывается. Проверки маршрута, истории и оверлея
   повторяются на `pointerup`.
-- `preventDefault` не вызывается. Глобально на `html` задан
-  `touch-action: pan-y pinch-zoom`: вертикальный скролл и pinch-zoom
+- На переходе `pending → active` один раз играет `haptics.impact("light")`.
+- `preventDefault` не вызывается на `pointerdown`/`pointerup`. На `html`
+  задан `touch-action: pan-y pinch-zoom`: вертикальный скролл и pinch-zoom
   работают, а горизонтальный пан не забирается браузером как нативный
-  жест, поэтому pointer-события не прерываются `pointercancel`.
-  Горизонтальные скроллеры помечены `touch-pan-x`.
+  жест. Для активного горизонтального жеста слой дополнительно вешает
+  непассивный `touchmove`-страж (см. «iOS и скролл»).
+
+## Липкость и отмена
+
+- После активации плашка не гаснет до отпускания: отображаемый прогресс —
+  `max(0.7, dx / 96)` (`SWIPE_BACK_INDICATOR_MIN_PROGRESS`), поэтому
+  возврат пальца к точке старта оставляет её видимой.
+- Отмена — осознанный обратный свайп: `dx <= -16px`
+  (`SWIPE_BACK_REVERSE_CANCEL_PX`). Плашка плавно гаснет, жест
+  игнорируется до отпускания, навигации нет.
+- `pointercancel`, `window.blur`, смена `pathname` и unmount по-прежнему
+  сбрасывают жест и гасят плашку.
+
+## iOS и скролл
+
+- На iOS WebKit может решить, что диагональный или «грязный» свайп — это
+  вертикальный скролл, и прислать `pointercancel`; тогда плашка исчезает,
+  пока палец ещё на экране.
+- На `pointerdown` в зоне слой вешает непассивный `touchmove`-страж и
+  снимает его на отпускании, `pointercancel`, `blur`, смене маршрута и
+  unmount.
+- `preventDefault()` вызывается только когда
+  `shouldPreventSwipeBackTouchMove` подтверждает горизонтальный `pending`
+  или `active` жест (`dx > -16px`). Вертикальный скролл и тапы в зоне не
+  блокируются; клик по строке после свайпа подавляется.
 
 ## Когда не работает
 
@@ -58,22 +83,28 @@
 
 | Константа | Значение | Назначение |
 | --- | --- | --- |
-| `SWIPE_BACK_EDGE_PX` | 24px | стартовая зона от левого края |
+| `SWIPE_BACK_EDGE_PX` | 40px | стартовая зона от левого края |
 | `SWIPE_BACK_ACTIVATE_PX` | 8px | минимальный `dx` до появления индикатора |
 | `SWIPE_BACK_CANCEL_PX` | 12px | `dy`, после которого `pending` отменяется |
+| `SWIPE_BACK_REVERSE_CANCEL_PX` | 16px | обратный `dx`, после которого `active` отменяется |
+| `SWIPE_BACK_HORIZONTAL_RATIO` | 1.25 | горизонтальная доминанта активации |
 | `SWIPE_BACK_PROGRESS_PX` | 96px | `dx` полного прогресса: `clamp(dx / 96, 0, 1)` |
+| `SWIPE_BACK_INDICATOR_MIN_PROGRESS` | 0.7 | минимум отображаемого прогресса |
 | `SWIPE_BACK_TRIGGER_PX` | 72px | порог срабатывания по расстоянию |
 | `SWIPE_BACK_FLICK_PX` | 32px | минимальный `dx` для флика |
 | `SWIPE_BACK_FLICK_VELOCITY` | 0.5 px/ms | порог скорости флика |
 
 - В `pending` жест отменяется при `dx < 0` и при `|dy| >= 12px` вместе с
   `|dy| > dx` (вертикальная прокрутка или движение влево). В `active`
-  прогресс — `dx / 96`; если палец возвращается левее, прогресс — 0.
+  сырой прогресс — `dx / 96`, отображаемый — не ниже `0.7`; при
+  `dx <= -16px` жест отменяется. Возврат пальца к точке старта не гасит
+  плашку.
 - `pointerup` возвращает `trigger`, если `distance >= 72px` или
   `distance >= 32px` и `distance / max(elapsedMs, 1) >= 0.5 px/ms`.
 
 ## Возврат
 
+- На переходе `pending → active` — один `haptics.impact("light")` на жест.
 - На `pointerup` при `trigger` и повторной успешной проверке условий —
   `haptics.selection()` и один `navigate(-1)` на жест; повторный
   `pointerup`/`pointercancel` навигацию не дублирует.
@@ -93,15 +124,21 @@
   text-app-icon`, внутри `chevron-left.svg` `24×24` через `AssetIcon`;
   новых цветов и `dark:` нет.
 - Появление от прогресса: `opacity` 0→1, `scale` 0.8→1, `x` −16px→0;
-  исчезновение — `animate(progress, 0)` за ~160ms `easeOut`.
+  при активном жесте отображаемый прогресс не ниже `0.7`, поэтому плашка
+  не гаснет при возврате пальца к старту. Исчезновение —
+  `animate(progress, 0)` за ~160ms `easeOut`.
 - При `prefers-reduced-motion` (`useReducedMotion`) `scale = 1` и `x = 0`,
   остаётся только `opacity`.
 
 ## Ограничения
 
 - Системный back-жест Android может перехватить касание у самой кромки;
-  стартовую зону 24px проверять вручную в Telegram Android. На iOS также
-  проверить в Telegram, а не в обычном Safari.
+  стартовую зону 40px проверять вручную в Telegram Android. На iOS также
+  проверить в Telegram, а не в обычном Safari. `touchmove`-страж защищает
+  от scroll-takeover внутри WebView, но не от системного жеста ОС.
+- На iOS диагональный свайп у кромки может конкурировать с системным
+  edge-жестом; если ОС забирает касание, `pointercancel` всё равно
+  погасит плашку. Проверять на реальном устройстве.
 - Браузерный edge-swipe (Safari) вне Telegram может конкурировать с
   жестом; в Mini App навигация контролируется приложением.
 - Новые модалки, шторки и поповеры обязаны иметь `role="dialog"
@@ -123,7 +160,8 @@ npm run build
 ```
 
 - Автотесты — `app/lib/ui/swipe-back.test.ts` (пороги, маршруты,
-  оверлеи, state machine), `app/components/layout/swipe-back-indicator.test.ts`
+  оверлеи, state machine, обратная отмена, `touchmove`-страж,
+  sticky-прогресс и активация), `app/components/layout/swipe-back-indicator.test.ts`
   (SSR-разметка) и `app/components/layout/swipe-back-layer.test.ts`
   (дети рендерятся, индикатора до mount нет).
 - Ручные проверки — раздел «Свайп назад» в `docs/agents/qa.md`; SSR
