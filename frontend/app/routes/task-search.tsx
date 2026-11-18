@@ -247,7 +247,6 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
           <SearchTasksError onRetry={() => void searchQuery.refetch()} />
         ) : (
           <SearchResults
-            today={today}
             groups={groups}
             expandedDates={expandedDates}
             hasNextPage={searchQuery.hasNextPage}

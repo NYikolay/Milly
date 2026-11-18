@@ -27,12 +27,14 @@ export function SearchField({
   onBlur,
 }: SearchFieldProps): ReactElement {
   const surfaceClassName =
-    variant === "stroke" ? "bg-app-stroke" : "bg-app-track";
+    variant === "stroke"
+      ? "rounded-[28px] border border-app-stroke bg-app-card"
+      : "rounded-[15px] bg-app-track";
 
   return (
     <div
       className={cn(
-        "flex h-[45px] w-full items-center gap-[10px] rounded-[15px] px-[15px] focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-app-accent/45",
+        "flex h-[45px] w-full items-center gap-[10px] px-[15px] focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-app-accent/45",
         surfaceClassName,
         className,
       )}

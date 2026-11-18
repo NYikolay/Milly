@@ -56,7 +56,6 @@ function render(
   return renderToStaticMarkup(
     createElement(SearchDayGroup, {
       group: { date, tasks: tasks(count, date) },
-      today: TODAY,
       projectsById: new Map(),
       timeZone: "Europe/Moscow",
       now: new Date("2026-11-16T07:00:00.000Z"),
@@ -119,10 +118,10 @@ describe("SearchDayGroup", () => {
     expect(html).toContain("overflow-hidden");
   });
 
-  it("labels today and tomorrow", () => {
-    expect(render(1, false, "2026-11-16")).toContain("Сегодня");
-    expect(render(1, false, "2026-11-17")).toContain("Завтра");
-    expect(render(1, false, "2026-11-18")).toContain("18.11.2026");
+  it("labels each day with its numeric date", () => {
+    expect(render(1, false, "2026-11-16")).toContain("Задачи на 16.11.2026");
+    expect(render(1, false, "2026-11-17")).toContain("Задачи на 17.11.2026");
+    expect(render(1, false, "2026-11-18")).toContain("Задачи на 18.11.2026");
   });
 
   it("renders a labelled section and an accessible expand control", () => {

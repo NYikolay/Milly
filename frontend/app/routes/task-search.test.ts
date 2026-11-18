@@ -46,7 +46,6 @@ interface SearchResultState {
 }
 
 interface SearchResultsCapture {
-  today: string;
   groups: { date: string; tasks: SearchItem[] }[];
   expandedDates: ReadonlySet<string>;
   hasNextPage: boolean;

@@ -73,7 +73,6 @@ function render(
 ): string {
   return renderToStaticMarkup(
     createElement(SearchResults, {
-      today: TODAY,
       groups: [],
       projects: [],
       timeZone: TIME_ZONE,
@@ -110,8 +109,12 @@ describe("SearchResults", () => {
       ],
     });
 
-    expect(html.indexOf("Сегодня")).toBeLessThan(html.indexOf("Завтра"));
-    expect(html.indexOf("Завтра")).toBeLessThan(html.indexOf("18.11.2026"));
+    expect(html.indexOf("Задачи на 16.11.2026")).toBeLessThan(
+      html.indexOf("Задачи на 17.11.2026"),
+    );
+    expect(html.indexOf("Задачи на 17.11.2026")).toBeLessThan(
+      html.indexOf("Задачи на 18.11.2026"),
+    );
   });
 
   it("separates day blocks with a 15px gap", () => {
@@ -128,12 +131,13 @@ describe("SearchResults", () => {
     expect(wrapper).toBeGreaterThan(-1);
     expect(firstDay).toBeGreaterThan(wrapper);
     expect(secondDay).toBeGreaterThan(firstDay);
+    expect(html).toContain("pt-[15px]");
   });
 
-  it("does not show the old single-day title", () => {
+  it("shows the numeric date title for a day", () => {
     expect(
       render({ groups: [{ date: "2026-11-16", tasks: [task({ id: 1 })] }] }),
-    ).not.toContain("Задачи на ");
+    ).toContain("Задачи на 16.11.2026");
   });
 
   it("shows the empty card only after the last page", () => {
@@ -179,7 +183,7 @@ describe("SearchResults", () => {
       ],
       expandedDates: new Set(["2026-11-16"]),
     });
-    const secondDayIndex = html.indexOf("Завтра");
+    const secondDayIndex = html.indexOf("Задачи на 17.11.2026");
     const firstDay = html.slice(0, secondDayIndex);
     const secondDay = html.slice(secondDayIndex);
 
@@ -204,7 +208,7 @@ describe("SearchResults", () => {
       projects: [project()],
     });
 
-    expect(html).toContain("Сегодня");
+    expect(html).toContain("Задачи на 16.11.2026");
     expect(html).toContain("Обсудить макет");
     expect(html).toContain("запуск сайта");
     expect(html).toContain('role="checkbox"');
@@ -224,7 +228,9 @@ describe("SearchResults", () => {
     expect(html).toContain(
       "px-[15px] text-[13px] leading-[1.4] text-app-destructive",
     );
-    expect(html.indexOf(error)).toBeLessThan(html.indexOf("Сегодня"));
+    expect(html.indexOf(error)).toBeLessThan(
+      html.indexOf("Задачи на 16.11.2026"),
+    );
   });
 
   it("falls back to the no-project row when the project is missing", () => {

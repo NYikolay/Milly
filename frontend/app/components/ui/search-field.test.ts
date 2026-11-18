@@ -45,10 +45,12 @@ describe("SearchField", () => {
     expect(html).not.toContain("bg-app-stroke");
   });
 
-  it("uses the stroke surface on the search page", () => {
+  it("uses the Figma outline surface on the search page", () => {
     const html = render("", "stroke");
 
-    expect(html).toContain("bg-app-stroke");
-    expect(html).not.toContain("bg-app-track");
+    expect(html).toContain("bg-app-card");
+    expect(html).toContain("border-app-stroke");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).not.toContain("bg-app-stroke");
   });
 });

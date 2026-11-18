@@ -9,7 +9,6 @@ import type { TaskResponse } from "~/lib/tasks/types";
 
 export interface SearchDayGroupProps {
   group: SearchTaskDayGroup;
-  today: string;
   projectsById: ReadonlyMap<number, ProjectResponse>;
   timeZone: string;
   now: Date;
@@ -22,7 +21,6 @@ export interface SearchDayGroupProps {
 
 export function SearchDayGroup({
   group,
-  today,
   projectsById,
   timeZone,
   now,
@@ -45,7 +43,7 @@ export function SearchDayGroup({
       projectsById={projectsById}
       tasks={group.tasks}
       timeZone={timeZone}
-      title={formatSearchDayLabel(group.date, today)}
+      title={formatSearchDayLabel(group.date)}
     />
   );
 }

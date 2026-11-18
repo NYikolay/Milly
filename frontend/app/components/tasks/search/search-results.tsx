@@ -12,7 +12,6 @@ import { SearchLoadMore } from "./search-load-more";
 import { SearchTasksSkeleton } from "./search-tasks-skeleton";
 
 export interface SearchResultsProps {
-  today: string;
   groups: SearchTaskDayGroup[];
   projects: ProjectResponse[];
   timeZone: string;
@@ -33,7 +32,6 @@ export interface SearchResultsProps {
 }
 
 export function SearchResults({
-  today,
   groups,
   projects,
   timeZone,
@@ -67,7 +65,7 @@ export function SearchResults({
     <section
       className={cn(
         "flex flex-1 flex-col gap-2",
-        !showPlaceholderSkeleton && "pt-4",
+        !showPlaceholderSkeleton && "pt-[15px]",
       )}
     >
       {completionError ? (
@@ -92,7 +90,6 @@ export function SearchResults({
               pendingTaskKey={pendingTaskKey}
               projectsById={projectsById}
               timeZone={timeZone}
-              today={today}
             />
           ))}
         </div>
