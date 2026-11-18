@@ -142,7 +142,6 @@ export function QuickAddChips({
         onOpen={() => onOpenStep("due")}
       />
       <QuickAddChip
-        active={remindersEnabled && (beforeDueEnabled || scheduledEnabled)}
         ariaLabel="Автонапоминания"
         buttonRef={chipRefs?.reminders}
         icon={<AssetIcon className="size-[18px]" src={bellIcon} />}

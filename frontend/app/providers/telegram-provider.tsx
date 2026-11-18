@@ -12,7 +12,6 @@ import {
   isTelegramEnvironment,
   supportsVersion,
 } from "~/lib/telegram/client";
-import { FORCED_APP_THEME } from "~/lib/theme";
 import {
   expandIfNeeded,
   requestFullscreenOnLaunch,
@@ -135,10 +134,6 @@ function applyTelegramChrome(app: TelegramWebApp) {
   }
 }
 
-function resolveAppTheme(scheme: TelegramColorScheme): TelegramColorScheme {
-  return scheme === "light" ? FORCED_APP_THEME : scheme;
-}
-
 function applyTheme(app: TelegramWebApp) {
   const root = document.documentElement;
 
@@ -157,7 +152,7 @@ function applyTheme(app: TelegramWebApp) {
   root.dataset.tgScheme = app.colorScheme;
 
   if (isTelegramEnvironment(app)) {
-    root.dataset.appTheme = resolveAppTheme(app.colorScheme);
+    root.dataset.appTheme = app.colorScheme;
   }
 
   applyTelegramChrome(app);
@@ -190,9 +185,9 @@ export function TelegramProvider({ children }: PropsWithChildren) {
 
     const applyBrowserTheme = () => {
       if (media) {
-        document.documentElement.dataset.appTheme = resolveAppTheme(
-          media.matches ? "dark" : "light",
-        );
+        document.documentElement.dataset.appTheme = media.matches
+          ? "dark"
+          : "light";
       }
     };
 

@@ -4,7 +4,80 @@ import { describe, expect, it } from "vitest";
 
 const appCss = readFileSync(new URL("./app.css", import.meta.url), "utf8");
 
+function cssBlock(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  return (
+    appCss.match(new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] ?? ""
+  );
+}
+
 describe("app.css", () => {
+  it("uses the refreshed light palette", () => {
+    const light = cssBlock(":root");
+
+    expect(light).toContain("--app-text-secondary: #7a7d83;");
+    expect(light).toContain("--app-hint: #8a9499;");
+    expect(light).toContain("--app-stroke-active: #c7c7cc;");
+    expect(light).toContain("--app-track: #eaeaf0;");
+    expect(light).toContain("--app-progress-track: #eaeaf0;");
+    expect(light).toContain("--app-tab-inactive: rgba(60, 60, 67, 0.6);");
+    expect(light).toContain("--app-nav-bg: rgba(255, 255, 255, 0.72);");
+    expect(light).toContain(
+      "--app-nav-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);",
+    );
+    expect(light).toContain("--app-success: #22a34a;");
+    expect(light).toContain("--app-warning: #d99a00;");
+  });
+
+  it("keeps the dark palette values intact", () => {
+    const dark = cssBlock(':root[data-app-theme="dark"]');
+
+    expect(dark).toContain("--app-text-secondary: #848487;");
+    expect(dark).toContain("--app-hint: #a2acb0;");
+    expect(dark).toContain("--app-stroke-active: #31373f;");
+    expect(dark).toContain("--app-track: #303033;");
+    expect(dark).toContain("--app-progress-track: #2E2E30;");
+    expect(dark).toContain("--app-tab-inactive: rgba(255, 255, 255, 0.6);");
+    expect(dark).toContain("--app-success: #32e55e;");
+    expect(dark).toContain("--app-warning: #ffd21e;");
+  });
+
+  it("defines paired light and dark shadow tokens", () => {
+    const light = cssBlock(":root");
+    const dark = cssBlock(':root[data-app-theme="dark"]');
+
+    expect(light).toContain("--app-faint: #c7c7cc;");
+    expect(light).toContain("--app-calendar-cell-bg: #f2f2f7;");
+    expect(light).toContain("--app-calendar-cell-border: #e9e9ee;");
+    expect(light).toContain(
+      "--app-calendar-shadow: 0 0 33px 13px rgba(15, 23, 42, 0.06);",
+    );
+    expect(light).toContain(
+      "--app-calendar-cell-shadow: 0 0 4px 1px rgba(15, 23, 42, 0.05);",
+    );
+    expect(light).toContain(
+      "--app-popover-shadow: 0 12px 40px rgba(15, 23, 42, 0.16);",
+    );
+    expect(light).toContain(
+      "--app-toast-shadow: 0 8px 10px rgba(15, 23, 42, 0.1)",
+    );
+
+    expect(dark).toContain("--app-faint: #2e2e30;");
+    expect(dark).toContain("--app-calendar-cell-bg: rgba(46, 46, 48, 0.4);");
+    expect(dark).toContain("--app-calendar-cell-border: rgba(46, 46, 48, 0.5);");
+    expect(dark).toContain(
+      "--app-calendar-shadow: 0 0 33px 13px rgba(56, 56, 56, 0.25);",
+    );
+    expect(dark).toContain(
+      "--app-calendar-cell-shadow: 0 0 4px 1px rgba(56, 56, 56, 0.25);",
+    );
+    expect(dark).toContain(
+      "--app-popover-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);",
+    );
+    expect(dark).toContain("--app-toast-shadow: 0 8px 10px rgba(0, 0, 0, 0.2)");
+  });
+
   it("matches the Figma dark bottom-navigation tokens", () => {
     expect(appCss).toMatch(
       /--app-tab-inactive:\s*rgba\(255,\s*255,\s*255,\s*0\.6\);/,

@@ -396,7 +396,7 @@ export function RepeatMenu(props: RepeatMenuProps): ReactElement {
             maxHeight: position.maxHeight,
             transformOrigin:
               position.placement === "above" ? "bottom" : "top",
-            boxShadow: "0 12px 40px rgba(0, 0, 0, 0.25)",
+            boxShadow: "var(--app-popover-shadow)",
           }}
           transition={{
             duration: shouldReduceMotion ? 0 : 0.16,

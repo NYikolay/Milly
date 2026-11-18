@@ -2,7 +2,7 @@
 
 - `telegram-web-app.js` подключён в `<head>` в `root.tsx` до `Meta`, `Links` и app-скриптов. Не переносить в `<body>` и не подключать лениво.
 - Перед `telegram-web-app.js` в `<head>` встроен inline SSR boot-watchdog (`app/lib/boot/watchdog.ts`, `BOOT_WATCHDOG_TIMEOUT_MS = 5000`): если JS-бандл или Telegram-скрипт не загрузился, через 5 секунд появляется статический fallback с «Повторить» и перезагрузкой страницы. `app/entry.client.tsx` вызывает `clearBootWatchdog()` до `hydrateRoot`, чтобы снять watchdog и убрать fallback до гидратации.
-- `TelegramProvider` вызывает `ready()`, `expand()`, синхронизирует `--tg-theme-*`, `--app-inset-*`, принудительно выставляет `data-app-theme="dark"` (`FORCED_APP_THEME` в `app/lib/theme.ts`), слушает `themeChanged`, `viewportChanged`, `safeAreaChanged`, `contentSafeAreaChanged`, `fullscreenChanged`, `activated`/`deactivated`.
+- `TelegramProvider` вызывает `ready()`, `expand()`, синхронизирует `--tg-theme-*`, `--app-inset-*`, выставляет `data-app-theme` из `colorScheme` (вне Telegram — по `prefers-color-scheme`), слушает `themeChanged`, `viewportChanged`, `safeAreaChanged`, `contentSafeAreaChanged`, `fullscreenChanged`, `activated`/`deactivated`.
 - При старте `TelegramProvider` запрашивает `requestFullscreen()` на Bot API 8.0+ (`isTelegramEnvironment` + `supportsVersion("8.0")`, без `.catch()`); если API нет или пришёл `fullscreenFailed`, приложение остаётся/переходит в expanded через `expand()`. В fullscreen шапка прозрачная — контраст статус-бара задаёт существующий `setHeaderColor()`.
 - В компонентах работать с Telegram только через `useTelegram()` и helpers из `app/lib/telegram/`, не через `window.Telegram` напрямую.
 - In-message виджет напоминания (`frontend/reminder-widget.html`) — не Mini App: он не использует `telegram-web-app.js`, `useTelegram()` или `initData`, а работает через `window.TelegramWidget` в QuickJS-песочнице. Контракт состояния, плейсхолдеры backend-иконок и лимиты Bot API — в `docs/agents/features/reminder-widget.md`.
@@ -26,8 +26,11 @@
 - Expanded-шторки крепятся к верхнему краю (`top: expandedTopPadding`),
   а не к низу: при сжатии layout viewport (Telegram iOS) панель не
   сдвигается, поэтому её не нужно компенсировать через `layoutInset`.
-  `layoutInset` остаётся только для auto-height шторок с нижней
-  привязкой. Клавиатурный спейсер внутри тела по-прежнему раздвигает
+  `layoutInset` используется для auto-height шторок и тостов с нижней
+  привязкой: у шторок `bottom` сдвигается на `-layoutInset`, у тостов —
+  через синхронно обновляемую CSS-переменную `--app-toast-layout-inset`,
+  чтобы сохранить экранную позицию без покадрового дёргания. Клавиатурный
+  спейсер внутри тела по-прежнему раздвигает
   прокрутку, а закреплённый `BottomSheetFooter` сдвигается на
   `keyboardInset` через `--sheet-footer-offset`, чтобы поле и нижняя
   кнопка были доступны над клавиатурой. Спейсер и `--sheet-footer-offset`

@@ -273,7 +273,7 @@ export function SelectField<T extends string | number>({
                     width: position.width,
                     maxHeight: position.maxHeight,
                     transformOrigin: "top",
-                    boxShadow: "0 12px 40px rgba(0, 0, 0, 0.25)",
+                    boxShadow: "var(--app-popover-shadow)",
                   }}
                   transition={{ duration: 0.16, ease: "easeOut" }}
                 >

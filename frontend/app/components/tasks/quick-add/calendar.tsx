@@ -279,7 +279,7 @@ export function Calendar({
                             ? "font-semibold text-white"
                             : cell.inCurrentMonth
                               ? "text-app-text"
-                              : "text-app-stroke",
+                              : "text-app-faint",
                           isDisabled && "opacity-40",
                         )}
                         disabled={isDisabled}

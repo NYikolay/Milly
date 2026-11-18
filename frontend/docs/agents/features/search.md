@@ -108,16 +108,18 @@
   страницы без данных — `SearchTasksError` с `refetch`. Только токены
   `app-*`; ширины `320 / 412 / 448px`, light/dark и safe-area не ломаются.
 - Быстрый календарь — `section` с `aria-label="Быстрый календарь"`,
-  `rounded-[28px] bg-app-card`, padding `15px`, тень
-  `0 0 33px 13px rgba(56,56,56,0.25)`, высота `128px`. Лента — от сегодня
+  `rounded-[28px] bg-app-card`, padding `15px`, тень `app-calendar-shadow`
+  (light — мягкая `rgba(15, 23, 42, 0.06)`, dark —
+  `rgba(56, 56, 56, 0.25)`), высота `128px`. Лента — от сегодня
   на 90 дней включительно (91 плашка); дата вне окна, выбранная через
   шторку, добавляется и сортируется. Лента `overflow-x-auto`,
   `touch-pan-x`, gap `10px`, скрытый scrollbar, `-mx-[15px] px-[15px]`,
   поэтому первая плашка стоит с отступом `15px`, а последняя обрезается
   правым краем карточки. Плашка `56×62px`, радиус `18px`: число
   `16px/600`, день недели `13px/1.4` `app-accent`; активная — заливка
-  `app-accent/15` и border `app-accent`, неактивная — `app-stroke/40`
-  и border `app-stroke/50`; переход `200ms`, нажатие — лёгкое
+  `app-accent/15` и border `app-accent`, неактивная — фон
+  `app-calendar-cell-bg` и border `app-calendar-cell-border`; переход
+  `200ms`, нажатие — лёгкое
   уменьшение, при `prefers-reduced-motion` без анимации. Подпись месяца
   следует за первой видимой плашкой (`formatQuickCalendarMonthTitle`,
   «Февраль, 2026») и обновляется при скролле; при выборе даты лента

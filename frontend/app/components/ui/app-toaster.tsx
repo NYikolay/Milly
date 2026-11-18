@@ -6,14 +6,16 @@ import cancelIcon from "~/assets/icons/cancel.svg?no-inline";
 import circleCheckFilledIcon from "~/assets/icons/circle-check-filled.svg?no-inline";
 import warningIcon from "~/assets/icons/warning.svg?no-inline";
 import { AssetIcon } from "~/components/ui/asset-icon";
+import { useToastLayoutInset } from "~/hooks/use-toast-layout-inset";
 import { cn } from "~/lib/cn";
 
 const TOAST_DURATION_MS = 3000;
 const TOAST_EDGE_OFFSET = 15;
 const BOTTOM_NAV_HEIGHT = 65;
 const BOTTOM_NAV_GAP = 14;
+const TOAST_BOTTOM_INSET = BOTTOM_NAV_HEIGHT + BOTTOM_NAV_GAP;
 const TOAST_OFFSET = {
-  bottom: `calc(max(30px, var(--app-inset-bottom)) + ${BOTTOM_NAV_HEIGHT + BOTTOM_NAV_GAP}px)`,
+  bottom: `calc(max(30px, var(--app-inset-bottom)) + ${TOAST_BOTTOM_INSET}px - var(--app-toast-layout-inset, 0px))`,
   left: TOAST_EDGE_OFFSET,
   right: TOAST_EDGE_OFFSET,
 };
@@ -47,7 +49,7 @@ const TOAST_GLOW_BASE =
 
 const TOAST_CLASS_NAMES = {
   toast:
-    "relative flex min-h-[62px] w-full items-center gap-4 overflow-hidden rounded-[28px] bg-app-card px-4 py-3 shadow-[0_8px_10px_rgba(0,0,0,0.2),0_6px_30px_rgba(0,0,0,0.12),0_16px_24px_rgba(0,0,0,0.14)]",
+    "relative flex min-h-[62px] w-full items-center gap-4 overflow-hidden rounded-[28px] bg-app-card px-4 py-3 shadow-[var(--app-toast-shadow)]",
   content: "flex min-w-0 flex-1 flex-col",
   title: "text-[15px] font-normal leading-[1.3] text-app-text",
   description: "text-[13px] leading-[1.4] text-app-text-secondary",
@@ -87,6 +89,7 @@ export const APP_TOASTER_PROPS = {
  */
 export function AppToaster(): ReactElement | null {
   const [mounted, setMounted] = useState(false);
+  useToastLayoutInset();
 
   useEffect(() => {
     setMounted(true);

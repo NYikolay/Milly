@@ -12,11 +12,21 @@ describe("AppToaster", () => {
   it("positions toasts 14px above the bottom navigation", () => {
     expect(APP_TOASTER_PROPS.position).toBe("bottom-center");
     expect(APP_TOASTER_PROPS.offset).toEqual({
-      bottom: "calc(max(30px, var(--app-inset-bottom)) + 79px)",
+      bottom:
+        "calc(max(30px, var(--app-inset-bottom)) + 79px - var(--app-toast-layout-inset, 0px))",
       left: 15,
       right: 15,
     });
     expect(APP_TOASTER_PROPS.mobileOffset).toEqual(APP_TOASTER_PROPS.offset);
+  });
+
+  it("compensates layout viewport shrinkage through a stable CSS variable", () => {
+    expect(APP_TOASTER_PROPS.offset.bottom).toBe(
+      "calc(max(30px, var(--app-inset-bottom)) + 79px - var(--app-toast-layout-inset, 0px))",
+    );
+    expect(APP_TOASTER_PROPS.mobileOffset.bottom).toBe(
+      "calc(max(30px, var(--app-inset-bottom)) + 79px - var(--app-toast-layout-inset, 0px))",
+    );
   });
 
   it("matches the Figma toast card: 62px min height, 28px radius, 16px padding and gap", () => {
@@ -30,6 +40,13 @@ describe("AppToaster", () => {
     expect(toast).toContain("bg-app-card");
     expect(toast).toContain("overflow-hidden");
     expect(toast).not.toContain("border-app-stroke");
+  });
+
+  it("uses the theme-aware toast shadow", () => {
+    const { toast } = APP_TOASTER_PROPS.toastOptions.classNames;
+
+    expect(toast).toContain("shadow-[var(--app-toast-shadow)]");
+    expect(toast).not.toContain("rgba(0,0,0,0.2)");
   });
 
   it("uses the Figma typography for title and description", () => {

@@ -42,6 +42,15 @@ describe("QuickCalendar", () => {
     expect(html).toContain('data-date="2026-11-20"');
   });
 
+  it("uses theme-aware calendar surfaces and shadows", () => {
+    const html = render();
+
+    expect(html).toContain("shadow-[var(--app-calendar-shadow)]");
+    expect(html).toContain("shadow-[var(--app-calendar-cell-shadow)]");
+    expect(html).toContain("bg-app-calendar-cell-bg");
+    expect(html).toContain("border-app-calendar-cell-border");
+  });
+
   it("includes a selected date outside the 90-day window", () => {
     const html = render("2026-11-17");
 

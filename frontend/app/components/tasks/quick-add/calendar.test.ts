@@ -35,6 +35,19 @@ describe("Calendar", () => {
     expect(html).toContain("touch-pan-y");
   });
 
+  it("uses the faint token for days outside the month", () => {
+    const html = renderToStaticMarkup(
+      createElement(Calendar, {
+        value: "2026-11-11",
+        today: "2026-11-05",
+        onSelect: () => {},
+      }),
+    );
+
+    expect(html).toContain("text-app-faint");
+    expect(html).not.toContain("text-app-stroke");
+  });
+
   it("disables past days and previous-month navigation", () => {
     const html = renderToStaticMarkup(
       createElement(Calendar, {

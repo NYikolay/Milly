@@ -96,7 +96,7 @@ export function QuickCalendar({
   return (
     <section
       aria-label="Быстрый календарь"
-      className="relative overflow-hidden rounded-[28px] bg-app-card px-[15px] pt-[15px] pb-[15px] shadow-[0_0_33px_13px_rgba(56,56,56,0.25)]"
+      className="relative overflow-hidden rounded-[28px] bg-app-card px-[15px] pt-[15px] pb-[15px] shadow-[var(--app-calendar-shadow)]"
     >
       <div
         className="-mx-[15px] flex touch-pan-x gap-[10px] overflow-x-auto px-[15px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -111,10 +111,10 @@ export function QuickCalendar({
               aria-label={formatScheduleDate(date)}
               aria-pressed={active}
               className={cn(
-                "flex h-[62px] w-[56px] shrink-0 flex-col items-center justify-center gap-[2px] rounded-[18px] border shadow-[0_0_4px_1px_rgba(56,56,56,0.25)] transition-[background-color,border-color,transform] duration-200 ease-out active:scale-[0.96] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent motion-reduce:transition-none motion-reduce:active:scale-100",
+                "flex h-[62px] w-[56px] shrink-0 flex-col items-center justify-center gap-[2px] rounded-[18px] border shadow-[var(--app-calendar-cell-shadow)] transition-[background-color,border-color,transform] duration-200 ease-out active:scale-[0.96] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent motion-reduce:transition-none motion-reduce:active:scale-100",
                 active
                   ? "border-app-accent bg-app-accent/15"
-                  : "border-app-stroke/50 bg-app-stroke/40",
+                  : "border-app-calendar-cell-border bg-app-calendar-cell-bg",
               )}
               data-date={date}
               key={date}
