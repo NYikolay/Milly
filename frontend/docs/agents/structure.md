@@ -106,6 +106,7 @@ app/
       search-tasks-cache.ts   # кэш и оптимистичное завершение задач поиска
       search-filters.ts       # модель фильтров поиска, query и чистые помощники
       search-filters-reducer.ts  # черновик/применённые фильтры и шаг шторки
+      quick-calendar.ts       # лента «сегодня + 90», anchor подписи месяца, правый fade
       completion-cache.ts     # общие поля завершения и замена задачи в списке
       task-completion.ts      # общая фабрика оптимистичной мутации
       completion-feedback.ts  # общий текст ошибки и pending id
