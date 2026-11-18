@@ -66,7 +66,7 @@ export function TodayTaskRow({
         >
           {task.title}
         </span>
-        <div className="flex min-w-0 items-center gap-[5px] text-[12px] leading-[1.4] text-app-text-secondary">
+        <div className="flex min-w-0 items-center gap-[5px] text-[13px] leading-[1.4] text-app-text-secondary">
           <ProjectIconBadge
             colorHex={project?.color.hex ?? null}
             icon={project ? getProjectIcon(project.icon) : NO_PROJECT_ICON}

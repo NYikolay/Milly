@@ -40,7 +40,7 @@ export function TodayProgressCard({
         aria-valuemax={Math.max(total, 1)}
         aria-valuemin={0}
         aria-valuenow={normalized}
-        className="block h-1 w-full overflow-hidden rounded-[4px] bg-app-progress-track"
+        className="block h-[5px] w-full overflow-hidden rounded-[4px] bg-app-progress-track"
         role="progressbar"
       >
         <span

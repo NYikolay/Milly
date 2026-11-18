@@ -36,7 +36,7 @@ export function OptionChip({
       className={cn(
         "inline-flex h-[45px] max-w-[200px] shrink-0 items-center whitespace-nowrap border bg-app-card transition-colors active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
         label
-          ? "rounded-[28px] px-[10px] text-[12px]"
+          ? "rounded-[28px] px-[10px] text-[13px]"
           : "w-[45px] justify-center rounded-[50px] px-0",
         iconGap === "tight" ? "gap-[2px]" : "gap-[5px]",
         active
