@@ -83,15 +83,19 @@ export function formatNumericDate(date: string): string {
   return `${pad(day)}.${pad(month)}.${String(year).padStart(4, "0")}`;
 }
 
+const SCHEDULE_DATE_FORMATTER = new Intl.DateTimeFormat("ru-RU", {
+  weekday: "long",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 export function formatScheduleDate(date: string): string {
   const { year, month, day } = parseDate(date);
-  const formatted = new Intl.DateTimeFormat("ru-RU", {
-    weekday: "long",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, day, 12)));
+  const formatted = SCHEDULE_DATE_FORMATTER.format(
+    new Date(Date.UTC(year, month - 1, day, 12)),
+  );
 
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }

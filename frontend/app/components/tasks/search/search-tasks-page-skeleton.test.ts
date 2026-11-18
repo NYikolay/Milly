@@ -19,7 +19,7 @@ describe("SearchTasksPageSkeleton", () => {
     expect(html).toContain("h-[50px] rounded-[28px]");
     expect(html).not.toContain("h-[29px] w-1/2 rounded-[8px]");
     expect(html).not.toContain("h-[18px] w-2/3 rounded-[6px]");
-    expect(html).toContain("h-[45px] w-full rounded-[15px]");
+    expect(html).toContain("h-[45px] w-full rounded-[28px]");
     expect(
       html.match(/size-\[45px\] shrink-0 rounded-\[50px\]/g)?.length,
     ).toBe(1);

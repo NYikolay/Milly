@@ -15,7 +15,7 @@ export function SearchTasksPageSkeleton(): ReactElement {
           <Skeleton className="h-[50px] rounded-[28px]" />
         </div>
 
-        <Skeleton className="h-[45px] w-full rounded-[15px]" />
+        <Skeleton className="h-[45px] w-full rounded-[28px]" />
 
         <div className="flex shrink-0 touch-pan-x gap-[5px] overflow-x-auto pt-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Skeleton className="size-[45px] shrink-0 rounded-[50px]" />

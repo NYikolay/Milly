@@ -5,6 +5,7 @@ export const QUICK_CALENDAR_PILL_WIDTH = 56;
 export const QUICK_CALENDAR_GAP = 10;
 export const QUICK_CALENDAR_PITCH =
   QUICK_CALENDAR_PILL_WIDTH + QUICK_CALENDAR_GAP;
+export const QUICK_CALENDAR_INSET = 15;
 
 interface QuickCalendarViewport {
   scrollLeft: number;
@@ -36,7 +37,10 @@ export function resolveQuickCalendarDate(
 }
 
 export function getQuickCalendarAnchorIndex(scrollLeft: number): number {
-  return Math.max(0, Math.ceil(scrollLeft / QUICK_CALENDAR_PITCH));
+  return Math.max(
+    0,
+    Math.ceil((scrollLeft - QUICK_CALENDAR_INSET) / QUICK_CALENDAR_PITCH),
+  );
 }
 
 export function shouldShowQuickCalendarRightFade(

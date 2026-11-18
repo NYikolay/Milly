@@ -60,9 +60,10 @@ describe("resolveQuickCalendarDate", () => {
 describe("getQuickCalendarAnchorIndex", () => {
   it("finds the first fully visible pill", () => {
     expect(getQuickCalendarAnchorIndex(0)).toBe(0);
-    expect(getQuickCalendarAnchorIndex(65)).toBe(1);
-    expect(getQuickCalendarAnchorIndex(66)).toBe(1);
-    expect(getQuickCalendarAnchorIndex(67)).toBe(2);
+    expect(getQuickCalendarAnchorIndex(15)).toBe(0);
+    expect(getQuickCalendarAnchorIndex(16)).toBe(1);
+    expect(getQuickCalendarAnchorIndex(81)).toBe(1);
+    expect(getQuickCalendarAnchorIndex(82)).toBe(2);
   });
 });
 

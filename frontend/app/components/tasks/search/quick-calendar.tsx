@@ -44,7 +44,7 @@ export function QuickCalendar({
       left: Math.max(0, activeIndex ?? 0) * QUICK_CALENDAR_PITCH,
       behavior: reduceMotion ? "auto" : "smooth",
     });
-  }, [selectedDate]);
+  }, [selectedDate, today, reduceMotion]);
 
   useEffect(() => {
     const container = scrollRef.current;
@@ -111,7 +111,7 @@ export function QuickCalendar({
               aria-label={formatScheduleDate(date)}
               aria-pressed={active}
               className={cn(
-                "flex h-[62px] w-[56px] shrink-0 flex-col items-center justify-center gap-[2px] rounded-[18px] border shadow-[0_0_4px_1px_rgba(56,56,56,0.25)] transition-[background-color,border-color,transform] duration-200 active:scale-[0.96] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent motion-reduce:transition-none motion-reduce:active:scale-100",
+                "flex h-[62px] w-[56px] shrink-0 flex-col items-center justify-center gap-[2px] rounded-[18px] border shadow-[0_0_4px_1px_rgba(56,56,56,0.25)] transition-[background-color,border-color,transform] duration-200 ease-out active:scale-[0.96] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent motion-reduce:transition-none motion-reduce:active:scale-100",
                 active
                   ? "border-app-accent bg-app-accent/15"
                   : "border-app-stroke/50 bg-app-stroke/40",
@@ -131,12 +131,13 @@ export function QuickCalendar({
           );
         })}
       </div>
-      {rightFade ? (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-[15px] h-[62px] w-10 bg-gradient-to-l from-app-card via-app-card/80 to-transparent transition-opacity duration-200 motion-reduce:transition-none"
-        />
-      ) : null}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute right-0 top-[15px] h-[62px] w-10 bg-gradient-to-l from-app-card via-app-card/80 to-transparent transition-opacity duration-200 motion-reduce:transition-none",
+          rightFade ? "opacity-100" : "opacity-0",
+        )}
+      />
       <div className="mt-[15px] flex h-[21px] items-center justify-between gap-[10px]">
         <div className="flex items-center gap-[5px]">
           <AssetIcon
@@ -144,7 +145,9 @@ export function QuickCalendar({
             src={calendarTaskIcon}
           />
           <span className="text-[16px] leading-[1.3] text-app-text-secondary">
-            {formatQuickCalendarMonthTitle(dates[monthIndex])}
+            {formatQuickCalendarMonthTitle(
+              dates[Math.min(monthIndex, dates.length - 1)],
+            )}
           </span>
         </div>
         <button
