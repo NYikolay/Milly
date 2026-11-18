@@ -29,6 +29,9 @@ describe("LabelsFilterStep", () => {
     expect(html).toContain("#40de82");
     expect(html).toContain('role="checkbox"');
     expect(html).toContain('aria-checked="true"');
+    expect(html).toContain("h-[52px]");
+    expect(html).toContain("h-[51px]");
+    expect(html).toContain("gap-[10px]");
     expect(html).toContain("Готово");
     expect(html).not.toContain("flex flex-col gap-[10px]");
     expect(html.match(/border-b border-app-stroke/g)).toHaveLength(1);

@@ -30,6 +30,9 @@ export function MultiSelectFilterStep<T extends string>({
       <div aria-label={ariaLabel} className="flex flex-col" role="group">
         {options.map((option, index) => (
           <FilterOptionRow
+            heightClassName={
+              index === options.length - 1 ? "h-[51px]" : "h-[52px]"
+            }
             key={option.value}
             label={option.label}
             onClick={() =>

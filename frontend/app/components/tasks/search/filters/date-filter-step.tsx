@@ -24,26 +24,27 @@ export function DateFilterStep({
   const [selectedDate, setSelectedDate] = useState<string | null>(initialDate);
 
   return (
-    <div className="flex flex-1 flex-col">
-      <div aria-label="Дата" className="flex flex-col" role="radiogroup">
-        <FilterOptionRow
-          label="Все дни"
-          onClick={() => setSelectedDate(null)}
-          role="radio"
-          selected={selectedDate === null}
-          showSeparator
-        />
-      </div>
+    <div className="flex flex-1 flex-col pt-[15px]">
       <Calendar
         value={selectedDate ?? today}
         today={today}
         onSelect={setSelectedDate}
       />
-      <p className="mt-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
+      <p className="mt-4 text-[13px] leading-[1.4] text-app-text-secondary">
         {selectedDate === null
           ? "Показать задачи за все дни"
           : `Показать все задачи на ${formatNumericDate(selectedDate)}`}
       </p>
+      <div aria-label="Дата" className="mt-4 flex flex-col" role="radiogroup">
+        <FilterOptionRow
+          label="Показать все дни"
+          onClick={() => setSelectedDate(null)}
+          role="radio"
+          selected={selectedDate === null}
+          separatorPosition="top"
+          showSeparator
+        />
+      </div>
       <BottomSheetFooter>
         <BottomSheetPrimaryAction onClick={() => onApply(selectedDate)}>
           Готово

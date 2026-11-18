@@ -18,6 +18,9 @@
   --color-app-faint: var(--app-faint);
   --color-app-calendar-cell-bg: var(--app-calendar-cell-bg);
   --color-app-calendar-cell-border: var(--app-calendar-cell-border);
+  --color-app-calendar-weekday: var(--app-calendar-weekday);
+  --color-app-calendar-active-bg: var(--app-calendar-active-bg);
+  --color-app-calendar-active-text: var(--app-calendar-active-text);
   --color-app-success: var(--app-success);
   --color-app-warning: var(--app-warning);
   --color-app-destructive: var(--app-destructive);
@@ -103,10 +106,12 @@
   --app-skeleton-base: #e6e6ec;
   --app-skeleton-highlight: rgba(255, 255, 255, 0.85);
   --app-faint: #c7c7cc;
-  --app-calendar-cell-bg: #f2f2f7;
-  --app-calendar-cell-border: #e9e9ee;
+  --app-calendar-cell-bg: #eef1f7;
+  --app-calendar-cell-border: #e1e5ee;
+  --app-calendar-weekday: #6b6e75;
+  --app-calendar-active-bg: #2f6be6;
+  --app-calendar-active-text: #ffffff;
   --app-calendar-shadow: 0 0 33px 13px rgba(15, 23, 42, 0.06);
-  --app-calendar-cell-shadow: 0 0 4px 1px rgba(15, 23, 42, 0.05);
   --app-popover-shadow: 0 12px 40px rgba(15, 23, 42, 0.16);
   --app-toast-shadow: 0 8px 10px rgba(15, 23, 42, 0.1), 0 6px 30px rgba(15, 23, 42, 0.08), 0 16px 24px rgba(15, 23, 42, 0.08);
   --app-nav-bg: rgba(255, 255, 255, 0.72);
@@ -168,10 +173,12 @@
   --app-skeleton-base: #2a2a2c;
   --app-skeleton-highlight: rgba(255, 255, 255, 0.08);
   --app-faint: #2e2e30;
-  --app-calendar-cell-bg: rgba(46, 46, 48, 0.4);
-  --app-calendar-cell-border: rgba(46, 46, 48, 0.5);
+  --app-calendar-cell-bg: #232327;
+  --app-calendar-cell-border: #2e2e34;
+  --app-calendar-weekday: #9a9aa1;
+  --app-calendar-active-bg: #2f6be6;
+  --app-calendar-active-text: #ffffff;
   --app-calendar-shadow: 0 0 33px 13px rgba(56, 56, 56, 0.25);
-  --app-calendar-cell-shadow: 0 0 4px 1px rgba(56, 56, 56, 0.25);
   --app-popover-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
   --app-toast-shadow: 0 8px 10px rgba(0, 0, 0, 0.2), 0 6px 30px rgba(0, 0, 0, 0.12), 0 16px 24px rgba(0, 0, 0, 0.14);
   --app-nav-bg: rgba(46, 46, 48, 0.6);
@@ -187,6 +194,7 @@
 @layer base {
   * {
     box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
   }
 
   html {

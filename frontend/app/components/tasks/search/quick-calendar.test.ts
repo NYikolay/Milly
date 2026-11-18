@@ -21,7 +21,8 @@ describe("QuickCalendar", () => {
 
     expect(html).toContain("rounded-[28px] bg-app-card");
     expect(html).toContain("Ноябрь, 2026");
-    expect(html).toContain("Ср.");
+    expect(html).toContain("Ср");
+    expect(html).not.toContain("Ср.");
     expect(html).toContain("Календарь");
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain("calendar-task.svg");
@@ -37,18 +38,27 @@ describe("QuickCalendar", () => {
     const html = render("2026-11-20");
 
     expect(html.match(/aria-pressed="true"/g)?.length).toBe(1);
-    expect(html).toContain("bg-app-accent/15");
-    expect(html).toContain("border-app-accent");
+    expect(html).toContain("bg-app-calendar-active-bg");
+    expect(html).toContain("text-app-calendar-active-text");
+    expect(html).not.toContain("bg-app-accent/15");
     expect(html).toContain('data-date="2026-11-20"');
   });
 
-  it("uses theme-aware calendar surfaces and shadows", () => {
+  it("uses theme-aware calendar surfaces without a cell shadow", () => {
     const html = render();
 
     expect(html).toContain("shadow-[var(--app-calendar-shadow)]");
-    expect(html).toContain("shadow-[var(--app-calendar-cell-shadow)]");
+    expect(html).not.toContain("shadow-[var(--app-calendar-cell-shadow)]");
     expect(html).toContain("bg-app-calendar-cell-bg");
     expect(html).toContain("border-app-calendar-cell-border");
+    expect(html).toContain("text-app-calendar-weekday");
+  });
+
+  it("marks today with a single dot slot", () => {
+    const html = render();
+
+    expect(html.match(/data-today="true"/g)?.length).toBe(1);
+    expect(html).not.toContain("Ср.");
   });
 
   it("includes a selected date outside the 90-day window", () => {

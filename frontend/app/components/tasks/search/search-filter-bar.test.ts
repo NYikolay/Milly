@@ -6,22 +6,28 @@ import { SearchFilterBar } from "./search-filter-bar";
 
 interface RenderOptions {
   activeFilterCount?: number;
+  activeLabels?: boolean;
   activePriority?: boolean;
   activeProject?: boolean;
   activeRecurrence?: boolean;
+  activeStatus?: boolean;
 }
 
 function render(options: RenderOptions = {}) {
   return renderToStaticMarkup(
     createElement(SearchFilterBar, {
       activeFilterCount: options.activeFilterCount ?? 0,
+      activeLabels: options.activeLabels ?? false,
       activePriority: options.activePriority ?? false,
       activeProject: options.activeProject ?? false,
       activeRecurrence: options.activeRecurrence ?? false,
+      activeStatus: options.activeStatus ?? false,
       onOpenAll: vi.fn(),
+      onOpenLabels: vi.fn(),
       onOpenPriority: vi.fn(),
       onOpenProject: vi.fn(),
       onOpenRecurrence: vi.fn(),
+      onOpenStatus: vi.fn(),
     }),
   );
 }
@@ -36,18 +42,23 @@ function expectChipActive(html: string, ariaLabel: string) {
 }
 
 describe("SearchFilterBar", () => {
-  it("renders four enabled filter buttons in the Figma order", () => {
+  it("renders six enabled filter buttons in the Figma order", () => {
     const html = render();
 
     expect(html).toContain("Все фильтры");
-    expect(html).toContain("По приоритету");
+    expect(html).toContain("Приоритет");
     expect(html).toContain("Проект");
-    expect(html).toContain("Периодичность");
+    expect(html).toContain("Метки");
+    expect(html).toContain("Статус");
+    expect(html).toContain("Регулярность");
+    expect(html).not.toContain("По приоритету");
+    expect(html).not.toContain("Периодичность");
     expect(html).not.toContain("Фильтр по дате");
     expect(html).toContain("adjustments-horizontal.svg");
     expect(html).not.toContain("calendar.svg");
-    expect(html.match(/aria-haspopup="dialog"/g)?.length).toBe(4);
-    expect(html).toContain("size-[18px]");
+    expect(html.match(/aria-haspopup="dialog"/g)?.length).toBe(6);
+    expect(html).toContain("size-6");
+    expect(html).not.toContain("size-[18px]");
     expect(html).not.toContain("aria-disabled");
     expect(html).not.toContain("tabindex");
     expect(html).toContain("[scrollbar-width:none]");
@@ -70,14 +81,28 @@ describe("SearchFilterBar", () => {
   it("renders an active recurrence chip", () => {
     const html = render({ activeRecurrence: true });
 
-    expect(html).toContain("Периодичность");
-    expectChipActive(html, "Фильтр по периодичности");
+    expect(html).toContain("Регулярность");
+    expectChipActive(html, "Фильтр по регулярности");
+  });
+
+  it("renders an active labels chip", () => {
+    const html = render({ activeLabels: true });
+
+    expect(html).toContain("Метки");
+    expectChipActive(html, "Фильтр по меткам");
   });
 
   it("renders an active priority chip", () => {
     const html = render({ activePriority: true });
 
-    expect(html).toContain("По приоритету");
+    expect(html).toContain("Приоритет");
     expectChipActive(html, "Фильтр по приоритету");
+  });
+
+  it("renders an active status chip", () => {
+    const html = render({ activeStatus: true });
+
+    expect(html).toContain("Статус");
+    expectChipActive(html, "Фильтр по статусу");
   });
 });

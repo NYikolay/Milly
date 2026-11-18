@@ -1,6 +1,7 @@
 # UI и стили
 
 - Только Tailwind CSS 4 через `@tailwindcss/vite`; без CSS-модулей и styled-components.
+- Глобальный сброс iOS tap highlight: `-webkit-tap-highlight-color: transparent`; pressed-состояния задаются через `active:*`.
 - Семантические токены: `tg-bg`, `tg-secondary-bg`, `tg-text`, `tg-hint`, `tg-link`, `tg-button`, `tg-button-text`, `tg-accent`, `tg-section-bg`, `tg-destructive`, `tg-separator`, `tg-bottom-bar`.
 - `app-text-secondary` — light `#7A7D83`, dark `#848487`; `app-hint` —
   light `#8A9499`, dark `#A2ACB0`; `app-input-hint` — `#707579` в обеих темах
@@ -13,7 +14,8 @@
 - `OptionChip` (`app/components/ui/option-chip.tsx`) — высота `45px`:
   текстовый чип — радиус `28px`, padding `10px`, текст `12px`, gap `5px`,
   chevron `16px`; иконочный — круг `45×45` (`rounded-[50px]`), иконка
-  `18px`. Используется в панели фильтров `/tasks/search`.
+  `18px` (на `/tasks/search` у «Все фильтры» — `24px`). Используется
+  в панели фильтров `/tasks/search`.
 - `SearchField` — `variant="track"` (радиус `15px`, `bg-app-track`) для
   поиска проектов/меток (шторки фильтров, шаги быстрого создания,
   `/tasks/:id/labels`); `variant="stroke"` (только
@@ -85,8 +87,10 @@
   меток — `52px` с разделителем под каждой, строки приоритета — `52px`
   (`51px` последняя), текст строк `16px`, зазор иконка/текст `10px`; в
   остальных шторках строки `50px`, разделитель — под каждой строкой, кроме
-  последней, а список меток имеет `px-[15px]`. Исключение —
-  `/tasks/:id/project`: бейдж тот же, но строки `47px`.
+  последней, а список меток имеет `px-[15px]`. Исключения — шторки
+  фильтров `/tasks/search` (строки `51–59px`, см.
+  `docs/agents/features/search.md`) и `/tasks/:id/project`: бейдж тот же,
+  но строки `47px`.
 - `/tasks/:id/labels`: строки меток — `tag-raw.svg` `18×18` цвета
   `label.color.hex` из backend; кнопка «Создать метку» — `tag-plus.svg`
   `18×18`, фон `app-card`, радиус `25px`, высота `50px`, текст

@@ -277,8 +277,8 @@ describe("quick calendar formatters", () => {
   });
 
   it("formats short weekdays with a period", () => {
-    expect(formatQuickCalendarWeekday("2026-11-16")).toBe("Пн.");
-    expect(formatQuickCalendarWeekday("2026-11-22")).toBe("Вс.");
+    expect(formatQuickCalendarWeekday("2026-11-16")).toBe("Пн");
+    expect(formatQuickCalendarWeekday("2026-11-22")).toBe("Вс");
   });
 });
 

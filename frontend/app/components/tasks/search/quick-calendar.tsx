@@ -105,28 +105,56 @@ export function QuickCalendar({
       >
         {dates.map((date) => {
           const active = date === selectedDate;
+          const isToday = date === today;
+          const numberTone = active
+            ? "text-app-calendar-active-text"
+            : "text-app-text";
+          const weekdayTone = active
+            ? "text-app-calendar-active-text"
+            : "text-app-calendar-weekday";
+          const todayDotTone = active
+            ? "bg-app-calendar-active-text"
+            : "bg-app-accent";
 
           return (
             <button
               aria-label={formatScheduleDate(date)}
               aria-pressed={active}
               className={cn(
-                "flex h-[62px] w-[56px] shrink-0 flex-col items-center justify-center gap-[2px] rounded-[18px] border shadow-[var(--app-calendar-cell-shadow)] transition-[background-color,border-color,transform] duration-200 ease-out active:scale-[0.96] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent motion-reduce:transition-none motion-reduce:active:scale-100",
+                "flex h-[62px] w-[56px] shrink-0 flex-col items-center justify-center gap-[2px] rounded-[18px] border transition-[background-color,border-color,color,transform] duration-200 ease-out active:scale-[0.96] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none motion-reduce:active:scale-100",
                 active
-                  ? "border-app-accent bg-app-accent/15"
-                  : "border-app-calendar-cell-border bg-app-calendar-cell-bg",
+                  ? "border-transparent bg-app-calendar-active-bg focus-visible:outline-app-calendar-active-text"
+                  : "border-app-calendar-cell-border bg-app-calendar-cell-bg focus-visible:outline-app-accent",
               )}
               data-date={date}
               key={date}
               onClick={() => onSelectDate(date)}
               type="button"
             >
-              <span className="text-[16px] font-semibold leading-none text-app-text">
+              <span
+                className={cn(
+                  "text-[17px] font-semibold leading-none",
+                  numberTone,
+                )}
+              >
                 {Number(date.slice(8, 10))}
               </span>
-              <span className="text-[13px] leading-[1.4] text-app-accent">
+              <span
+                className={cn(
+                  "text-[12px] font-medium leading-[1.3]",
+                  weekdayTone,
+                )}
+              >
                 {formatQuickCalendarWeekday(date)}
               </span>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "mt-[2px] size-1 rounded-full",
+                  isToday ? todayDotTone : "opacity-0",
+                )}
+                data-today={isToday ? "true" : undefined}
+              />
             </button>
           );
         })}

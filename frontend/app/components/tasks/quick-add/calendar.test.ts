@@ -48,6 +48,21 @@ describe("Calendar", () => {
     expect(html).not.toContain("text-app-stroke");
   });
 
+  it("paints explicit backgrounds on the month and every day cell", () => {
+    const html = renderToStaticMarkup(
+      createElement(Calendar, {
+        value: "2026-11-11",
+        today: "2026-11-05",
+        onSelect: () => {},
+      }),
+    );
+
+    expect(html).toContain("bg-app-card");
+    expect(html).toContain("bg-app-accent");
+    expect(html.match(/bg-app-card/g)?.length).toBeGreaterThanOrEqual(42);
+    expect(html).not.toContain("transition-colors");
+  });
+
   it("disables past days and previous-month navigation", () => {
     const html = renderToStaticMarkup(
       createElement(Calendar, {

@@ -68,7 +68,7 @@ export function ProjectFilterStep({
       />
       <div className="mt-[15px]">
         {isReady ? (
-          <div className="flex items-center justify-between gap-[10px] pb-[10px]">
+          <div className="flex items-center justify-between gap-[10px]">
             <span className="text-[13px] leading-[1.4] text-app-text-secondary">
               {formatProjectsFound(filteredProjects.length)}
             </span>
@@ -107,7 +107,12 @@ export function ProjectFilterStep({
           {filteredProjects.map((project, index) => (
             <FilterOptionRow
               key={project.id}
-              heightClassName="h-[50px]"
+              contentGapClassName="gap-[10px]"
+              heightClassName={
+                index === filteredProjects.length - 1
+                  ? "h-[58px]"
+                  : "h-[59px]"
+              }
               label={project.name}
               leading={
                 <ProjectIconBadge

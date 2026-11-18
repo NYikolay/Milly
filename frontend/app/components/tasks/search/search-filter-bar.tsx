@@ -7,24 +7,32 @@ import { OptionChip } from "~/components/ui/option-chip";
 
 export interface SearchFilterBarProps {
   activeFilterCount: number;
+  activeLabels: boolean;
   activePriority: boolean;
   activeProject: boolean;
   activeRecurrence: boolean;
+  activeStatus: boolean;
   onOpenAll: () => void;
+  onOpenLabels: () => void;
   onOpenPriority: () => void;
   onOpenProject: () => void;
   onOpenRecurrence: () => void;
+  onOpenStatus: () => void;
 }
 
 export function SearchFilterBar({
   activeFilterCount,
+  activeLabels,
   activePriority,
   activeProject,
   activeRecurrence,
+  activeStatus,
   onOpenAll,
+  onOpenLabels,
   onOpenPriority,
   onOpenProject,
   onOpenRecurrence,
+  onOpenStatus,
 }: SearchFilterBarProps): ReactElement {
   const allFiltersLabel =
     activeFilterCount > 0
@@ -38,7 +46,7 @@ export function SearchFilterBar({
           active={activeFilterCount > 0}
           ariaLabel={allFiltersLabel}
           icon={
-            <AssetIcon className="size-[18px]" src={adjustmentsHorizontalIcon} />
+            <AssetIcon className="size-6" src={adjustmentsHorizontalIcon} />
           }
           onClick={onOpenAll}
         />
@@ -55,7 +63,7 @@ export function SearchFilterBar({
         active={activePriority}
         ariaLabel="Фильтр по приоритету"
         endIcon={<AssetIcon className="size-4" src={chevronDownIcon} />}
-        label="По приоритету"
+        label="Приоритет"
         onClick={onOpenPriority}
       />
       <OptionChip
@@ -66,10 +74,24 @@ export function SearchFilterBar({
         onClick={onOpenProject}
       />
       <OptionChip
-        active={activeRecurrence}
-        ariaLabel="Фильтр по периодичности"
+        active={activeLabels}
+        ariaLabel="Фильтр по меткам"
         endIcon={<AssetIcon className="size-4" src={chevronDownIcon} />}
-        label="Периодичность"
+        label="Метки"
+        onClick={onOpenLabels}
+      />
+      <OptionChip
+        active={activeStatus}
+        ariaLabel="Фильтр по статусу"
+        endIcon={<AssetIcon className="size-4" src={chevronDownIcon} />}
+        label="Статус"
+        onClick={onOpenStatus}
+      />
+      <OptionChip
+        active={activeRecurrence}
+        ariaLabel="Фильтр по регулярности"
+        endIcon={<AssetIcon className="size-4" src={chevronDownIcon} />}
+        label="Регулярность"
         onClick={onOpenRecurrence}
       />
     </div>

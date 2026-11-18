@@ -34,8 +34,12 @@ describe("AllFiltersStep", () => {
     expect(html).toContain("Проект, активно");
     expect(html).toContain("Регулярность, активно");
     expect(html).toContain("Применить");
-    expect(html).toContain("h-[50px]");
+    expect(html).toContain("h-[51px]");
     expect(html).not.toContain("h-[47px]");
+    expect(html).toContain("size-5");
+    expect(html).toContain("size-[18px]");
+    expect(html).toContain("text-[16px]");
     expect(html).not.toContain("gap-[15px]");
+    expect(html).not.toContain("size-6 text-app-text-secondary");
   });
 });

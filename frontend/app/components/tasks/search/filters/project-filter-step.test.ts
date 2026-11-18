@@ -54,8 +54,10 @@ describe("ProjectFilterStep", () => {
     expect(html).not.toContain("no-project.svg");
     expect(html).toContain("Работа");
     expect(html).toContain("Личное");
-    expect(html).toContain("h-[50px]");
-    expect(html).not.toContain("h-[59px]");
+    expect(html).toContain("h-[59px]");
+    expect(html).toContain("h-[58px]");
+    expect(html).toContain("gap-[10px]");
+    expect(html).not.toContain("pb-[10px]");
     expect(html).toContain('role="checkbox"');
     expect(html).toContain('aria-checked="true"');
     expect(html).toContain("Применить");

@@ -520,7 +520,7 @@ export function BottomSheetAction({
     <button
       type={type}
       className={cn(
-        "flex h-[50px] w-full items-center justify-center rounded-[25px] bg-app-card text-[15px] font-semibold transition-opacity active:opacity-70 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
+        "flex h-[50px] w-full items-center justify-center rounded-[25px] bg-app-card text-[16px] font-semibold transition-opacity active:opacity-70 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
         tone === "destructive" ? "text-app-destructive" : "text-app-accent",
         className,
       )}

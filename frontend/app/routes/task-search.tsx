@@ -140,7 +140,9 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
     ? 1
     : countActiveFilterGroups(appliedFilters);
   const activeProject = previewActive || appliedFilters.projectIds.length > 0;
+  const activeLabels = appliedFilters.labelIds.length > 0;
   const activePriority = appliedFilters.priorities.length > 0;
+  const activeStatus = appliedFilters.status !== "all";
   const activeRecurrence = appliedFilters.recurrence !== "all";
 
   function handleToggleTask(task: TaskResponse, nextCompleted: boolean) {
@@ -227,13 +229,17 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
         />
         <SearchFilterBar
           activeFilterCount={activeFilterCount}
+          activeLabels={activeLabels}
           activePriority={activePriority}
           activeProject={activeProject}
           activeRecurrence={activeRecurrence}
+          activeStatus={activeStatus}
           onOpenAll={() => openFilters("all")}
+          onOpenLabels={() => openFilters("labels")}
           onOpenPriority={() => openFilters("priority")}
           onOpenProject={() => openFilters("project")}
           onOpenRecurrence={() => openFilters("recurrence")}
+          onOpenStatus={() => openFilters("status")}
         />
         <QuickCalendar
           onOpenCalendar={() => openFilters("date")}

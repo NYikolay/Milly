@@ -10,6 +10,8 @@ export interface FilterOptionRowProps {
   leading?: ReactNode;
   heightClassName?: string;
   showSeparator?: boolean;
+  separatorPosition?: "bottom" | "top";
+  contentGapClassName?: string;
   labelStyle?: CSSProperties;
 }
 
@@ -21,6 +23,8 @@ export function FilterOptionRow({
   leading,
   heightClassName,
   showSeparator,
+  separatorPosition = "bottom",
+  contentGapClassName = "gap-[5px]",
   labelStyle,
 }: FilterOptionRowProps): ReactElement {
   return (
@@ -28,7 +32,10 @@ export function FilterOptionRow({
       aria-checked={selected}
       className={cn(
         "flex w-full items-center gap-[15px] text-left transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
-        heightClassName ?? "h-[50px]",
+        showSeparator &&
+          separatorPosition === "top" &&
+          "border-t border-app-stroke",
+        heightClassName ?? "h-[52px]",
       )}
       onClick={onClick}
       role={role}
@@ -37,23 +44,28 @@ export function FilterOptionRow({
       <span
         aria-hidden="true"
         className={cn(
-          "flex size-5 shrink-0 items-center justify-center rounded-full border",
-          selected ? "border-app-accent" : "border-app-text-secondary/55",
+          "flex size-5 shrink-0 items-center justify-center rounded-full",
+          selected
+            ? "border-2 border-app-accent"
+            : "border-[1.5px] border-app-text-secondary/55",
         )}
       >
         {selected ? (
-          <span className="size-[15px] rounded-full bg-app-accent" />
+          <span className="size-[10px] rounded-full bg-app-accent" />
         ) : null}
       </span>
       <span
         className={cn(
-          "flex h-full min-w-0 flex-1 items-center gap-[5px]",
-          showSeparator && "border-b border-app-stroke",
+          "flex h-full min-w-0 flex-1 items-center",
+          contentGapClassName,
+          showSeparator &&
+            separatorPosition === "bottom" &&
+            "border-b border-app-stroke",
         )}
       >
         {leading}
         <span
-          className="min-w-0 flex-1 truncate text-[15px] leading-[1.3]"
+          className="min-w-0 flex-1 truncate text-[16px] leading-[1.3]"
           style={labelStyle}
         >
           {label}

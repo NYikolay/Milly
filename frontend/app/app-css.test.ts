@@ -43,18 +43,18 @@ describe("app.css", () => {
     expect(dark).toContain("--app-warning: #ffd21e;");
   });
 
-  it("defines paired light and dark shadow tokens", () => {
+  it("defines paired light and dark calendar tokens", () => {
     const light = cssBlock(":root");
     const dark = cssBlock(':root[data-app-theme="dark"]');
 
     expect(light).toContain("--app-faint: #c7c7cc;");
-    expect(light).toContain("--app-calendar-cell-bg: #f2f2f7;");
-    expect(light).toContain("--app-calendar-cell-border: #e9e9ee;");
+    expect(light).toContain("--app-calendar-cell-bg: #eef1f7;");
+    expect(light).toContain("--app-calendar-cell-border: #e1e5ee;");
+    expect(light).toContain("--app-calendar-weekday: #6b6e75;");
+    expect(light).toContain("--app-calendar-active-bg: #2f6be6;");
+    expect(light).toContain("--app-calendar-active-text: #ffffff;");
     expect(light).toContain(
       "--app-calendar-shadow: 0 0 33px 13px rgba(15, 23, 42, 0.06);",
-    );
-    expect(light).toContain(
-      "--app-calendar-cell-shadow: 0 0 4px 1px rgba(15, 23, 42, 0.05);",
     );
     expect(light).toContain(
       "--app-popover-shadow: 0 12px 40px rgba(15, 23, 42, 0.16);",
@@ -64,18 +64,19 @@ describe("app.css", () => {
     );
 
     expect(dark).toContain("--app-faint: #2e2e30;");
-    expect(dark).toContain("--app-calendar-cell-bg: rgba(46, 46, 48, 0.4);");
-    expect(dark).toContain("--app-calendar-cell-border: rgba(46, 46, 48, 0.5);");
+    expect(dark).toContain("--app-calendar-cell-bg: #232327;");
+    expect(dark).toContain("--app-calendar-cell-border: #2e2e34;");
+    expect(dark).toContain("--app-calendar-weekday: #9a9aa1;");
+    expect(dark).toContain("--app-calendar-active-bg: #2f6be6;");
+    expect(dark).toContain("--app-calendar-active-text: #ffffff;");
     expect(dark).toContain(
       "--app-calendar-shadow: 0 0 33px 13px rgba(56, 56, 56, 0.25);",
-    );
-    expect(dark).toContain(
-      "--app-calendar-cell-shadow: 0 0 4px 1px rgba(56, 56, 56, 0.25);",
     );
     expect(dark).toContain(
       "--app-popover-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);",
     );
     expect(dark).toContain("--app-toast-shadow: 0 8px 10px rgba(0, 0, 0, 0.2)");
+    expect(appCss).not.toContain("--app-calendar-cell-shadow");
   });
 
   it("matches the Figma dark bottom-navigation tokens", () => {
@@ -111,6 +112,12 @@ describe("app.css", () => {
     expect(appCss).toMatch(/html\s*\{[^}]*touch-action:\s*pan-y;/s);
     expect(appCss).toMatch(
       /html\s*\{[^}]*touch-action:\s*pan-y pinch-zoom;/s,
+    );
+  });
+
+  it("removes the iOS tap highlight", () => {
+    expect(cssBlock("*")).toContain(
+      "-webkit-tap-highlight-color: transparent;",
     );
   });
 });

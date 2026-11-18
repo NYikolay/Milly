@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DateFilterStep } from "./date-filter-step";
 
 describe("DateFilterStep", () => {
-  it("renders all-days selected by default and applies null", () => {
+  it("renders all-days selected by default below the calendar", () => {
     const onApply = vi.fn();
     const html = renderToStaticMarkup(
       createElement(DateFilterStep, {
@@ -15,12 +15,19 @@ describe("DateFilterStep", () => {
       }),
     );
 
-    expect(html).toContain("Все дни");
+    expect(html).toContain("Показать все дни");
     expect(html).toContain('role="radiogroup"');
     expect(html).toContain('aria-label="Дата"');
     expect(html).toContain('aria-checked="true"');
     expect(html).toContain("Показать задачи за все дни");
     expect(html).toContain("Ноябрь 2026");
+    expect(html).toContain("border-t border-app-stroke");
+    expect(html.indexOf("Ноябрь 2026")).toBeLessThan(
+      html.indexOf("Показать все дни"),
+    );
+    expect(html.indexOf("Показать задачи за все дни")).toBeLessThan(
+      html.indexOf("Показать все дни"),
+    );
     expect(html).toContain("Готово");
   });
 

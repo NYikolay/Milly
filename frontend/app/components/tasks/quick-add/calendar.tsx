@@ -227,6 +227,7 @@ export function Calendar({
         <AnimatePresence custom={direction} initial={false} mode="wait">
           <motion.div
             animate="center"
+            className="bg-app-card"
             custom={direction}
             exit="exit"
             initial="enter"
@@ -274,7 +275,7 @@ export function Calendar({
                         aria-current={cell.date === today ? "date" : undefined}
                         aria-selected={isSelected}
                         className={cn(
-                          "mx-auto flex h-9 w-12 max-w-full items-center justify-center rounded-full text-[15px] transition-colors active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:cursor-not-allowed",
+                          "mx-auto flex h-9 w-12 max-w-full items-center justify-center rounded-full bg-app-card text-[15px] active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:cursor-not-allowed",
                           isSelected
                             ? "font-semibold text-white"
                             : cell.inCurrentMonth
@@ -290,8 +291,8 @@ export function Calendar({
                       >
                         <span
                           className={cn(
-                            "flex size-9 items-center justify-center rounded-full transition-colors",
-                            isSelected && "bg-app-accent",
+                            "flex size-9 items-center justify-center rounded-full",
+                            isSelected ? "bg-app-accent" : "bg-app-card",
                           )}
                         >
                           {cell.day}

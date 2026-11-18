@@ -100,7 +100,10 @@ export function LabelsFilterStep({
         {filteredItems.map((label, index) => (
           <FilterOptionRow
             key={label.id}
-            heightClassName="h-[50px]"
+            contentGapClassName="gap-[10px]"
+            heightClassName={
+              index === filteredItems.length - 1 ? "h-[51px]" : "h-[52px]"
+            }
             label={label.name}
             labelStyle={{ color: label.color.hex }}
             leading={

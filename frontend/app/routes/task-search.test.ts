@@ -251,9 +251,11 @@ function currentToday(): string {
 
 interface FilterBarProps {
   activeFilterCount: number;
+  activeLabels: boolean;
   activePriority: boolean;
   activeProject: boolean;
   activeRecurrence: boolean;
+  activeStatus: boolean;
 }
 
 function getFilterBarProps(html: string): FilterBarProps {
@@ -372,9 +374,11 @@ describe("TaskSearch route", () => {
     );
     expect(getFilterBarProps(html)).toEqual({
       activeFilterCount: 0,
+      activeLabels: false,
       activePriority: false,
       activeProject: false,
       activeRecurrence: false,
+      activeStatus: false,
     });
     expect(html).toContain("SHEET:none");
     expect(routeState.hookArgs.search).toEqual([
@@ -520,9 +524,11 @@ describe("TaskSearch route", () => {
 
     expect(filterBar).toEqual({
       activeFilterCount: 1,
+      activeLabels: false,
       activePriority: false,
       activeProject: true,
       activeRecurrence: false,
+      activeStatus: false,
     });
   });
 
