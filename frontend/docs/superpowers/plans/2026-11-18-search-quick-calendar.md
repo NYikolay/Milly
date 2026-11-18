@@ -21,8 +21,9 @@
 - Горизонтальный скролл — `touch-pan-x`, скрытый scrollbar, без `preventDefault`; вертикальный скролл страницы не ломается.
 - Уважать `prefers-reduced-motion`: автоскролл без плавности, переходы отключены.
 - Новых зависимостей, jsdom и Testing Library нет. Компоненты тестируются через `renderToStaticMarkup`.
-- Не коммитить: пользователь не просил.
+- SDD: локальный коммит на каждую задачу; push/PR не делать.
 - Финальная проверка: `npm test`, `npm run typecheck`, `npm run build`, SSR-проверка `/tasks/search`.
+- Известные падения baseline (не связаны с фичей, не чинить): `reminder-widget.test.ts` из-за отсутствующего `frontend/reminder-widget.html`, `bottom-navigation.test.ts` и `app-error-page.test.ts` из-за устаревшего «Воркспейсы».
 
 ## Review Focus
 
@@ -47,6 +48,7 @@
 - Produces:
   - `formatQuickCalendarMonthTitle(date: string): string` — `"Февраль, 2026"`.
   - `formatQuickCalendarWeekday(date: string): string` — `"Пн."`, `"Вт."`, … `"Вс."`.
+  - `formatSearchDayLabel(date: string): string` — `"Задачи на DD.MM.YYYY"` (перенесено из Task 5).
   - `QUICK_CALENDAR_DAYS = 90`
   - `QUICK_CALENDAR_PILL_WIDTH = 56`
   - `QUICK_CALENDAR_GAP = 10`
@@ -73,6 +75,8 @@ describe("quick calendar formatters", () => {
 });
 ```
 
+В существующем блоке `formatSearchDayLabel` заменить ожидания «Сегодня»/«Завтра» на `Задачи на 16.11.2026`/`Задачи на 17.11.2026` и вызывать функцию с одним аргументом.
+
 - [ ] **Step 2: Запустить тесты и убедиться, что они падают**
 
 Run: `npx vitest run app/lib/tasks/date-time.test.ts`
@@ -84,6 +88,7 @@ Expected: FAIL — функции не экспортированы.
 
 - `formatQuickCalendarMonthTitle(date)` — разобрать дату существующим `parseDate`, вернуть `${MONTH_TITLES[month - 1] ?? ""}, ${year}`.
 - `formatQuickCalendarWeekday(date)` — массив `["Вс.", "Пн.", "Вт.", "Ср.", "Чт.", "Пт.", "Сб."]`, индекс `new Date(Date.UTC(year, month - 1, day)).getUTCDay()`.
+- `formatSearchDayLabel(date)` — без параметра `today`, вернуть `Задачи на ${formatNumericDate(date)}`.
 
 - [ ] **Step 4: Написать падающие тесты ленты**
 
@@ -391,7 +396,7 @@ vi.mock("~/components/tasks/search/quick-calendar", () => ({
 }));
 ```
 
-- в `SearchResultsCapture` убрать `today`; в моке `SearchResults` вызывать `formatSearchDayLabel(group.date)` (один аргумент);
+- в `SearchResultsCapture` пока оставить `today` (Task 5 удалит его вместе с реальным пропсом); в моке `SearchResults` вызывать `formatSearchDayLabel(group.date)` (один аргумент, сигнатура уже обновлена в Task 1);
 - в `FilterBarProps` убрать `activeDate`; все `toEqual`-объекты обновить без него;
 - заменить ожидания «Сегодня»/«Завтра» на `formatSearchDayLabel(currentToday())`/`formatSearchDayLabel(dayOffset(1))`; добавить `formatSearchDayLabel` в импорт из `~/lib/tasks/date-time` рядом с `formatZonedToday`;
 - добавить тесты:
@@ -551,17 +556,17 @@ Expected: PASS.
 - Modify: `app/components/tasks/search/search-results.tsx`
 - Modify: `app/components/tasks/search/search-day-group.tsx`
 - Modify: `app/components/tasks/search/search-empty-card.tsx`
-- Modify: `app/lib/tasks/date-time.ts`
+- Modify: `app/routes/task-search.tsx`
 - Test: `app/components/ui/search-field.test.ts`
 - Test: `app/components/tasks/search/search-results.test.ts`
 - Test: `app/components/tasks/search/search-day-group.test.ts`
 - Test: `app/components/tasks/search/search-empty-card.test.ts`
-- Test: `app/lib/tasks/date-time.test.ts`
+- Test: `app/routes/task-search.test.ts`
 
 **Interfaces:**
 - `SearchField` stroke: `rounded-[28px] border border-app-stroke bg-app-card`; track: `rounded-[15px] bg-app-track`.
-- `formatSearchDayLabel(date: string): string` → `Задачи на DD.MM.YYYY`.
-- `SearchResultsProps`/`SearchDayGroupProps` без `today`.
+- `formatSearchDayLabel(date: string): string` → `Задачи на DD.MM.YYYY` (уже обновлён в Task 1).
+- `SearchResultsProps`/`SearchDayGroupProps` без `today`; маршрут перестаёт передавать `today` в `SearchResults` (но оставляет его для `QuickCalendar`).
 
 - [ ] **Step 1: Написать/обновить падающие тесты**
 
@@ -578,14 +583,7 @@ it("uses the Figma outline surface on the search page", () => {
 });
 ```
 
-`date-time.test.ts`:
-
-```ts
-it("formats every search day as Задачи на DD.MM.YYYY", () => {
-  expect(formatSearchDayLabel("2026-11-16")).toBe("Задачи на 16.11.2026");
-  expect(formatSearchDayLabel("2026-11-17")).toBe("Задачи на 17.11.2026");
-});
-```
+`date-time.test.ts` уже обновлён в Task 1; в этой задаче его не трогать.
 
 `search-day-group.test.ts`:
 
@@ -616,16 +614,17 @@ it("renders the Figma empty card", () => {
 
 - [ ] **Step 2: Запустить тесты и убедиться, что они падают**
 
-Run: `npx vitest run app/components/ui/search-field.test.ts app/components/tasks/search/search-results.test.ts app/components/tasks/search/search-day-group.test.ts app/components/tasks/search/search-empty-card.test.ts app/lib/tasks/date-time.test.ts`
+Run: `npx vitest run app/components/ui/search-field.test.ts app/components/tasks/search/search-results.test.ts app/components/tasks/search/search-day-group.test.ts app/components/tasks/search/search-empty-card.test.ts app/routes/task-search.test.ts`
 Expected: FAIL.
 
 - [ ] **Step 3: Реализовать**
 
 - `search-field.tsx`: вынести радиус/фон/бордер в условный `surfaceClassName`; убрать `rounded-[15px]` из общей строки.
-- `date-time.ts`: `formatSearchDayLabel(date)` без `today`, вернуть `Задачи на ${formatNumericDate(date)}`.
+- `task-search.tsx`: убрать `today={today}` из `<SearchResults>`; `today` остаётся для `<QuickCalendar>`.
 - `search-day-group.tsx`: убрать `today` из пропсов, `formatSearchDayLabel(group.date)`.
 - `search-results.tsx`: убрать `today` из пропсов и проброса; `pt-4` → `pt-[15px]`.
 - `search-empty-card.tsx`: внешний блок `flex min-h-[150px] items-center rounded-[28px] bg-app-card p-[15px]`, внутренний блок `min-h-[92px]` и gap `6px`; тексты не менять.
+- `task-search.test.ts`: убрать `today` из `SearchResultsCapture` (реальный пропс удалён); мок `SearchResults` продолжает вызывать `formatSearchDayLabel(group.date)`.
 
 - [ ] **Step 4: Запустить тесты**
 
@@ -728,13 +727,13 @@ Expected: PASS.
 
 - [ ] **Step 2: Проверить ссылки на удалённые/новые файлы**
 
-Run: `rg -n "search-header|SearchHeader|quick-calendar|QuickCalendar" app docs frontend/AGENTS.md` (из корня `frontend/` — без `frontend/`).
+Run: `rg -n "search-header|SearchHeader|quick-calendar|QuickCalendar" app docs AGENTS.md` (из корня `frontend/`).
 Expected: только новые `QuickCalendar`/`quick-calendar`, никаких живых импортов `SearchHeader`.
 
 - [ ] **Step 3: Полный прогон**
 
 Run: `npm test`
-Expected: PASS.
+Expected: PASS, кроме известных 7 падений baseline: 5 в `reminder-widget.test.ts` (нет `frontend/reminder-widget.html`), по 1 в `bottom-navigation.test.ts` и `app-error-page.test.ts` (устаревшее «Воркспейсы»). Эти падения не чинить в рамках задачи.
 
 Run: `npm run typecheck`
 Expected: PASS.
@@ -775,6 +774,6 @@ Expected: `aria-label="Загружаем задачи"` найден; `0` и `0
 - заголовка «Поиск задач» и чипа календаря в фильтрах нет;
 - reduced motion: автоскролл без плавности, переходы отключены.
 
-- [ ] **Step 6: Не коммитить**
+- [ ] **Step 6: Локальный коммит**
 
-Изменения остаются в рабочем дереве; коммит — только по отдельной просьбе пользователя.
+Закоммитить только изменения Task 7 в текущей ветке worktree. Push/PR не делать.
