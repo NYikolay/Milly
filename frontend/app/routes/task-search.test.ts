@@ -63,6 +63,13 @@ interface SearchResultsCapture {
   onOpenTask: (task: RouteTask) => void;
 }
 
+interface QuickCalendarCapture {
+  today: string;
+  selectedDate: string | null;
+  onSelectDate: (date: string) => void;
+  onOpenCalendar: () => void;
+}
+
 interface ToggleVariables {
   target: TaskTarget;
   nextCompleted: boolean;
@@ -95,6 +102,7 @@ const routeState = vi.hoisted(() => ({
   navigate: vi.fn(),
   pendingTaskKey: undefined as string | null | undefined,
   searchResults: undefined as SearchResultsCapture | undefined,
+  quickCalendar: undefined as QuickCalendarCapture | undefined,
   onOpenTask: undefined as ((task: RouteTask) => void) | undefined,
   onToggleTask: undefined as
     | ((task: RouteTask, nextCompleted: boolean) => void)
@@ -153,8 +161,11 @@ vi.mock("~/components/tasks/task-segments", () => ({
     createElement("div", null, `SEGMENTS:${value}`),
 }));
 
-vi.mock("~/components/tasks/search/search-header", () => ({
-  SearchHeader: () => createElement("div", null, "HEADER"),
+vi.mock("~/components/tasks/search/quick-calendar", () => ({
+  QuickCalendar: (props: QuickCalendarCapture) => {
+    routeState.quickCalendar = props;
+    return createElement("div", null, "QUICK_CALENDAR");
+  },
 }));
 
 vi.mock("~/components/tasks/search/search-filter-bar", () => ({
@@ -188,7 +199,7 @@ vi.mock(
             createElement(
               "section",
               { key: group.date },
-              `${formatSearchDayLabel(group.date, props.today)}:${group.tasks
+              `${formatSearchDayLabel(group.date)}:${group.tasks
                 .map((task) => task.title)
                 .join(",")}`,
             ),
@@ -218,7 +229,7 @@ vi.mock("~/components/home/bottom-navigation-dock", () => ({
   BottomNavigationDock: () => null,
 }));
 
-import { formatZonedToday } from "~/lib/tasks/date-time";
+import { formatSearchDayLabel, formatZonedToday } from "~/lib/tasks/date-time";
 import { createDefaultSearchFilters } from "~/lib/tasks/search-filters";
 
 import TaskSearch, { loader } from "./task-search";
@@ -241,7 +252,6 @@ function currentToday(): string {
 
 interface FilterBarProps {
   activeFilterCount: number;
-  activeDate: boolean;
   activePriority: boolean;
   activeProject: boolean;
   activeRecurrence: boolean;
@@ -339,6 +349,7 @@ describe("TaskSearch route", () => {
     routeState.navigate.mockClear();
     routeState.pendingTaskKey = undefined;
     routeState.searchResults = undefined;
+    routeState.quickCalendar = undefined;
     routeState.onOpenTask = undefined;
     routeState.onToggleTask = undefined;
     taskToasts.showTaskPastDueToast.mockClear();
@@ -354,12 +365,14 @@ describe("TaskSearch route", () => {
     const html = render();
 
     expect(html).toContain("SEGMENTS:search");
-    expect(html).toContain("HEADER");
-    expect(html).toContain("Сегодня:Плановая задача");
-    expect(html).toContain("Завтра:Завтрашняя задача");
+    expect(html).toContain(
+      `${formatSearchDayLabel(currentToday())}:Плановая задача`,
+    );
+    expect(html).toContain(
+      `${formatSearchDayLabel(dayOffset(1))}:Завтрашняя задача`,
+    );
     expect(getFilterBarProps(html)).toEqual({
       activeFilterCount: 0,
-      activeDate: false,
       activePriority: false,
       activeProject: false,
       activeRecurrence: false,
@@ -377,12 +390,36 @@ describe("TaskSearch route", () => {
     ]);
   });
 
-  it("flattens pages and groups by day", () => {
+  it("passes today and the applied date to the quick calendar", () => {
     const html = render();
 
-    expect(html).toContain("Сегодня");
-    expect(html).toContain("Завтра");
-    expect(html.indexOf("Сегодня")).toBeLessThan(html.indexOf("Завтра"));
+    expect(html).toContain("QUICK_CALENDAR");
+    expect(routeState.quickCalendar?.today).toBe(currentToday());
+    expect(routeState.quickCalendar?.selectedDate).toBeNull();
+  });
+
+  it("applies a date from the quick calendar with a selection haptic", () => {
+    render();
+
+    routeState.quickCalendar?.onSelectDate("2026-11-20");
+    expect(telegramHaptics.selection).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the date filter from the quick calendar", () => {
+    render();
+
+    routeState.quickCalendar?.onOpenCalendar();
+    expect(telegramHaptics.selection).toHaveBeenCalledTimes(1);
+  });
+
+  it("flattens pages and groups by day", () => {
+    const html = render();
+    const todayLabel = formatSearchDayLabel(currentToday());
+    const tomorrowLabel = formatSearchDayLabel(dayOffset(1));
+
+    expect(html).toContain(todayLabel);
+    expect(html).toContain(tomorrowLabel);
+    expect(html.indexOf(todayLabel)).toBeLessThan(html.indexOf(tomorrowLabel));
   });
 
   it("toggles a day and calls selection haptic", () => {
@@ -447,7 +484,6 @@ describe("TaskSearch route", () => {
 
     expect(html).toContain("SKELETON");
     expect(html).toContain("SEGMENTS:search");
-    expect(html).toContain("HEADER");
     expect(getFilterBarProps(html).activeFilterCount).toBe(0);
     expect(html).toContain("SHEET:none");
   });
@@ -464,7 +500,6 @@ describe("TaskSearch route", () => {
 
     expect(html).toContain("ERROR");
     expect(html).toContain("SEGMENTS:search");
-    expect(html).toContain("HEADER");
     expect(getFilterBarProps(html).activeFilterCount).toBe(0);
     expect(html).toContain("SHEET:none");
   });
@@ -486,7 +521,6 @@ describe("TaskSearch route", () => {
 
     expect(filterBar).toEqual({
       activeFilterCount: 1,
-      activeDate: false,
       activePriority: false,
       activeProject: true,
       activeRecurrence: false,

@@ -6,7 +6,6 @@ import { SearchFilterBar } from "./search-filter-bar";
 
 interface RenderOptions {
   activeFilterCount?: number;
-  activeDate?: boolean;
   activePriority?: boolean;
   activeProject?: boolean;
   activeRecurrence?: boolean;
@@ -16,12 +15,10 @@ function render(options: RenderOptions = {}) {
   return renderToStaticMarkup(
     createElement(SearchFilterBar, {
       activeFilterCount: options.activeFilterCount ?? 0,
-      activeDate: options.activeDate ?? false,
       activePriority: options.activePriority ?? false,
       activeProject: options.activeProject ?? false,
       activeRecurrence: options.activeRecurrence ?? false,
       onOpenAll: vi.fn(),
-      onOpenDate: vi.fn(),
       onOpenPriority: vi.fn(),
       onOpenProject: vi.fn(),
       onOpenRecurrence: vi.fn(),
@@ -39,17 +36,18 @@ function expectChipActive(html: string, ariaLabel: string) {
 }
 
 describe("SearchFilterBar", () => {
-  it("renders five enabled filter buttons in the Figma order", () => {
+  it("renders four enabled filter buttons in the Figma order", () => {
     const html = render();
 
     expect(html).toContain("Все фильтры");
-    expect(html).toContain("Фильтр по дате");
     expect(html).toContain("По приоритету");
     expect(html).toContain("Проект");
     expect(html).toContain("Периодичность");
+    expect(html).not.toContain("Фильтр по дате");
     expect(html).toContain("adjustments-horizontal.svg");
-    expect(html).toContain("calendar.svg");
-    expect(html.match(/aria-haspopup="dialog"/g)?.length).toBe(5);
+    expect(html).not.toContain("calendar.svg");
+    expect(html.match(/aria-haspopup="dialog"/g)?.length).toBe(4);
+    expect(html).toContain("size-[18px]");
     expect(html).not.toContain("aria-disabled");
     expect(html).not.toContain("tabindex");
     expect(html).toContain("[scrollbar-width:none]");
@@ -67,13 +65,6 @@ describe("SearchFilterBar", () => {
     expect(html).toContain(">3<");
     expectChipActive(html, "Все фильтры, активно: 3");
     expectChipActive(html, "Фильтр по проекту");
-  });
-
-  it("renders the active date icon", () => {
-    const html = render({ activeDate: true });
-
-    expect(html).toContain("calendar.svg");
-    expectChipActive(html, "Фильтр по дате");
   });
 
   it("renders an active recurrence chip", () => {

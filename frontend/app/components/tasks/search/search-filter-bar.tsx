@@ -1,19 +1,16 @@
 import type { ReactElement } from "react";
 
 import adjustmentsHorizontalIcon from "~/assets/icons/adjustments-horizontal.svg?no-inline";
-import calendarIcon from "~/assets/icons/calendar.svg?no-inline";
 import chevronDownIcon from "~/assets/icons/chevron-down.svg?no-inline";
 import { AssetIcon } from "~/components/ui/asset-icon";
 import { OptionChip } from "~/components/ui/option-chip";
 
 export interface SearchFilterBarProps {
   activeFilterCount: number;
-  activeDate: boolean;
   activePriority: boolean;
   activeProject: boolean;
   activeRecurrence: boolean;
   onOpenAll: () => void;
-  onOpenDate: () => void;
   onOpenPriority: () => void;
   onOpenProject: () => void;
   onOpenRecurrence: () => void;
@@ -21,12 +18,10 @@ export interface SearchFilterBarProps {
 
 export function SearchFilterBar({
   activeFilterCount,
-  activeDate,
   activePriority,
   activeProject,
   activeRecurrence,
   onOpenAll,
-  onOpenDate,
   onOpenPriority,
   onOpenProject,
   onOpenRecurrence,
@@ -43,7 +38,7 @@ export function SearchFilterBar({
           active={activeFilterCount > 0}
           ariaLabel={allFiltersLabel}
           icon={
-            <AssetIcon className="size-6" src={adjustmentsHorizontalIcon} />
+            <AssetIcon className="size-[18px]" src={adjustmentsHorizontalIcon} />
           }
           onClick={onOpenAll}
         />
@@ -56,12 +51,6 @@ export function SearchFilterBar({
           </span>
         ) : null}
       </div>
-      <OptionChip
-        active={activeDate}
-        ariaLabel="Фильтр по дате"
-        icon={<AssetIcon className="size-6" src={calendarIcon} />}
-        onClick={onOpenDate}
-      />
       <OptionChip
         active={activePriority}
         ariaLabel="Фильтр по приоритету"

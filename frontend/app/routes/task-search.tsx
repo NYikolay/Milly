@@ -4,8 +4,8 @@ import { useNavigate } from "react-router";
 
 import { BottomNavigationDock } from "~/components/home/bottom-navigation-dock";
 import { SearchFiltersSheet } from "~/components/tasks/search/filters/search-filters-sheet";
+import { QuickCalendar } from "~/components/tasks/search/quick-calendar";
 import { SearchFilterBar } from "~/components/tasks/search/search-filter-bar";
-import { SearchHeader } from "~/components/tasks/search/search-header";
 import { SearchResults } from "~/components/tasks/search/search-results";
 import { SearchTasksError } from "~/components/tasks/search/search-tasks-error";
 import { SearchTasksSkeleton } from "~/components/tasks/search/search-tasks-skeleton";
@@ -26,6 +26,7 @@ import {
   getPendingTaskKey,
 } from "~/lib/tasks/completion-feedback";
 import { formatZonedToday } from "~/lib/tasks/date-time";
+import { resolveQuickCalendarDate } from "~/lib/tasks/quick-calendar";
 import { groupSearchTasksByDate } from "~/lib/tasks/search-day-groups";
 import type { FiltersStep } from "~/lib/tasks/search-filters";
 import {
@@ -139,7 +140,6 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
     ? 1
     : countActiveFilterGroups(appliedFilters);
   const activeProject = previewActive || appliedFilters.projectIds.length > 0;
-  const activeDate = appliedFilters.date !== null;
   const activePriority = appliedFilters.priorities.length > 0;
   const activeRecurrence = appliedFilters.recurrence !== "all";
 
@@ -193,6 +193,14 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
     void searchQuery.fetchNextPage();
   }
 
+  function handleSelectDate(date: string) {
+    haptics.selection();
+    dispatchFilters({
+      type: "patchAll",
+      patch: { date: resolveQuickCalendarDate(appliedFilters.date, date) },
+    });
+  }
+
   function openFilters(step: FiltersStep) {
     haptics.selection();
     dispatchFilters({ type: "open", step });
@@ -209,7 +217,6 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
         <div className="pb-[15px] pt-[15px]">
           <TaskSegments value="search" onSelect={onSelectSegment} />
         </div>
-        <SearchHeader />
         <SearchField
           ariaLabel="Поиск задач"
           value={inputValue}
@@ -220,15 +227,19 @@ export default function TaskSearch({ loaderData }: Route.ComponentProps) {
         />
         <SearchFilterBar
           activeFilterCount={activeFilterCount}
-          activeDate={activeDate}
           activePriority={activePriority}
           activeProject={activeProject}
           activeRecurrence={activeRecurrence}
           onOpenAll={() => openFilters("all")}
-          onOpenDate={() => openFilters("date")}
           onOpenPriority={() => openFilters("priority")}
           onOpenProject={() => openFilters("project")}
           onOpenRecurrence={() => openFilters("recurrence")}
+        />
+        <QuickCalendar
+          onOpenCalendar={() => openFilters("date")}
+          onSelectDate={handleSelectDate}
+          selectedDate={appliedFilters.date}
+          today={today}
         />
         {searchQuery.data === undefined && searchQuery.isPending ? (
           <SearchTasksSkeleton />
