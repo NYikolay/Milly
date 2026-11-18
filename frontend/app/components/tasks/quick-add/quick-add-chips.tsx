@@ -12,7 +12,7 @@ import type { LabelResponse } from "~/lib/labels/types";
 import { getProjectIcon, NO_PROJECT_ICON } from "~/lib/projects/project-icons";
 import type { ProjectResponse } from "~/lib/projects/types";
 import { formatAllDayChip, formatDueChip } from "~/lib/tasks/date-time";
-import { priorityShortLabel } from "~/lib/tasks/priority";
+import { priorityFlagColor, priorityShortLabel } from "~/lib/tasks/priority";
 import type { Priority, TaskRepeat } from "~/lib/tasks/types";
 
 import type { QuickAddStep } from "./quick-add-step";
@@ -153,7 +153,11 @@ export function QuickAddChips({
         ariaLabel="Приоритет задачи"
         buttonRef={chipRefs?.priority}
         className="font-semibold"
-        icon={<AssetIcon className="size-[18px]" src={flagIcon} />}
+        icon={
+          <span className={cn("inline-flex", priorityFlagColor(priority))}>
+            <AssetIcon className="size-[18px]" src={flagIcon} />
+          </span>
+        }
         label={priorityShortLabel(priority)}
         onOpen={() => onOpenStep("priority")}
       />

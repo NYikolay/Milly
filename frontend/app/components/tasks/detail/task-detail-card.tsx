@@ -14,6 +14,7 @@ import { AssetIcon } from "~/components/ui/asset-icon";
 import { cn } from "~/lib/cn";
 import type { LabelResponse } from "~/lib/labels/types";
 import type { ProjectResponse } from "~/lib/projects/types";
+import { priorityFlagColor } from "~/lib/tasks/priority";
 import {
   findTaskLabelColor,
   formatTaskDeadlineValue,
@@ -43,6 +44,7 @@ export interface TaskDetailCardProps {
 
 interface DetailRowProps {
   iconSrc: string;
+  iconClassName?: string;
   label: string;
   value: ReactNode;
   valueClassName?: string;
@@ -53,6 +55,7 @@ interface DetailRowProps {
 
 function DetailRow({
   iconSrc,
+  iconClassName,
   label,
   value,
   valueClassName,
@@ -71,7 +74,10 @@ function DetailRow({
     <>
       <span className="flex shrink-0 items-center gap-[5px]">
         <AssetIcon
-          className="size-[18px] shrink-0 text-app-text"
+          className={cn(
+            "size-[18px] shrink-0",
+            iconClassName ?? "text-app-text",
+          )}
           src={iconSrc}
         />
         <span className="text-[15px] leading-[1.3] text-app-text">
@@ -189,6 +195,7 @@ export function TaskDetailCard({
       />
       <DetailRow
         ariaLabel="Изменить приоритет"
+        iconClassName={priorityFlagColor(task.priority)}
         iconSrc={flagIcon}
         isLast={false}
         label="Приоритет"

@@ -23,6 +23,17 @@ export const PRIORITY_OPTIONS: readonly PriorityOption[] = [
   { value: "neither", label: "Не срочные и не важные", shortLabel: "P4" },
 ];
 
+const PRIORITY_FLAG_COLORS: Record<Priority, string> = {
+  urgent_important: "text-app-destructive",
+  important_not_urgent: "text-app-warning",
+  urgent_not_important: "text-app-success",
+  neither: "text-app-text-secondary",
+};
+
+export function priorityFlagColor(priority: Priority): string {
+  return PRIORITY_FLAG_COLORS[priority];
+}
+
 const PRIORITY_SHORT_LABELS: Record<Priority, PriorityShortLabel> = {
   urgent_important: "P1",
   important_not_urgent: "P2",

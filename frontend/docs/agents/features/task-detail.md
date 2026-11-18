@@ -47,7 +47,9 @@
   `47px` без промежутков и строка редактирования; ведущие иконки
   `calendar.svg`, `repeat.svg` (условная строка «Повтор»),
   `deadline.svg` (условная строка «Дедлайн»), `bell.svg`, `flag.svg`,
-  `tag-raw.svg`, `folder.svg`; разделитель `app-stroke` под каждой строкой,
+  `tag-raw.svg`, `folder.svg`; флаг строки «Приоритет» окрашен общим
+  `priorityFlagColor`: P1 — `app-destructive`, P2 — `app-warning`, P3 —
+  `app-success`, P4 — `app-text-secondary`; разделитель `app-stroke` под каждой строкой,
   кроме последней (у строки редактирования — верхний разделитель); шевроны
   строк свойств декоративные. Порядок строк: «Срок», при
   `repeat !== null` — «Повтор», при `deadline_at !== null` — «Дедлайн»,

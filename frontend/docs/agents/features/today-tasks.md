@@ -19,6 +19,8 @@
 - Строки используют `taskKey` для `key`/`pendingTaskKey`, открываются по
   `taskPath` (виртуальные — на occurrence-маршрут); all-day показывает
   «Весь день», иконка `repeat.svg` — у серии или при `repeat !== null`.
-  Завершение оптимистично и после ответа заменяет виртуальную строку
-  persisted-версией; инвалидируются `["tasks"]` и `["projects"]`.
+  У незавершённой задачи с `priority === "urgent_important"` справа
+  показывается `flag.svg` в `app-destructive` (красный); у P2–P4 флага в
+  списке нет. Завершение оптимистично и после ответа заменяет виртуальную
+  строку persisted-версией; инвалидируются `["tasks"]` и `["projects"]`.
   Подробности — в `docs/agents/features/task-scheduling.md`.

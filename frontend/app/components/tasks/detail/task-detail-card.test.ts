@@ -135,6 +135,17 @@ describe("TaskDetailCard", () => {
     expect(html).not.toContain("<button");
   });
 
+  it.each([
+    ["urgent_important", "text-app-destructive"],
+    ["important_not_urgent", "text-app-warning"],
+    ["urgent_not_important", "text-app-success"],
+  ] as const)("colors the priority flag for %s", (priority, expected) => {
+    const html = render({ task: task({ priority }) });
+
+    expect(html).toContain("flag.svg");
+    expect(html).toContain(expected);
+  });
+
   it("renders the due row as an edit button when a handler is provided", () => {
     const html = render({ onDueClick: () => {} });
 

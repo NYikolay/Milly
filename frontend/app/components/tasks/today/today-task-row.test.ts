@@ -105,6 +105,15 @@ describe("TodayTaskRow", () => {
     expect(html).not.toContain("check.svg");
   });
 
+  it("renders the urgent-important flag in red", () => {
+    const html = render({
+      task: task({ priority: "urgent_important" }),
+    });
+    const beforeFlag = html.slice(0, html.indexOf("flag.svg"));
+
+    expect(beforeFlag).toContain("text-app-destructive");
+  });
+
   it("renders a completed task without flag and with project icon", () => {
     const html = render({
       task: task({

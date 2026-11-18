@@ -153,6 +153,21 @@ describe("QuickAddChips", () => {
     expect(html).toContain("size-[18px]");
   });
 
+  it.each([
+    ["urgent_important", "text-app-destructive"],
+    ["important_not_urgent", "text-app-warning"],
+    ["urgent_not_important", "text-app-success"],
+  ] as const)("colors the %s priority flag", (priority, expected) => {
+    const html = render({ priority });
+    const priorityChip =
+      html.match(
+        /<button[^>]*aria-label="Приоритет задачи"[\s\S]*?<\/button>/,
+      )?.[0] ?? "";
+
+    expect(priorityChip).toContain("flag.svg");
+    expect(priorityChip).toContain(expected);
+  });
+
   it("does not render extra calendar or repeat icons without a repeat", () => {
     const html = render();
 

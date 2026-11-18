@@ -14,6 +14,7 @@ import {
 } from "~/lib/projects/project-icons";
 import type { ProjectResponse } from "~/lib/projects/types";
 import { formatZonedTime } from "~/lib/tasks/date-time";
+import { priorityFlagColor } from "~/lib/tasks/priority";
 import { isTaskOverdue } from "~/lib/tasks/task-overdue";
 import type { TaskResponse } from "~/lib/tasks/types";
 
@@ -91,7 +92,12 @@ export function TodayTaskRow({
         </div>
       </div>
       {showFlag ? (
-        <span className="flex size-[18px] shrink-0 items-center justify-center text-app-accent">
+        <span
+          className={cn(
+            "flex size-[18px] shrink-0 items-center justify-center",
+            priorityFlagColor(task.priority),
+          )}
+        >
           <AssetIcon className="size-[18px]" src={flagIcon} />
         </span>
       ) : null}
