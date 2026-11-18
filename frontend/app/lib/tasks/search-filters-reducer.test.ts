@@ -145,6 +145,16 @@ describe("searchFiltersReducer", () => {
     });
   });
 
+  it("applies a quick calendar date to both draft and applied", () => {
+    const state = searchFiltersReducer(createSearchFiltersState(), {
+      type: "patchAll",
+      patch: { date: "2026-11-20" },
+    });
+
+    expect(state.applied.date).toBe("2026-11-20");
+    expect(state.draft.date).toBe("2026-11-20");
+  });
+
   it("patches both applied and draft for pruning", () => {
     const initial = createSearchFiltersState();
     const state = searchFiltersReducer(

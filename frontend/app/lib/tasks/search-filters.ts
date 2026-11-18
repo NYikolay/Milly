@@ -71,10 +71,6 @@ export function buildSearchTaskListQuery(
   };
 }
 
-export function isDateFilterActive(filters: SearchTaskFilters): boolean {
-  return filters.date !== null;
-}
-
 export function isProjectFilterActive(filters: SearchTaskFilters): boolean {
   return filters.projectIds.length > 0;
 }
@@ -102,7 +98,6 @@ export function countActiveFilterGroups(filters: SearchTaskFilters): number {
     isPriorityFilterActive(filters),
     isStatusFilterActive(filters),
     isRecurrenceFilterActive(filters),
-    isDateFilterActive(filters),
   ].filter(Boolean).length;
 }
 

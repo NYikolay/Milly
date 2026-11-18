@@ -8,7 +8,6 @@ import {
   createDefaultSearchFilters,
   filterTasksForDisplay,
   formatProjectsFound,
-  isDateFilterActive,
   pruneMissingIds,
   RECURRENCE_FILTER_OPTIONS,
   searchFiltersFingerprint,
@@ -87,13 +86,6 @@ describe("search filters model", () => {
     ).toBe(TODAY);
   });
 
-  it("treats null date as all days and a concrete date as active", () => {
-    expect(isDateFilterActive(createDefaultSearchFilters())).toBe(false);
-    expect(
-      isDateFilterActive({ ...createDefaultSearchFilters(), date: TODAY }),
-    ).toBe(true);
-  });
-
   it("builds the server query with recurring and one-off recurrence", () => {
     expect(
       buildSearchTaskListQuery(
@@ -116,7 +108,7 @@ describe("search filters model", () => {
     ]);
   });
 
-  it("counts active groups including date and labels", () => {
+  it("counts active groups without the date", () => {
     expect(
       countActiveFilterGroups({
         date: "2026-11-09",
@@ -126,7 +118,14 @@ describe("search filters model", () => {
         recurrence: "recurring",
         labelIds: [4],
       }),
-    ).toBe(6);
+    ).toBe(5);
+    expect(
+      countActiveFilterGroups({
+        ...createDefaultSearchFilters(),
+        date: "2026-11-20",
+      }),
+    ).toBe(0);
+    expect(countActiveFilterGroups(createDefaultSearchFilters())).toBe(0);
   });
 
   it("builds a stable fingerprint independent of array order", () => {
