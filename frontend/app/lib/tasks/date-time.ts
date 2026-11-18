@@ -42,6 +42,16 @@ const MONTH_TITLES = [
   "Декабрь",
 ];
 
+const QUICK_CALENDAR_WEEKDAYS = [
+  "Вс.",
+  "Пн.",
+  "Вт.",
+  "Ср.",
+  "Чт.",
+  "Пт.",
+  "Сб.",
+];
+
 const MIN_API_DATE = "2025-01-01";
 const MAX_API_DATE = "2100-12-31";
 const MONTH_CELL_COUNT = 42;
@@ -276,16 +286,8 @@ export function formatAllDayChip(
   return `На ${formatNumericDate(date)}`;
 }
 
-export function formatSearchDayLabel(date: string, today: string): string {
-  if (date === today) {
-    return "Сегодня";
-  }
-
-  if (date === addDays(today, 1)) {
-    return "Завтра";
-  }
-
-  return formatNumericDate(date);
+export function formatSearchDayLabel(date: string): string {
+  return `Задачи на ${formatNumericDate(date)}`;
 }
 
 export function formatDeadlineChip(
@@ -305,6 +307,19 @@ export function formatMonthTitle(year: number, month: number): string {
   const title = MONTH_TITLES[month - 1] ?? "";
 
   return `${title} ${year}`;
+}
+
+export function formatQuickCalendarMonthTitle(date: string): string {
+  const { year, month } = parseDate(date);
+
+  return `${MONTH_TITLES[month - 1] ?? ""}, ${year}`;
+}
+
+export function formatQuickCalendarWeekday(date: string): string {
+  const { year, month, day } = parseDate(date);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+
+  return QUICK_CALENDAR_WEEKDAYS[weekday] ?? "";
 }
 
 export function getMonthGrid(year: number, month: number): MonthCell[] {

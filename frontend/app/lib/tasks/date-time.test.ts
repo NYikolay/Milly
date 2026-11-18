@@ -7,6 +7,8 @@ import {
   formatDueChip,
   formatMonthTitle,
   formatNumericDate,
+  formatQuickCalendarMonthTitle,
+  formatQuickCalendarWeekday,
   formatScheduleDate,
   formatSearchDayLabel,
   formatZonedDate,
@@ -261,15 +263,22 @@ describe("formatScheduleDate", () => {
 });
 
 describe("formatSearchDayLabel", () => {
-  it("labels today, tomorrow and other days", () => {
-    expect(formatSearchDayLabel("2026-11-16", "2026-11-16")).toBe("Сегодня");
-    expect(formatSearchDayLabel("2026-11-17", "2026-11-16")).toBe("Завтра");
-    expect(formatSearchDayLabel("2026-11-18", "2026-11-16")).toBe(
-      "18.11.2026",
-    );
-    expect(formatSearchDayLabel("2026-11-15", "2026-11-16")).toBe(
-      "15.11.2026",
-    );
+  it("labels days with the numeric date", () => {
+    expect(formatSearchDayLabel("2026-11-16")).toBe("Задачи на 16.11.2026");
+    expect(formatSearchDayLabel("2026-11-17")).toBe("Задачи на 17.11.2026");
+    expect(formatSearchDayLabel("2026-11-18")).toBe("Задачи на 18.11.2026");
+    expect(formatSearchDayLabel("2026-11-15")).toBe("Задачи на 15.11.2026");
+  });
+});
+
+describe("quick calendar formatters", () => {
+  it("formats the month with a comma and year", () => {
+    expect(formatQuickCalendarMonthTitle("2026-02-06")).toBe("Февраль, 2026");
+  });
+
+  it("formats short weekdays with a period", () => {
+    expect(formatQuickCalendarWeekday("2026-11-16")).toBe("Пн.");
+    expect(formatQuickCalendarWeekday("2026-11-22")).toBe("Вс.");
   });
 });
 
