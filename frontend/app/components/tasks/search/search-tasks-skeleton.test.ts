@@ -17,9 +17,9 @@ describe("SearchTasksSkeleton", () => {
     expect(html).toContain('role="status"');
     expect(html).toContain("skeleton-shimmer");
     expect(html).toContain("mx-[15px] h-[18px] w-1/2 rounded-[6px]");
-    expect(html).toContain("rounded-[20px] bg-app-card px-[15px] py-[15px]");
-    expect(html).toContain("min-h-[67px]");
-    expect(html.match(/min-h-\[67px\]/g)?.length).toBe(3);
+    expect(html).toContain("rounded-[28px] bg-app-card px-[15px] py-[5px]");
+    expect(html).toContain("min-h-[86px]");
+    expect(html.match(/min-h-\[86px\]/g)?.length).toBe(3);
     expect(html.match(/border-b border-app-stroke/g)?.length).toBe(2);
   });
 

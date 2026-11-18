@@ -126,16 +126,17 @@ describe("TodayTasksView", () => {
     );
   });
 
-  it("separates task groups with a 15px gap", () => {
+  it("separates task groups with the section padding", () => {
     const html = renderView({
       tasks: [...plannedTasks(1), ...completedTasks(1)],
       progress: progress(2, 1),
     });
-    const wrapper = html.indexOf("flex flex-col gap-[15px] pt-4");
+    const wrapper = html.indexOf("flex flex-col gap-2");
     const planned = html.indexOf("В планах");
     const completed = html.indexOf("Выполнено");
 
     expect(wrapper).toBeGreaterThan(-1);
+    expect(html.match(/flex flex-col gap-2 pt-\[15px\]/g)?.length).toBe(2);
     expect(planned).toBeGreaterThan(wrapper);
     expect(completed).toBeGreaterThan(planned);
   });
@@ -153,6 +154,20 @@ describe("TodayTasksView", () => {
     expect(html).not.toContain("Интерактивно");
     expect(html).not.toContain("🔍");
     expect(html).not.toContain("Ищите, фильтруйте и сортируйте ваши задачи");
+  });
+
+  it("renders emptyContent only in the empty state", () => {
+    const empty = renderView({
+      emptyContent: createElement("div", null, "COMPOSER"),
+    });
+    const filled = renderView({
+      tasks: plannedTasks(1),
+      progress: progress(1, 0),
+      emptyContent: createElement("div", null, "COMPOSER"),
+    });
+
+    expect(empty).toContain("COMPOSER");
+    expect(filled).not.toContain("COMPOSER");
   });
 
   it("renders the completed state without planned group or quick access cards", () => {
@@ -244,13 +259,15 @@ describe("TodayTasksSkeleton", () => {
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('aria-label="Загружаем задачи"');
     expect(html).toContain("skeleton-shimmer");
-    expect(html).toContain("h-[50px] rounded-[20px]");
+    expect(html).toContain("h-[50px] rounded-[28px]");
     expect(html).toContain("h-[29px]");
-    expect(html).toContain("h-[18px]");
+    expect(html).toContain("h-[19px]");
     expect(html).toContain("h-[24px]");
-    expect(html).toContain("min-h-[67px]");
+    expect(html).toContain("min-h-[86px]");
     expect(html).not.toContain("min-h-[165px]");
-    expect(html).toContain("rounded-[20px] bg-app-card p-[15px]");
+    expect(html).toContain("rounded-[28px] bg-app-card p-[15px]");
+    expect(html).toContain("size-[35px]");
+    expect(html).not.toContain("flex items-start gap-[10px]");
   });
 
   it("does not expose any task data", () => {
@@ -281,7 +298,7 @@ describe("TodayTasksError", () => {
     expect(html).toContain("Не удалось загрузить задачи");
     expect(html).toContain('role="alert"');
     expect(html).toContain("Повторить");
-    expect(html).toContain("rounded-[20px] bg-app-card p-[15px]");
+    expect(html).toContain("rounded-[28px] bg-app-card p-[15px]");
     expect(html).toContain("text-[15px] font-semibold text-app-accent");
     expect(html).toContain("focus-visible:outline-app-accent");
   });

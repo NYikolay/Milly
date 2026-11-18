@@ -1,6 +1,5 @@
-import checkCheckIcon from "~/assets/icons/check-check.svg?no-inline";
+import categoryMyRoutinesIcon from "~/assets/icons/category_my_routines.svg?url";
 
-import { AssetIcon } from "~/components/ui/asset-icon";
 import {
   getTodayProgressCopy,
   normalizeCompleted,
@@ -20,8 +19,8 @@ export function TodayProgressCard({
   const { title, description } = getTodayProgressCopy(total, completed);
 
   return (
-    <div className="flex w-full flex-col gap-[10px] rounded-[20px] bg-app-card p-[15px]">
-      <div className="flex items-start gap-[10px]">
+    <div className="flex w-full flex-col gap-[10px] rounded-[28px] bg-app-card p-[15px]">
+      <div className="flex items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
           <p className="text-[17px] font-semibold leading-[1.4] text-app-text">
             {title}
@@ -30,20 +29,22 @@ export function TodayProgressCard({
             {description}
           </p>
         </div>
-        <div className="flex size-[38px] shrink-0 items-center justify-center">
-          <AssetIcon className="size-6 text-app-accent" src={checkCheckIcon} />
-        </div>
+        <img
+          alt=""
+          className="size-[35px] shrink-0"
+          src={categoryMyRoutinesIcon}
+        />
       </div>
       <span
         aria-label="Прогресс дня"
         aria-valuemax={Math.max(total, 1)}
         aria-valuemin={0}
         aria-valuenow={normalized}
-        className="block h-1 w-full overflow-hidden rounded-full bg-app-progress-track"
+        className="block h-1 w-full overflow-hidden rounded-[4px] bg-app-progress-track"
         role="progressbar"
       >
         <span
-          className="block h-full rounded-full bg-app-accent"
+          className="block h-full rounded-[4px] bg-app-accent transition-[width] duration-300 ease-out motion-reduce:transition-none"
           style={{ width: progressWidth }}
         />
       </span>

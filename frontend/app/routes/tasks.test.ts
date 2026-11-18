@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -53,6 +54,8 @@ const routeState = vi.hoisted(() => ({
   onToggleTask: undefined as
     | ((task: RouteTask, nextCompleted: boolean) => void)
     | undefined,
+  onVoice: undefined as (() => void) | undefined,
+  voiceOpen: undefined as boolean | undefined,
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -93,11 +96,15 @@ vi.mock("~/providers/telegram-provider", () => ({
 vi.mock("~/components/tasks/today/today-tasks-view", () => ({
   TodayTasksView: ({
     tasks,
+    progress,
+    emptyContent,
     onOpenTask,
     onToggleTask,
     pendingTaskKey,
   }: {
     tasks: { title: string }[];
+    progress: { total: number };
+    emptyContent?: ReactElement | null;
     onOpenTask: (task: RouteTask) => void;
     onToggleTask: (task: RouteTask, nextCompleted: boolean) => void;
     pendingTaskKey: string | null;
@@ -110,6 +117,7 @@ vi.mock("~/components/tasks/today/today-tasks-view", () => ({
       "div",
       null,
       `VIEW:${tasks.map((task) => task.title).join(",")}`,
+      progress.total === 0 ? emptyContent : null,
     );
   },
 }));
@@ -126,8 +134,18 @@ vi.mock("~/components/home/bottom-navigation-dock", () => ({
   BottomNavigationDock: () => null,
 }));
 
+vi.mock("~/components/tasks/quick-add/quick-add-composer", () => ({
+  QuickAddComposer: ({ onVoice }: { onVoice: () => void }) => {
+    routeState.onVoice = onVoice;
+    return createElement("div", null, "COMPOSER");
+  },
+}));
+
 vi.mock("~/components/voice/voice-recorder-sheet", () => ({
-  VoiceRecorderSheet: () => null,
+  VoiceRecorderSheet: ({ open }: { open: boolean }) => {
+    routeState.voiceOpen = open;
+    return null;
+  },
 }));
 
 import Tasks from "./tasks";
@@ -164,6 +182,8 @@ describe("Tasks route overview state", () => {
     routeState.pendingTaskKey = undefined;
     routeState.onOpenTask = undefined;
     routeState.onToggleTask = undefined;
+    routeState.onVoice = undefined;
+    routeState.voiceOpen = undefined;
     routeState.toggle.isPending = false;
     routeState.toggle.variables = undefined;
     routeState.toggle.mutate = vi.fn();
@@ -193,6 +213,37 @@ describe("Tasks route overview state", () => {
 
     expect(html).toContain("VIEW:Плановая задача");
     expect(html).not.toContain("ERROR");
+  });
+
+  it("renders the quick-add composer only on an empty day", () => {
+    expect(renderTasks()).not.toContain("COMPOSER");
+
+    routeState.overview = {
+      isPending: false,
+      isError: false,
+      data: {
+        tasks: [],
+        progress: { total: 0, completed: 0, remaining: 0 },
+      },
+    };
+
+    expect(renderTasks()).toContain("COMPOSER");
+  });
+
+  it("passes the voice action to the recorder sheet", () => {
+    routeState.overview = {
+      isPending: false,
+      isError: false,
+      data: {
+        tasks: [],
+        progress: { total: 0, completed: 0, remaining: 0 },
+      },
+    };
+
+    renderTasks();
+
+    expect(routeState.onVoice).toBeTypeOf("function");
+    expect(routeState.voiceOpen).toBe(false);
   });
 
   it("shows the full error when a request fails without cached data", () => {

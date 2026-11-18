@@ -78,13 +78,13 @@ describe("getTodayProgressCopy", () => {
   it("returns the all-completed copy", () => {
     expect(getTodayProgressCopy(20, 20)).toEqual({
       title: "На сегодня всё 🥳",
-      description: "20 из 20 задач выполнено ✌",
+      description: "20 из 20 задач выполнено ✌️",
     });
   });
 
   it("clamps completed into the total", () => {
     expect(getTodayProgressCopy(3, 5).description).toBe(
-      "3 из 3 задач выполнено ✌",
+      "3 из 3 задач выполнено ✌️",
     );
   });
 });

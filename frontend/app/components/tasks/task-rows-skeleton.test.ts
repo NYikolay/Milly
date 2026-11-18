@@ -10,8 +10,8 @@ describe("TaskRowsSkeleton", () => {
       createElement(TaskRowsSkeleton, { rows: 3 }),
     );
 
-    expect(html.match(/min-h-\[67px\]/g)?.length).toBe(3);
+    expect(html.match(/min-h-\[86px\]/g)?.length).toBe(3);
     expect(html.match(/border-b border-app-stroke/g)?.length).toBe(2);
-    expect(html).toContain("rounded-[20px] bg-app-card px-[15px] py-[15px]");
+    expect(html).toContain("rounded-[28px] bg-app-card px-[15px] py-[5px]");
   });
 });

@@ -25,7 +25,12 @@ describe("SegmentedControl", () => {
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain("bg-app-track");
     expect(html).toContain("text-app-accent");
-    expect(html).toContain("gap-[2px]");
+    expect(html).toContain("gap-0");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("rounded-[24px]");
+    expect(html).toContain("gap-[5px]");
+    expect(html).toContain("leading-[20px]");
+    expect(html).toContain("tracking-[0.1px]");
   });
 
   it("emits the shared focus-visible styles and non-wrapping labels", () => {

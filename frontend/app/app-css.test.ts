@@ -16,6 +16,12 @@ describe("app.css", () => {
     );
   });
 
+  it("matches the Figma dark daily progress track", () => {
+    expect(appCss).toMatch(
+      /:root\[data-app-theme="dark"\]\s*\{[\s\S]*?--app-progress-track:\s*#2e2e30;/i,
+    );
+  });
+
   it("renders the navbar as a blurred translucent capsule without glass sheen", () => {
     const navRule = appCss.match(/\.nav-capsule\s*\{([^}]*)\}/s)?.[1] ?? "";
 

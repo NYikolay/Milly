@@ -24,7 +24,7 @@ export function TodayTasksError({
       <div className="flex flex-col gap-2">
         <TodayHeader dateLabel={dateLabel} title="Задачи на сегодня" />
         <div
-          className="flex flex-col gap-[10px] rounded-[20px] bg-app-card p-[15px]"
+          className="flex flex-col gap-[10px] rounded-[28px] bg-app-card p-[15px]"
           role="alert"
         >
           <p className="text-[17px] font-semibold leading-[1.4] text-app-text">

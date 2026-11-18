@@ -36,7 +36,7 @@ export function getTodayProgressCopy(total: number, completed: number) {
   if (normalizedTotal > 0 && normalizedCompleted >= normalizedTotal) {
     return {
       title: "На сегодня всё 🥳",
-      description: `${normalizedCompleted} из ${normalizedTotal} задач выполнено ✌`,
+      description: `${normalizedCompleted} из ${normalizedTotal} задач выполнено ✌️`,
     };
   }
 

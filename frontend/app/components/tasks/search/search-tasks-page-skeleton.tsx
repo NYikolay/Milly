@@ -12,7 +12,7 @@ export function SearchTasksPageSkeleton(): ReactElement {
     <div className="flex flex-1 flex-col gap-2">
       <div aria-hidden="true" className="flex flex-col gap-2">
         <div className="pb-[15px] pt-[15px]">
-          <Skeleton className="h-[50px] rounded-[20px]" />
+          <Skeleton className="h-[50px] rounded-[28px]" />
         </div>
 
         <div className="flex flex-col gap-[5px] px-[15px]">

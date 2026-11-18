@@ -29,7 +29,7 @@ export function SegmentedControl({
     <div
       aria-label={ariaLabel}
       className={cn(
-        "flex h-[50px] items-stretch gap-[2px] rounded-[20px] bg-app-card p-[5px]",
+        "flex h-[50px] items-stretch gap-0 rounded-[28px] bg-app-card p-[5px]",
         className,
       )}
       role="tablist"
@@ -43,7 +43,7 @@ export function SegmentedControl({
             aria-disabled={option.disabled || undefined}
             aria-selected={active}
             className={cn(
-              "flex min-w-0 flex-1 items-center justify-center gap-[2px] rounded-[15px] text-[13px] leading-[1.4] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
+              "flex min-w-0 flex-1 items-center justify-center gap-[5px] rounded-[24px] text-[13px] leading-[20px] tracking-[0.1px] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
               active ? "bg-app-track text-app-accent" : "text-app-text",
             )}
             onClick={() => {

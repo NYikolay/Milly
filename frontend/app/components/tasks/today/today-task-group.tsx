@@ -17,6 +17,7 @@ export interface TodayTaskGroupProps {
   pendingTaskKey: string | null;
   onToggleTask: (task: TaskResponse, nextCompleted: boolean) => void;
   onOpenTask: (task: TaskResponse) => void;
+  className?: string;
 }
 
 export function TodayTaskGroup({
@@ -32,9 +33,11 @@ export function TodayTaskGroup({
   pendingTaskKey,
   onToggleTask,
   onOpenTask,
+  className,
 }: TodayTaskGroupProps): ReactElement {
   return (
     <TaskListSection
+      className={className}
       expanded={expanded}
       id={id}
       now={now}

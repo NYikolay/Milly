@@ -115,7 +115,7 @@ describe("SearchDayGroup", () => {
     expect(listStart).toBeLessThan(lastTask);
     expect(lastTask).toBeLessThan(collapse);
     expect(html).not.toContain("Посмотреть все");
-    expect(html).toContain("mt-[15px]");
+    expect(html).toContain("flex justify-center pb-[15px]");
     expect(html).toContain("overflow-hidden");
   });
 
@@ -133,7 +133,7 @@ describe("SearchDayGroup", () => {
     expect(html).toContain('id="search-day-2026-11-16-list"');
     expect(html).toContain('aria-controls="search-day-2026-11-16-list"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain("rounded-[20px] bg-app-card");
-    expect(html).toContain("px-[15px] py-[15px]");
+    expect(html).toContain("rounded-[28px] bg-app-card");
+    expect(html).toContain("px-[15px] py-[5px]");
   });
 });

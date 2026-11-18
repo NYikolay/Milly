@@ -98,6 +98,13 @@ describe("TodayTaskRow", () => {
     expect(html).toContain("border-app-text-secondary/[0.55]");
     expect(html).toContain("size-[35px]");
     expect(html).toContain("size-[28px]");
+    expect(html).toContain("min-h-[86px]");
+    expect(html).toContain("py-[15px]");
+    expect(html).toContain("text-[16px] leading-[1.3]");
+    expect(html).toContain("line-clamp-2");
+    expect(html).toContain("break-words");
+    expect(html).toContain("text-[12px] leading-[1.4]");
+    expect(html).toContain("size-[18px]");
     expect(html).toContain("chevron-right.svg");
     expect(html).toContain("repeat.svg");
     expect(html).toContain('aria-label="Регулярная задача"');
@@ -133,7 +140,7 @@ describe("TodayTaskRow", () => {
     expect(html).toContain("check.svg");
     expect(html).toContain("text-white");
     expect(html).toContain(
-      'text-app-text-secondary line-through">Обсудить макет',
+      'text-app-input-hint line-through">Обсудить макет',
     );
     expect(html).not.toContain("flag.svg");
     expect(html).toContain("book.svg");
@@ -149,6 +156,20 @@ describe("TodayTaskRow", () => {
     expect(html).not.toContain("file.svg");
     expect(html).toContain('bg-app-track text-app-text"');
     expect(html).toContain("Без проекта");
+  });
+
+  it("keeps the meta row within the card with a long project name", () => {
+    const html = render({
+      task: task({ project_id: 10, series_id: 55 }),
+      project: project({
+        name: "Очень длинное название проекта на много символов",
+      }),
+    });
+
+    expect(html).toContain('<span class="truncate">');
+    expect(html).toContain("shrink-0");
+    expect(html).toContain("· 11:00");
+    expect(html).toContain("repeat.svg");
   });
 
   it("renders the due time as destructive when the task is overdue", () => {

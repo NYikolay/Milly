@@ -3,10 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
 import { BottomNavigationDock } from "~/components/home/bottom-navigation-dock";
+import { QuickAddComposer } from "~/components/tasks/quick-add/quick-add-composer";
 import { AddTaskButton } from "~/components/tasks/today/add-task-button";
 import { TodayTasksError } from "~/components/tasks/today/today-tasks-error";
 import { TodayTasksSkeleton } from "~/components/tasks/today/today-tasks-skeleton";
 import { TodayTasksView } from "~/components/tasks/today/today-tasks-view";
+import { VoiceRecorderSheet } from "~/components/voice/voice-recorder-sheet";
 import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
 import { useTaskSegmentNavigation } from "~/hooks/use-task-segment-navigation";
 import {
@@ -50,6 +52,7 @@ export default function Tasks() {
     planned: false,
     completed: false,
   });
+  const [activeModal, setActiveModal] = useState<"voice" | null>(null);
 
   const overviewQuery = useTodayTasksData(timeZone, today);
   const projectsQuery = useQuery(projectsQueryOptions);
@@ -106,6 +109,14 @@ export default function Tasks() {
         ) : (
           <TodayTasksView
             completionError={completionError}
+            emptyContent={
+              <QuickAddComposer
+                onVoice={() => {
+                  haptics.impact("light");
+                  setActiveModal("voice");
+                }}
+              />
+            }
             expanded={expanded}
             now={now}
             onToggleExpanded={(group) => {
@@ -129,6 +140,10 @@ export default function Tasks() {
 
       <AddTaskButton onClick={handleAddTask} />
       <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
+      <VoiceRecorderSheet
+        open={activeModal === "voice"}
+        onOpenChange={(open) => setActiveModal(open ? "voice" : null)}
+      />
     </main>
   );
 }

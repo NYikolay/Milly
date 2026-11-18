@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { TaskSegments } from "~/components/tasks/task-segments";
 import type { TaskSegmentId } from "~/components/tasks/task-segments";
@@ -29,6 +29,7 @@ export interface TodayTasksViewProps {
   onToggleTask: (task: TaskResponse, nextCompleted: boolean) => void;
   onOpenTask: (task: TaskResponse) => void;
   onSelectSegment: (id: TaskSegmentId) => void;
+  emptyContent?: ReactNode;
 }
 
 export function TodayTasksView({
@@ -44,6 +45,7 @@ export function TodayTasksView({
   onToggleTask,
   onOpenTask,
   onSelectSegment,
+  emptyContent,
 }: TodayTasksViewProps): ReactElement {
   const { planned, completed } = splitTodayTasks(tasks);
   const state = getTodayTasksState(progress.total, progress.completed);
@@ -67,7 +69,9 @@ export function TodayTasksView({
             completed={progress.completed}
             total={progress.total}
           />
-        ) : null}
+        ) : (
+          emptyContent
+        )}
       </div>
       {completionError ? (
         <p
@@ -78,9 +82,10 @@ export function TodayTasksView({
         </p>
       ) : null}
       {planned.length > 0 || completed.length > 0 ? (
-        <div className="flex flex-col gap-[15px] pt-4">
+        <div className="flex flex-col gap-2">
           {planned.length > 0 ? (
             <TodayTaskGroup
+              className="pt-[15px]"
               expanded={expanded.planned}
               id="planned"
               now={now}
@@ -97,6 +102,7 @@ export function TodayTasksView({
           ) : null}
           {completed.length > 0 ? (
             <TodayTaskGroup
+              className="pt-[15px]"
               expanded={expanded.completed}
               id="completed"
               now={now}

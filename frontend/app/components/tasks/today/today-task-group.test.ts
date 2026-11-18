@@ -72,6 +72,7 @@ describe("TodayTaskGroup", () => {
     const html = render();
 
     expect(html).toContain("<h2");
+    expect(html).toContain("text-[16px] font-semibold leading-[19px]");
     expect(html).toContain("В планах");
     expect(html).toContain("Посмотреть все (4)");
     expect(html).toContain('aria-expanded="false"');
@@ -106,7 +107,7 @@ describe("TodayTaskGroup", () => {
     expect(listStart).toBeLessThan(lastTask);
     expect(lastTask).toBeLessThan(collapse);
     expect(html).not.toContain("Посмотреть все");
-    expect(html).toContain("mt-[15px]");
+    expect(html).toContain("flex justify-center pb-[15px]");
     expect(html).toContain("overflow-hidden");
   });
 
@@ -123,11 +124,17 @@ describe("TodayTaskGroup", () => {
     expect(html).toContain("justify-between");
   });
 
+  it("forwards a className to the section", () => {
+    const html = render({ className: "pt-[15px]" });
+
+    expect(html).toContain("pt-[15px]");
+  });
+
   it("renders the list as a rounded card with inner padding", () => {
     const html = render();
 
-    expect(html).toContain("rounded-[20px] bg-app-card");
-    expect(html).toContain("px-[15px] py-[15px]");
+    expect(html).toContain("rounded-[28px] bg-app-card");
+    expect(html).toContain("px-[15px] py-[5px]");
   });
 
   it("matches the pending key for a virtual occurrence", () => {

@@ -209,7 +209,7 @@ describe("SearchResults", () => {
     expect(html).toContain("запуск сайта");
     expect(html).toContain('role="checkbox"');
     expect(html).toContain("· 11:00");
-    expect(html).toContain("rounded-[20px] bg-app-card px-[15px] py-[15px]");
+    expect(html).toContain("rounded-[28px] bg-app-card px-[15px] py-[5px]");
   });
 
   it("renders the completion error as an alert above the results", () => {

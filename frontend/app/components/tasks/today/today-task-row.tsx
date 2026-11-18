@@ -58,15 +58,15 @@ export function TodayTaskRow({
       <div className="flex min-w-0 flex-1 flex-col gap-[6px]">
         <span
           className={cn(
-            "truncate text-[15px] leading-[1.3]",
+            "line-clamp-2 break-words text-[16px] leading-[1.3]",
             completed
-              ? "text-app-text-secondary line-through"
+              ? "text-app-input-hint line-through"
               : "text-app-text",
           )}
         >
           {task.title}
         </span>
-        <div className="flex min-w-0 items-center gap-[5px] text-[13px] leading-[1.4] text-app-text-secondary">
+        <div className="flex min-w-0 items-center gap-[5px] text-[12px] leading-[1.4] text-app-text-secondary">
           <ProjectIconBadge
             colorHex={project?.color.hex ?? null}
             icon={project ? getProjectIcon(project.icon) : NO_PROJECT_ICON}
@@ -101,14 +101,14 @@ export function TodayTaskRow({
           <AssetIcon className="size-[18px]" src={flagIcon} />
         </span>
       ) : null}
-      <span className="flex size-6 shrink-0 items-center justify-center text-app-text-secondary">
-        <AssetIcon className="size-6" src={chevronRightIcon} />
+      <span className="flex size-[18px] shrink-0 items-center justify-center text-app-text-secondary">
+        <AssetIcon className="size-[18px]" src={chevronRightIcon} />
       </span>
     </>
   );
 
   return (
-    <li className="flex min-h-[67px] items-center gap-[12px]">
+    <li className="flex min-h-[86px] items-center gap-[12px]">
       <button
         aria-busy={isPending || undefined}
         aria-checked={completed}
@@ -141,7 +141,7 @@ export function TodayTaskRow({
         <button
           aria-label={`Открыть задачу: ${task.title}`}
           className={cn(
-            "flex min-w-0 flex-1 items-center gap-[12px] self-stretch border-app-stroke text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70",
+            "flex min-w-0 flex-1 items-center gap-[12px] self-stretch border-app-stroke py-[15px] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70",
             isLast ? "border-b-0" : "border-b",
           )}
           onClick={() => onOpen(task)}
@@ -152,7 +152,7 @@ export function TodayTaskRow({
       ) : (
         <div
           className={cn(
-            "flex min-w-0 flex-1 items-center gap-[12px] self-stretch border-app-stroke",
+            "flex min-w-0 flex-1 items-center gap-[12px] self-stretch border-app-stroke py-[15px]",
             isLast ? "border-b-0" : "border-b",
           )}
         >

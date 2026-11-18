@@ -73,7 +73,7 @@ export function TaskListSection({
     >
       <div className="flex items-center justify-between gap-[5px] px-[15px]">
         <h2
-          className="text-[15px] font-semibold leading-[18px] text-app-text-secondary"
+          className="text-[16px] font-semibold leading-[19px] text-app-text-secondary"
           id={headingId}
         >
           {title}
@@ -91,7 +91,7 @@ export function TaskListSection({
         ) : null}
       </div>
       <div
-        className="flex flex-col rounded-[20px] bg-app-card px-[15px] py-[15px]"
+        className="flex flex-col rounded-[28px] bg-app-card px-[15px] py-[5px]"
         id={listId}
       >
         <ul className="flex flex-col">
@@ -109,7 +109,7 @@ export function TaskListSection({
                 renderRow(task, index === extraTasks.length - 1),
               )}
             </ul>
-            <div className="mt-[15px] flex justify-end">
+            <div className="flex justify-center pb-[15px]">
               <button
                 aria-controls={listId}
                 aria-expanded="true"

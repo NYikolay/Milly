@@ -145,7 +145,7 @@
   --app-icon: #efeff4;
   --app-chip: var(--app-accent-soft);
   --app-track: #303033;
-  --app-progress-track: #7a7d83;
+  --app-progress-track: #2E2E30;
   --app-tab-active: rgba(255, 255, 255, 0.05);
   --app-tab-inactive: rgba(255, 255, 255, 0.6);
   --app-tab-accent: #387aff;
