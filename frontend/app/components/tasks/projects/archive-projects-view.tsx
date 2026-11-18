@@ -62,7 +62,7 @@ export function ArchiveProjectsView({
           secondaryValue={overview.stats.completedTasks}
         />
       ) : null}
-      <section className="flex flex-col gap-2 pt-4">
+      <section className="flex flex-col gap-2 pt-[15px]">
         <ProjectsSectionHeader title="Проекты" />
         {hasArchivedProjects ? (
           <div className="grid grid-cols-2 gap-x-[10px] gap-y-2">

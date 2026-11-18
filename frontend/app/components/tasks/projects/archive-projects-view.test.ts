@@ -128,6 +128,7 @@ describe("ArchiveProjectsView", () => {
     expect(html).toContain(">18<");
     expect(html).toContain("выполненных задач");
     expect(html).toContain("Проекты");
+    expect(html).toMatch(/<section[^>]*class="[^"]*pt-\[15px\][^"]*"/);
     expect(cardCount(html)).toBe(2);
     expect(html).not.toContain("Создать проект");
     expect(html).not.toContain("Разделяйте большие планы на маленькие шаги.");

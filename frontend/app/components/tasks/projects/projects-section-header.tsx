@@ -16,7 +16,7 @@ export function ProjectsSectionHeader({
 
   return (
     <div className="flex items-center justify-between gap-[5px] px-[15px]">
-      <h2 className="text-[15px] font-semibold leading-[1.4] text-app-text-secondary">
+      <h2 className="text-[16px] font-semibold leading-[19px] text-app-text-secondary">
         {title}
       </h2>
       {showAll !== null ? (

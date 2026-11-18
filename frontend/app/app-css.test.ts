@@ -17,7 +17,7 @@ describe("app.css", () => {
     const light = cssBlock(":root");
 
     expect(light).toContain("--app-text-secondary: #7a7d83;");
-    expect(light).toContain("--app-hint: #8a9499;");
+    expect(light).toContain("--app-hint: #99999D;");
     expect(light).toContain("--app-stroke-active: #c7c7cc;");
     expect(light).toContain("--app-track: #eaeaf0;");
     expect(light).toContain("--app-progress-track: #eaeaf0;");

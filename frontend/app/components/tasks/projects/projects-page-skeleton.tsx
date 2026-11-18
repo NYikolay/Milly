@@ -11,7 +11,7 @@ export function ProjectsPageSkeleton(): ReactElement {
       role="status"
     >
       <div className="pb-[15px] pt-[15px]">
-        <Skeleton className="h-[50px] rounded-[20px]" />
+        <Skeleton className="h-[50px] rounded-[28px]" />
       </div>
 
       <div className="flex flex-col gap-[5px] px-[15px]">
@@ -19,20 +19,20 @@ export function ProjectsPageSkeleton(): ReactElement {
         <Skeleton className="h-[18px] w-1/3 rounded-[6px]" />
       </div>
 
-      <Skeleton className="h-[81px] w-full rounded-[20px]" />
+      <Skeleton className="h-[81px] w-full rounded-[28px]" />
 
       <div className="flex flex-col gap-[10px]">
-        <Skeleton className="h-[50px] w-full rounded-[20px]" />
+        <Skeleton className="h-[50px] w-full rounded-[25px]" />
         <Skeleton className="h-[18px] w-2/3 rounded-[6px]" />
       </div>
 
-      <Skeleton className="h-[50px] w-full rounded-[20px]" />
+      <Skeleton className="h-[50px] w-full rounded-[25px]" />
 
       <section className="flex flex-col gap-2 pt-4">
         <Skeleton className="mx-[15px] h-[18px] w-1/3 rounded-[6px]" />
         <div className="grid grid-cols-2 gap-x-[10px] gap-y-2">
           {Array.from({ length: 4 }, (_, index) => (
-            <Skeleton className="min-h-[165px] rounded-[20px]" key={index} />
+            <Skeleton className="h-[165px] rounded-[28px]" key={index} />
           ))}
         </div>
       </section>

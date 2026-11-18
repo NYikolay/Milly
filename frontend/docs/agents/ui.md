@@ -105,22 +105,23 @@
   кружок `18×18`, разделители `app-stroke`; кнопки шагов —
   `BottomSheetPrimaryAction`.
 - `/tasks/projects` и `/tasks/projects/archive`: сетка карточек в две
-  колонки, `gap-x-[10px] gap-y-2`; карточка `min-h-[165px]`,
-  `rounded-[20px] bg-app-card p-[15px]`. Иконка проекта `26×26` в inline
+  колонки, `gap-x-[10px] gap-y-2`; карточка `h-[165px]`,
+  `rounded-[28px] bg-app-card p-[15px]`. Иконка проекта `25×25` в inline
   `project.color.hex`, кнопка «⋯» `18×18` с областью нажатия не меньше
-  `36×36`. Название `15px` SemiBold/`18px`, подпись `12px`, прогресс —
-  трек `h-1 bg-app-track` и заполнение цвета проекта (при `total === 0` —
-  `4px`), подпись `10px`. Секция карточек непустого списка — `pt-4`,
-  заголовок `15px` SemiBold `app-text-secondary`, «Посмотреть все (N)»
-  `13px` `app-accent`.
-- Карточка статистики проектов: `rounded-[20px] bg-app-card p-[15px]`,
+  `36×36`. Название `16px` SemiBold/`19px`, подпись `13px`, прогресс —
+  трек `h-[5px] bg-app-track` и заполнение цвета проекта (при `total === 0` —
+  `4px`), подпись `12px`. Секция карточек непустого списка — `pt-4`
+  (в архиве `pt-[15px]`), заголовок `16px` SemiBold/`19px`
+  `app-text-secondary`, «Посмотреть все (N)» `13px` `app-accent`.
+- Карточка статистики проектов: `rounded-[28px] bg-app-card p-[15px]`,
   контент `min-h-[51px]` (высота блока `81px`), разделитель
   `1px bg-app-stroke`; числа `24px` Bold/`29px` tracking `-0.8px`
-  (`app-text` и `app-accent`), подписи `12px` `app-text-secondary`.
+  (`app-text` и `app-accent`), подписи `13px` `app-text-secondary`.
 - Заголовок экрана проектов — `24px` Bold/`29px` tracking `-0.8px`,
   подпись `13px`; блок заголовка `px-[15px]` с gap `5px`; сегменты
-  `py-[15px]`. Строка «Архив проектов» — `50px`, `px-4`, радиус `20px`,
-  иконка `21×21`, текст `14px`, счётчик `13px`. Создание проекта —
+  `py-[15px]`. Строка «Архив проектов» — `50px`, `px-4`, радиус `25px`,
+  иконка `21×21`, текст `16px`/`21px`, счётчик `13px`, шеврон `18×18`,
+  press `active:opacity-70`. Создание проекта —
   общий `FloatingActionButton` (`CreateProjectFab`): кнопка `50×50`,
   `rounded-full`, `bg-app-accent text-white`, иконка `plus.svg` `24×24`,
   `shadow-[0_0_20px_rgba(0,0,0,0.25)]`,
@@ -129,25 +130,27 @@
   слева/справа; контент списка — `CONTENT_BOTTOM_PADDING_WITH_FAB`.
   Полноширинной кнопки «Создать проект» и подсказки больше нет; на
   архиве FAB не показывается.
-- `/tasks/projects/new`: карточка предпросмотра `rounded-[20px]
+- `/tasks/projects/new`: карточка предпросмотра `rounded-[28px]
   bg-app-card` высотой `279px` без сообщений об ошибках, padding `15px` по
   горизонтали и `12px` по вертикали, gap `15px`; бейдж —
   `ProjectIconBadge size="large"` (`75×75`, глиф `50×50`). Поле названия
   `50px` с горизонтальным padding `15px` (вертикальное центрирование из
   высоты), описание `100px` с padding `15px` по горизонтали и вертикали;
-  оба — радиус `15px`, фон `app-track`, текст и placeholder `16px`
+  оба — радиус `20px`, фон `app-track`, текст и placeholder `16px`
   (`app-text`/`app-input-hint`).
-  Карточки цветов и иконок — `rounded-[20px] bg-app-card p-[10px]`,
-  gap `5px`; ячейка цвета `40×40`
-  с кругом `35×35`, кольцо выбранного цвета `1px app-stroke`; ячейка
-  иконки `35×35` с глифом `24×24` `app-text` на `app-track`, рамка
-  выбранной — `1px app-accent`; невыбранные — прозрачная рамка. Кнопка
-  «Создать» — `50px`, радиус `25px`; ошибки — `13px` `app-destructive`,
-  статусы палитры — `15px` `app-text-secondary`, «Повторить» — `13px`
-  SemiBold `app-accent`.
+  Карточки цветов и иконок — `rounded-[28px] bg-app-card p-[15px]`,
+  сетка цветов `minmax(38px, 1fr)` gap `5px`, иконок
+  `minmax(35px, 1fr)` gap `10px`; ячейка цвета `40×40` с кругом `35×35`,
+  кольцо выбранного цвета `1px app-text`; ячейка иконки `35×35` с глифом
+  `24×24` `app-text` на `app-track`, рамка выбранной — `1px app-accent`;
+  невыбранные — прозрачная рамка. Кнопка «Создать» — `50px`, радиус
+  `28px`; ошибки — `13px` `app-destructive`, статусы палитры — `15px`
+  `app-text-secondary`, «Повторить» — `13px` SemiBold `app-accent`.
 - Меню проекта: поповер `177×114` (`w-[177px]`), `p-[15px]`, gap `12px`,
-  радиус `25px`, `border border-app-stroke`, `bg-app-card`; пункты `h-5`,
-  `13px`, иконки `20×20`, destructive — `app-destructive`.
+  радиус `25px`, `border border-app-stroke/50`, `bg-app-card/60`,
+  `backdrop-blur-[48px]`; появление `opacity`/`y` 150ms ease-out, при
+  `prefers-reduced-motion` без анимации. Пункты `h-5`, `13px`, иконки
+  `20×20`, destructive — `app-destructive`.
 - Меню повтора — якорный поповер через портал в `document.body`
   (`position: fixed`, `z-[60]`): ширина равна строке-якорю, левый край
   не ближе `15px` к краю вьюпорта, зазор `8px`, радиус `28px`,

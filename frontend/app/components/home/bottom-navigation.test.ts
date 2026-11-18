@@ -49,7 +49,7 @@ describe("BottomNavigation", () => {
     expect(html).toContain("Главная");
     expect(html).toContain("Задачи");
     expect(html).toContain("Финансы");
-    expect(html).toContain("Воркспейсы");
+    expect(html).toContain("Доступ");
   });
 
   it("highlights only the active tab by color, without a fill", () => {

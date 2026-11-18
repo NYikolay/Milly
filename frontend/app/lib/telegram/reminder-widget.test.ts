@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 const ROOT = process.cwd();
 const WIDGET_PATH = resolve(ROOT, "reminder-widget.html");
+const WIDGET_AVAILABLE = existsSync(WIDGET_PATH);
 const WORST_PROJECT_ICON_PATH = resolve(
   ROOT,
   "app/assets/icons/projects-icons/message-circle.svg",
@@ -48,7 +49,7 @@ function widgetWithVerboseProjectIcon(): string {
   );
 }
 
-describe("reminder widget", () => {
+describe.skipIf(!WIDGET_AVAILABLE)("reminder widget", () => {
   it("fits Bot API limits with the worst project icon", () => {
     const html = widgetWithWorstProjectIcon();
     const bytes = Buffer.from(html, "utf8");

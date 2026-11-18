@@ -47,7 +47,11 @@ describe("ProjectColorGrid", () => {
     expect(html).toContain('aria-label="Синий"');
     expect(html).toContain("#DC2626");
     expect(html).toContain("#2563EB");
-    expect(html).toContain("border-app-stroke");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("p-[15px]");
+    expect(html).toContain("minmax(38px,1fr)");
+    expect(html).toContain("border-app-text");
+    expect(html).not.toContain("border-app-stroke");
   });
 
   it("renders the loading state", () => {

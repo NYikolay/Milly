@@ -29,7 +29,7 @@ describe("TaskSegments", () => {
     expect(html).not.toContain('aria-disabled="true"');
     expect(html.match(/tabindex="-1"/g)?.length).toBe(2);
     expect(html).toContain("Сегодня");
-    expect(html).toContain("Поиск задач");
+    expect(html).toContain("Поиск");
     expect(html).toContain("Проекты");
   });
 

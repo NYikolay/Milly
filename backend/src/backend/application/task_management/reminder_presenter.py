@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import html
+import re
 from datetime import UTC, datetime
-from math import ceil
 from zoneinfo import ZoneInfo
 
-from backend.domain.enums import Priority, ReminderKind
+from backend.domain.enums import Priority
 from backend.domain.task_management.models import ReminderContent
 
 _PRIORITY_DISPLAYS: dict[str, str] = {
@@ -16,6 +16,7 @@ _PRIORITY_DISPLAYS: dict[str, str] = {
     Priority.URGENT_NOT_IMPORTANT.value: "Срочные, но не важные",
 }
 _VISIBLE_LABELS = 3
+_HASHTAG_SEPARATOR = re.compile(r"\W+", flags=re.UNICODE)
 _MONTHS = (
     "января",
     "февраля",
@@ -35,8 +36,6 @@ _MONTHS = (
 def render_reminder_text(
     content: ReminderContent,
     *,
-    kind: ReminderKind,
-    offset_minutes: int | None,
     now: datetime,
     timezone_name: str | None,
 ) -> str:
@@ -44,186 +43,120 @@ def render_reminder_text(
     Render a reminder as a formatted Telegram HTML message.
 
     Purpose:
-        Deliver a friendly reminder through ``sendMessage`` with the task
-        title, project, due time, rule, priority, and labels.
+        Deliver a friendly reminder through ``sendMessage`` with clickable
+        hashtags for the labels and project, followed by the task title, due
+        time, project, and priority.
 
     Args:
         content: Resolved owner data for the reminder.
-        kind: Reminder rule kind that produced the delivery.
-        offset_minutes: Configured before-due offset when ``kind`` is
-            ``ReminderKind.BEFORE_DUE``.
-        now: Current instant used for relative day labels and countdowns.
+        now: Current instant used for relative day labels.
         timezone_name: IANA timezone used to render the due instant. Falls back
             to UTC when empty.
 
     Returns:
-        str: Telegram HTML text with emojis and one detail per line.
+        str: Telegram HTML text grouped into blocks separated by blank lines.
 
     Notes:
-        - Project, due date, priority, and labels are omitted when absent.
+        - The hashtag block is omitted when neither labels nor a project exist.
+        - At most three labels are listed; the remaining count is appended as
+          ``+N``.
+        - Labels and the project become lowercase unique hashtags; spaces and
+          punctuation are collapsed into underscores.
+        - Project, due date, and priority are omitted when absent.
         - The default priority is omitted.
-        - At most three labels are listed; the remaining count is appended.
         - Every user-provided string is HTML-escaped before interpolation.
         - Callers pass the user's current profile timezone so the due line
           matches the Mini App.
     """
+    blocks: list[str] = []
+    hashtags = _format_hashtags(content)
+    if hashtags:
+        blocks.append(hashtags)
+    blocks.append("⏰ <b>Напоминание о задаче</b>")
     title = html.escape(content.title, quote=False)
-    lines = ["⏰ <b>Напоминание о задаче</b>", "", f"📝 <b>{title}</b>"]
-    if content.project_name:
-        project = html.escape(content.project_name, quote=False)
-        lines.append(f"📁 Проект: {project}")
+    summary = [f"📝 <b>{title}</b>"]
     if content.due_at is not None:
         due = _format_due(
             content.due_at,
             now=now,
             timezone_name=timezone_name,
         )
-        lines.append(f"📅 Срок: {due}")
-    lines.append(
-        "🔔 "
-        + _format_rule(
-            content,
-            kind=kind,
-            offset_minutes=offset_minutes,
-            now=now,
-        )
-    )
+        summary.append(f"📅 Срок: {due}")
+    blocks.append("\n".join(summary))
+    meta: list[str] = []
+    if content.project_name:
+        project = html.escape(content.project_name, quote=False)
+        meta.append(f"📁 Проект: {project}")
     priority = _PRIORITY_DISPLAYS.get(content.priority)
     if priority is not None:
-        lines.append(f"⭐ Приоритет: {html.escape(priority, quote=False)}")
-    labels = list(content.labels)
-    if labels:
-        visible = labels[:_VISIBLE_LABELS]
-        names = ", ".join(html.escape(label.name, quote=False) for label in visible)
-        remaining = len(labels) - len(visible)
-        if remaining:
-            names = f"{names} и ещё {remaining}"
-        lines.append(f"🏷 Метки: {names}")
-    lines.extend(["", "✅ Откройте Milly, чтобы отметить задачу выполненной."])
-    return "\n".join(lines)
+        meta.append(f"⭐️ Приоритет: {html.escape(priority, quote=False)}")
+    if meta:
+        blocks.append("\n".join(meta))
+    blocks.append("✅ Откройте Milly, чтобы отметить задачу выполненной.")
+    return "\n\n\n".join(blocks)
 
 
-def _format_rule(
-    content: ReminderContent,
-    *,
-    kind: ReminderKind,
-    offset_minutes: int | None,
-    now: datetime,
-) -> str:
+def _format_hashtags(content: ReminderContent) -> str:
     """
-    Format the reminder rule shown in the message.
+    Render labels and the project as one line of unique Telegram hashtags.
 
     Purpose:
-        Tell the user why the reminder was delivered: remaining time before the
-        deadline or a scheduled reminder.
+        Put the task's labels and project into clickable hashtags at the top of
+        the reminder.
 
     Args:
         content: Resolved owner data for the reminder.
-        kind: Reminder rule kind that produced the delivery.
-        offset_minutes: Configured before-due offset when ``kind`` is
-            ``ReminderKind.BEFORE_DUE``.
-        now: Current instant used as the countdown reference.
 
     Returns:
-        str: Rendered rule such as ``За 1 час до срока`` or ``По расписанию``.
+        str: Space-separated hashtags, optionally followed by ``+N`` for labels
+            beyond the visible limit, or an empty string when none exist.
 
     Notes:
-        - A passed deadline collapses to ``Срок наступил``.
+        - Labels keep their order and the project hashtag follows them.
+        - Duplicate hashtags are collapsed case-insensitively.
+        - Only the first three labels are rendered; the rest become ``+N``.
     """
-    if kind is ReminderKind.BEFORE_DUE:
-        countdown = _countdown_minutes(content.due_at, now=now, offset_minutes=offset_minutes)
-        if countdown == 0:
-            return "Срок наступил"
-        return f"За {_format_duration(countdown, accusative=True)} до срока"
-    return "По расписанию"
+    visible = list(content.labels[:_VISIBLE_LABELS])
+    candidates = [label.name for label in visible]
+    if content.project_name:
+        candidates.append(content.project_name)
+    tags: list[str] = []
+    seen: set[str] = set()
+    for name in candidates:
+        tag = _hashtag(name)
+        if tag is None or tag in seen:
+            continue
+        seen.add(tag)
+        tags.append(tag)
+    if not tags:
+        return ""
+    remaining = len(content.labels) - len(visible)
+    if remaining:
+        tags.append(f"+{remaining}")
+    return " ".join(tags)
 
 
-def _countdown_minutes(
-    due_at: datetime | None,
-    *,
-    now: datetime,
-    offset_minutes: int | None,
-) -> int:
+def _hashtag(name: str) -> str | None:
     """
-    Return whole minutes left until the due instant.
+    Normalize a label or project name into a Telegram hashtag.
 
     Purpose:
-        Render an accurate before-due countdown even when delivery runs late.
+        Keep hashtags valid and clickable regardless of spaces, punctuation, or
+        an existing leading ``#``.
 
     Args:
-        due_at: Task due instant when known.
-        now: Current instant used as the reference point.
-        offset_minutes: Configured offset used when no due instant is known.
+        name: Raw label or project name.
 
     Returns:
-        int: Remaining whole minutes, rounded up, never below zero.
+        str | None: Lowercase ``#``-prefixed token, or ``None`` when the name
+            has no letters, digits, or underscores.
 
     Notes:
-        - A configured offset is the fallback for series reminders without a
-          due instant.
+        - Runs of non-word characters become a single underscore.
+        - Leading and trailing underscores are removed.
     """
-    if due_at is not None:
-        return max(0, ceil((due_at - now).total_seconds() / 60))
-    return max(0, offset_minutes or 0)
-
-
-def _format_duration(total_minutes: int, *, accusative: bool = False) -> str:
-    """
-    Format a minute count as Russian days, hours, and minutes.
-
-    Purpose:
-        Keep the countdown natural for values from one minute to many days.
-
-    Args:
-        total_minutes: Positive number of minutes.
-        accusative: Whether the duration follows ``За`` and needs the
-            accusative singular minute form.
-
-    Returns:
-        str: Human-readable duration such as ``1 день 2 часа``.
-
-    Notes:
-        - Zero parts are omitted; only nonzero units are shown.
-        - Only the feminine singular ``минута`` changes in the accusative.
-    """
-    days, remainder = divmod(total_minutes, 1440)
-    hours, minutes = divmod(remainder, 60)
-    parts: list[str] = []
-    if days:
-        parts.append(_plural(days, "день", "дня", "дней"))
-    if hours:
-        parts.append(_plural(hours, "час", "часа", "часов"))
-    if minutes:
-        one = "минуту" if accusative else "минута"
-        parts.append(_plural(minutes, one, "минуты", "минут"))
-    return " ".join(parts)
-
-
-def _plural(value: int, one: str, few: str, many: str) -> str:
-    """
-    Attach the correct Russian plural form to a number.
-
-    Purpose:
-        Render durations without awkward forms like ``2 день``.
-
-    Args:
-        value: Nonzero quantity.
-        one: Form for 1, 21, 31, and similar.
-        few: Form for 2-4, 22-24, and similar.
-        many: Form for 0, 5-20, and similar.
-
-    Returns:
-        str: Quantity followed by the selected form.
-    """
-    if 11 <= value % 100 <= 14:
-        form = many
-    elif value % 10 == 1:
-        form = one
-    elif 2 <= value % 10 <= 4:
-        form = few
-    else:
-        form = many
-    return f"{value} {form}"
+    token = _HASHTAG_SEPARATOR.sub("_", name.strip().removeprefix("#")).strip("_").lower()
+    return f"#{token}" if token else None
 
 
 def _format_due(due_at: datetime, *, now: datetime, timezone_name: str | None) -> str:

@@ -89,6 +89,15 @@ describe("ProjectCreateForm", () => {
     expect(html).toContain('aria-label="Цвет проекта"');
     expect(html).toContain('aria-label="Иконка проекта"');
     expect(html).toContain("text-[16px]");
+    expect(html).toContain(
+      "flex shrink-0 flex-col items-center gap-[15px] rounded-[28px] bg-app-card px-[15px] py-3",
+    );
+    expect(html).toContain("h-[50px] w-full rounded-[20px]");
+    expect(html).toContain("h-[100px] w-full resize-none rounded-[20px]");
+    expect(html.match(/pt-\[15px\]/g)).toHaveLength(3);
+    expect(html).toMatch(
+      /<button(?=[^>]*type="submit")(?=[^>]*rounded-\[28px\])(?=[^>]*h-\[50px\])(?=[^>]*text-\[16px\])(?=[^>]*font-semibold)[^>]*>Создать<\/button>/,
+    );
     expect(html).toContain("Создать");
   });
 

@@ -28,5 +28,10 @@ describe("ArchiveProjectsRow", () => {
     expect(html).toContain("archive.svg");
     expect(html).toContain("chevron-right.svg");
     expect(html).toContain("focus-visible:outline-app-accent");
+    expect(html).toContain("rounded-[25px]");
+    expect(html).toContain("text-[16px]");
+    expect(html).toContain("leading-[21px]");
+    expect(html).toContain("size-[18px]");
+    expect(html).toContain("transition-opacity active:opacity-70");
   });
 });

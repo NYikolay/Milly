@@ -61,6 +61,16 @@ describe("ProjectCard", () => {
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('aria-label="Прогресс проекта «Дом»"');
     expect(html).toContain('aria-label="Действия с проектом «Дом»"');
+    expect(html).toContain("h-[165px]");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("size-[25px]");
+    expect(html).toContain("text-[16px]");
+    expect(html).toContain("leading-[19px]");
+    expect(html).toContain("text-[13px]");
+    expect(html).toContain("h-[5px]");
+    expect(html).toContain("gap-[7px]");
+    expect(html).toContain("text-[12px]");
+    expect(html).toContain("min-w-0 truncate");
     expect(html).not.toContain("dark:");
   });
 

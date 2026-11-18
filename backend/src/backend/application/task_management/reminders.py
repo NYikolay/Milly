@@ -532,14 +532,11 @@ class ReminderDispatcher:
                 display_timezone = (
                     await self._account_repository.get_user_timezone(reminder.user_id)
                 ) or reminder.timezone
-                kind = ReminderKind(reminder.kind)
                 try:
                     message_id = await self._sender.send_text(
                         target.chat_id,
                         text=render_reminder_text(
                             content,
-                            kind=kind,
-                            offset_minutes=reminder.offset_minutes,
                             now=now,
                             timezone_name=display_timezone,
                         ),

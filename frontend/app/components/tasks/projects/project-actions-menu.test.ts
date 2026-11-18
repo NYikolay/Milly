@@ -29,6 +29,10 @@ describe("ProjectActionsMenu", () => {
     );
 
     expect(html).toContain('role="menu"');
+    expect(html).toContain("bg-app-card/60");
+    expect(html).toContain("border-app-stroke/50");
+    expect(html).toContain("backdrop-blur-[48px]");
+    expect(html).toContain("rounded-[25px]");
     expect(html).toContain("Редактировать");
     expect(html).toContain("Перенести в архив");
     expect(html).toContain("Удалить");

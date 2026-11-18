@@ -52,13 +52,14 @@ function extractDiv(html: string, startIndex: number): string {
 }
 
 describe("AppErrorPage", () => {
-  it("renders the primary navigation with all three tabs", () => {
+  it("renders the primary navigation with all four tabs", () => {
     const html = render();
 
     expect(html).toContain('aria-label="Основная навигация"');
     expect(html).toContain("Главная");
     expect(html).toContain("Задачи");
-    expect(html).toContain("Воркспейсы");
+    expect(html).toContain("Финансы");
+    expect(html).toContain("Доступ");
   });
 
   it("marks the home tab as the active page", () => {

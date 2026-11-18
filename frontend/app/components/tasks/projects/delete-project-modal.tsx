@@ -36,16 +36,16 @@ export function DeleteProjectModal({
     >
       <div className="flex flex-col gap-[10px]">
         <div className="overflow-hidden rounded-[25px] bg-app-card">
-          <div className="border-b border-app-stroke px-[15px] py-[15px] text-center">
+          <div className="border-b border-app-stroke px-[15px] pb-[16px] pt-[22px] text-center">
             <h2
-              className="text-[13px] leading-[1.4] text-app-text"
+              className="break-words text-[16px] leading-[1.3] text-app-text"
               id="delete-project-title"
             >
               Вы точно хотите удалить проект{" "}
               <span className="font-semibold">{projectName}</span>?
             </h2>
             <p
-              className="mt-[5px] text-[13px] leading-[1.4] text-app-text-secondary"
+              className="mt-[3px] text-[13px] leading-[1.4] text-app-text-secondary"
               id="delete-project-description"
             >
               Все задачи проекта также будут удалены
@@ -61,7 +61,7 @@ export function DeleteProjectModal({
           </div>
           <button
             aria-busy={isPending || undefined}
-            className="h-[48px] w-full text-[15px] font-semibold text-app-destructive focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70 disabled:opacity-50"
+            className="flex h-[56px] w-full items-center justify-center pb-[7px] text-[16px] font-semibold leading-[19px] text-app-destructive focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70 disabled:opacity-50"
             disabled={isPending}
             onClick={onConfirm}
             type="button"
@@ -71,7 +71,7 @@ export function DeleteProjectModal({
         </div>
         <button
           aria-busy={isPending || undefined}
-          className="h-[50px] w-full rounded-[25px] bg-app-card text-[15px] font-semibold text-app-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70 disabled:opacity-50"
+          className="h-[50px] w-full rounded-[25px] bg-app-card text-[16px] font-semibold text-app-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70 disabled:opacity-50"
           disabled={isPending}
           onClick={() => onOpenChange(false)}
           ref={cancelRef}

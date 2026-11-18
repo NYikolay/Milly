@@ -46,6 +46,19 @@ describe("DeleteProjectModal", () => {
     expect(html).toContain("Удалить проект");
     expect(html).toContain("Отмена");
     expect(html).toContain("focus-visible:outline-app-accent");
+    expect(html).toContain("pt-[22px]");
+    expect(html).toContain("pb-[16px]");
+    expect(html).toContain("mt-[3px]");
+    expect(html).toContain("break-words");
+    expect(html).toMatch(
+      /<h2(?=[^>]*text-\[16px\])(?=[^>]*break-words)[^>]*id="delete-project-title"/,
+    );
+    expect(html).toMatch(
+      /<button(?=[^>]*h-\[56px\])(?=[^>]*pb-\[7px\])(?=[^>]*text-\[16px\])[^>]*>Удалить проект<\/button>/,
+    );
+    expect(html).toMatch(
+      /<button(?=[^>]*text-\[16px\])[^>]*>Отмена<\/button>/,
+    );
   });
 
   it("renders the delete error", () => {

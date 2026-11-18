@@ -229,7 +229,7 @@ def make_content(
 
 
 def test_render_reminder_text_includes_all_available_details() -> None:
-    """The fallback text carries the title, project, due date, rule, priority, and emojis."""
+    """The text carries hashtags, title, due date, project, priority, and footer."""
     content = make_content(
         title="Купить молоко",
         due_at=datetime(2026, 11, 5, 18, 0, tzinfo=UTC),
@@ -240,20 +240,17 @@ def test_render_reminder_text_includes_all_available_details() -> None:
 
     text = render_reminder_text(
         content,
-        kind=ReminderKind.SCHEDULED,
-        offset_minutes=None,
         now=fixed_now(),
         timezone_name="UTC",
     )
 
     assert text == (
-        "⏰ <b>Напоминание о задаче</b>\n\n"
+        "#срочно #дом\n\n\n"
+        "⏰ <b>Напоминание о задаче</b>\n\n\n"
         "📝 <b>Купить молоко</b>\n"
+        "📅 Срок: завтра, 18:00\n\n\n"
         "📁 Проект: Дом\n"
-        "📅 Срок: завтра, 18:00\n"
-        "🔔 По расписанию\n"
-        "⭐ Приоритет: Срочные и важные\n"
-        "🏷 Метки: Срочно\n\n"
+        "⭐️ Приоритет: Срочные и важные\n\n\n"
         "✅ Откройте Milly, чтобы отметить задачу выполненной."
     )
 
@@ -262,17 +259,15 @@ def test_render_reminder_text_omits_missing_optional_fields() -> None:
     """A series reminder without project, due date, priority, or labels stays short."""
     text = render_reminder_text(
         make_content(title="Daily"),
-        kind=ReminderKind.SCHEDULED,
-        offset_minutes=None,
         now=fixed_now(),
         timezone_name="UTC",
     )
 
-    assert "📁" not in text
-    assert "📅" not in text
-    assert "⭐" not in text
-    assert "🏷" not in text
-    assert "🔔 По расписанию" in text
+    assert text == (
+        "⏰ <b>Напоминание о задаче</b>\n\n\n"
+        "📝 <b>Daily</b>\n\n\n"
+        "✅ Откройте Milly, чтобы отметить задачу выполненной."
+    )
 
 
 def test_render_reminder_text_limits_labels_and_escapes_user_text() -> None:
@@ -289,15 +284,35 @@ def test_render_reminder_text_limits_labels_and_escapes_user_text() -> None:
 
     text = render_reminder_text(
         content,
-        kind=ReminderKind.SCHEDULED,
-        offset_minutes=None,
         now=fixed_now(),
         timezone_name="UTC",
     )
 
     assert "📝 <b>&lt;b&gt;Купить&lt;/b&gt; &amp; молоко</b>" in text
-    assert "🏷 Метки: &lt;срочно&gt;, дом, работа и ещё 1" in text
+    assert text.startswith("#срочно #дом #работа +1\n\n\n")
     assert "<срочно>" not in text
+
+
+def test_render_reminder_text_normalizes_and_deduplicates_hashtags() -> None:
+    """Label and project names become lowercase unique hashtags without leading repeats."""
+    content = make_content(
+        title="Поездка к лору Гомель",
+        project_name="Здоровье",
+        labels=(
+            ReminderLabel(name="#tag"),
+            ReminderLabel(name="Личное дело"),
+            ReminderLabel(name="Здоровье"),
+        ),
+    )
+
+    text = render_reminder_text(
+        content,
+        now=fixed_now(),
+        timezone_name="UTC",
+    )
+
+    assert text.startswith("#tag #личное_дело #здоровье\n\n\n")
+    assert "#здоровье #здоровье" not in text
 
 
 async def test_dispatch_renders_task_details_in_text() -> None:
@@ -339,7 +354,7 @@ async def test_dispatch_renders_task_details_in_text() -> None:
     assert "📝 <b>Купить молоко</b>" in text
     assert "📁 Проект: Дом" in text
     assert "📅 Срок: завтра, 18:00" in text
-    assert "🔔 По расписанию" in text
+    assert "🔔" not in text
 
 
 async def test_dispatch_renders_task_labels_and_priority_in_text() -> None:
@@ -378,8 +393,8 @@ async def test_dispatch_renders_task_labels_and_priority_in_text() -> None:
 
     assert sent == 1
     _, text = sender.calls[0]
-    assert "🏷 Метки: Срочно" in text
-    assert "⭐ Приоритет: Срочные и важные" in text
+    assert text.startswith("#срочно #дом\n\n\n")
+    assert "⭐️ Приоритет: Срочные и важные" in text
 
 
 async def test_dispatch_renders_series_labels_and_priority_in_text() -> None:
@@ -417,8 +432,8 @@ async def test_dispatch_renders_series_labels_and_priority_in_text() -> None:
 
     assert sent == 1
     _, text = sender.calls[0]
-    assert "🏷 Метки: Дом" in text
-    assert "⭐ Приоритет: Важные, но не срочные" in text
+    assert text.startswith("#дом\n\n\n")
+    assert "⭐️ Приоритет: Важные, но не срочные" in text
 
 
 async def test_dispatch_sends_text_with_task_details() -> None:
@@ -435,7 +450,7 @@ async def test_dispatch_sends_text_with_task_details() -> None:
     assert chat_id == TELEGRAM_ID
     assert "📝 <b>Task Title</b>" in text
     assert "📅 Срок: завтра, 12:00" in text
-    assert "🔔 По расписанию" in text
+    assert "🔔" not in text
     assert repository.deliveries[1].status == "sent"
     assert repository.deliveries[1].telegram_message_id == 55
 
@@ -582,7 +597,7 @@ async def test_dispatch_renders_series_reminder_without_due_line() -> None:
     assert "📝 <b>Daily</b>" in text
     assert "📅" not in text
     assert "📁" not in text
-    assert "🔔 По расписанию" in text
+    assert "🔔" not in text
 
 
 def test_next_reminder_slot_jumps_over_many_intervals() -> None:

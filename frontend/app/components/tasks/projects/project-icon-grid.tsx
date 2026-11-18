@@ -16,10 +16,10 @@ export function ProjectIconGrid({
   onSelect,
 }: ProjectIconGridProps): ReactElement {
   return (
-    <div className="rounded-[20px] bg-app-card p-[10px]">
+    <div className="rounded-[28px] bg-app-card p-[15px]">
       <ul
         aria-label="Иконка проекта"
-        className="grid grid-cols-[repeat(auto-fit,minmax(40px,1fr))] gap-[5px]"
+        className="grid grid-cols-[repeat(auto-fit,minmax(35px,1fr))] gap-[10px]"
         role="radiogroup"
       >
         {PROJECT_ICON_OPTIONS.map((option) => {

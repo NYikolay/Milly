@@ -17,7 +17,7 @@ export function ArchiveProjectsRow({
 }: ArchiveProjectsRowProps): ReactElement {
   return (
     <Link
-      className="flex h-[50px] w-full items-center gap-3 rounded-[20px] bg-app-card px-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+      className="flex h-[50px] w-full items-center gap-3 rounded-[25px] bg-app-card px-4 transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
       onClick={onOpen}
       to="/tasks/projects/archive"
     >
@@ -25,13 +25,13 @@ export function ArchiveProjectsRow({
         className="size-[21px] text-app-text-secondary"
         src={archiveIcon}
       />
-      <span className="flex-1 text-[14px] leading-[1.4] text-app-text">
+      <span className="flex-1 text-[16px] leading-[21px] text-app-text">
         {PROJECTS_ARCHIVE_TITLE}
       </span>
       <span className="text-[13px] leading-[1.4] text-app-text-secondary">
         {count}
       </span>
-      <AssetIcon className="size-6 text-app-text-secondary" src={chevronRightIcon} />
+      <AssetIcon className="size-[18px] text-app-text-secondary" src={chevronRightIcon} />
     </Link>
   );
 }

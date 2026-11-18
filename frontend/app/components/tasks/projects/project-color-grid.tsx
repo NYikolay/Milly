@@ -27,7 +27,7 @@ export function ProjectColorGrid({
   onSelect,
 }: ProjectColorGridProps): ReactElement {
   return (
-    <div className="rounded-[20px] bg-app-card p-[10px]">
+    <div className="rounded-[28px] bg-app-card p-[15px]">
       {colorState === "loading" ? (
         <p aria-live="polite" className={STATUS_TEXT_CLASSES} role="status">
           Загружаем цвета…
@@ -56,7 +56,7 @@ export function ProjectColorGrid({
       {colorState === "ready" ? (
         <ul
           aria-label="Цвет проекта"
-          className="grid grid-cols-[repeat(auto-fit,minmax(40px,1fr))] gap-[5px]"
+          className="grid grid-cols-[repeat(auto-fit,minmax(38px,1fr))] gap-[5px]"
           role="radiogroup"
         >
           {colors.map((color) => {
@@ -69,7 +69,7 @@ export function ProjectColorGrid({
                   aria-label={color.name}
                   className={cn(
                     "flex size-10 items-center justify-center rounded-full border transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:opacity-50",
-                    isSelected ? "border-app-stroke" : "border-transparent",
+                    isSelected ? "border-app-text" : "border-transparent",
                   )}
                   disabled={isPending}
                   onClick={() => onSelect(color.id)}

@@ -67,8 +67,8 @@ describe("QuickAddChips", () => {
     expect(project).toBeLessThan(labels);
   });
 
-  it("marks configured reminders with the neutral active border", () => {
-    const active = render({
+  it("keeps the reminder chip neutral when reminders are configured", () => {
+    const configured = render({
       remindersEnabled: true,
       beforeDueEnabled: true,
     });
@@ -77,12 +77,15 @@ describe("QuickAddChips", () => {
       html.match(/<button[^>]*aria-label="Автонапоминания"[^>]*>/)?.[0] ??
       "";
 
-    const activeClass = reminderClass(active).match(/class="([^"]*)"/)?.[1] ?? "";
+    const configuredClass =
+      reminderClass(configured).match(/class="([^"]*)"/)?.[1] ?? "";
     const inactiveClass =
       reminderClass(inactive).match(/class="([^"]*)"/)?.[1] ?? "";
 
-    expect(activeClass.split(" ")).toContain("border-app-stroke-active");
-    expect(activeClass.split(" ")).not.toContain("border-app-stroke");
+    expect(configuredClass.split(" ")).toContain("border-app-stroke");
+    expect(configuredClass.split(" ")).not.toContain(
+      "border-app-stroke-active",
+    );
     expect(inactiveClass.split(" ")).toContain("border-app-stroke");
     expect(inactiveClass.split(" ")).not.toContain(
       "border-app-stroke-active",

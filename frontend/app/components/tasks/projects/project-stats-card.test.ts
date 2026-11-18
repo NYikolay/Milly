@@ -21,6 +21,8 @@ describe("ProjectStatsCard", () => {
     expect(html).toContain("bg-app-stroke");
     expect(html).toContain("text-app-accent");
     expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("text-[13px]");
     expect(html).not.toContain("dark:");
   });
 });

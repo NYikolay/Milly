@@ -30,6 +30,10 @@ describe("ProjectIconGrid", () => {
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
     expect(html).toContain("border-app-accent");
     expect(html).toContain("bg-app-track");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("p-[15px]");
+    expect(html).toContain("minmax(35px,1fr)");
+    expect(html).toContain("gap-[10px]");
   });
 
   it("disables icon buttons while pending", () => {

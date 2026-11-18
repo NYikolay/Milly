@@ -18,6 +18,8 @@ describe("ProjectsSectionHeader", () => {
     expect(html).toContain("Посмотреть все (5)");
     expect(html).toContain('aria-label="Посмотреть все проекты: 5"');
     expect(html).toContain("focus-visible:outline-app-accent");
+    expect(html).toContain("text-[16px]");
+    expect(html).toContain("leading-[19px]");
   });
 
   it("renders only the title without a count", () => {

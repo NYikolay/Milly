@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactElement, RefObject } from "react";
+import { motion, useReducedMotion } from "motion/react";
 
 import archiveIcon from "~/assets/icons/archive.svg?no-inline";
 import editIcon from "~/assets/icons/edit.svg?no-inline";
@@ -42,6 +43,7 @@ export function ProjectActionsMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);
   const [position, setPosition] = useState<ProjectMenuPosition | null>(null);
+  const reduceMotion = useReducedMotion();
 
   const close = useCallback(() => {
     onClose();
@@ -149,12 +151,15 @@ export function ProjectActionsMenu({
   }
 
   return (
-    <div
+    <motion.div
+      animate={{ opacity: 1, y: 0 }}
       aria-label="Действия с проектом"
-      className="fixed z-50 flex w-[177px] flex-col gap-[12px] rounded-[25px] border border-app-stroke bg-app-card p-[15px]"
+      className="fixed z-50 flex w-[177px] flex-col gap-[12px] rounded-[25px] border border-app-stroke/50 bg-app-card/60 p-[15px] backdrop-blur-[48px]"
+      initial={reduceMotion ? false : { opacity: 0, y: -4 }}
       ref={menuRef}
       role="menu"
       style={position ?? { visibility: "hidden" }}
+      transition={{ duration: reduceMotion ? 0 : 0.15, ease: "easeOut" }}
     >
       <button
         className={MENU_ITEM_TEXT_CLASSES}
@@ -196,6 +201,6 @@ export function ProjectActionsMenu({
         <AssetIcon className="size-5" src={trashIcon} />
         Удалить
       </button>
-    </div>
+    </motion.div>
   );
 }

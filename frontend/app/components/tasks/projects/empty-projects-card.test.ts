@@ -17,5 +17,9 @@ describe("EmptyProjectsCard", () => {
     expect(html).toContain("Действующие проекты отсутствуют");
     expect(html).toContain("bg-app-card");
     expect(html).toContain("text-app-text-secondary");
+    expect(html).toContain("h-[150px]");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("text-[16px]");
+    expect(html).toContain("flex-1");
   });
 });
