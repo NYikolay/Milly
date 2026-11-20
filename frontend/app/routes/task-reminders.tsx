@@ -114,15 +114,7 @@ export function TaskRemindersScreen({
     );
   } else {
     content = (
-      <>
-        {taskQuery.data.series_id !== null ? (
-          <div className="px-[15px] pt-[15px]">
-            <SeriesScopeSelector
-              value={editScope}
-              onChange={setEditScope}
-            />
-          </div>
-        ) : null}
+      <div className="flex flex-col gap-2">
         <TaskRemindersView
           key={taskQuery.data.id}
           error={error}
@@ -131,7 +123,10 @@ export function TaskRemindersScreen({
           onToggleHaptic={() => haptics.selection()}
           task={taskQuery.data}
         />
-      </>
+        {taskQuery.data.series_id !== null ? (
+          <SeriesScopeSelector value={editScope} onChange={setEditScope} />
+        ) : null}
+      </div>
     );
   }
 

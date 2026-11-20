@@ -381,6 +381,7 @@ describe("TaskReminders route", () => {
 
     const html = renderRoute();
 
+    expect(html.indexOf("VIEW")).toBeLessThan(html.indexOf("Эта задача"));
     expect(html).toContain("Эта задача");
     expect(html).toContain("Все задачи");
     expect(routeState.mutationScope).toBe("this");
