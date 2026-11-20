@@ -104,7 +104,7 @@ export function TaskLabelsView({
 
   return (
     <div className="flex flex-1 flex-col gap-2">
-      <div className="px-[15px] py-[15px]">
+      <div className="px-[15px] pt-[15px]">
         <h1 className="break-words text-[24px] font-bold leading-[29px] tracking-[-0.8px] text-app-text">
           Выбор меток задачи
         </h1>
@@ -114,18 +114,25 @@ export function TaskLabelsView({
         {subtitle}
       </p>
 
+      {items.length > 0 ? (
+        <div className="py-[15px]">
+          <SearchField
+            ariaLabel="Поиск меток"
+            onChange={setQuery}
+            value={query}
+            variant="stroke"
+          />
+        </div>
+      ) : null}
+
       <button
-        className="flex h-[50px] w-full items-center justify-center gap-[5px] rounded-[25px] bg-app-card text-[15px] leading-[1.3] text-app-accent transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+        className="flex h-[50px] w-full items-center justify-center gap-[5px] rounded-[25px] bg-app-card text-[16px] font-semibold leading-[1.3] text-app-accent transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
         onClick={onCreateLabel}
         type="button"
       >
-        <AssetIcon className="size-[18px] shrink-0" src={tagPlusIcon} />
+        <AssetIcon className="size-5 shrink-0" src={tagPlusIcon} />
         Создать метку
       </button>
-
-      {items.length > 0 ? (
-        <SearchField ariaLabel="Поиск меток" onChange={setQuery} value={query} />
-      ) : null}
 
       {isLabelsLoading && items.length === 0 ? (
         <LabelsLoadingStatus />
@@ -138,7 +145,7 @@ export function TaskLabelsView({
       {items.length > 0 ? (
         <div
           aria-label="Метки"
-          className="flex flex-col gap-[10px] rounded-[20px] bg-app-card px-[15px] py-[15px]"
+          className="flex flex-col gap-[10px] rounded-[25px] bg-app-card px-[15px] py-[15px]"
           role="group"
         >
           {hasNoMatches ? (
@@ -151,7 +158,10 @@ export function TaskLabelsView({
               return (
                 <button
                   aria-checked={isSelected}
-                  className="flex h-[47px] w-full items-center gap-[15px] text-left transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+                  className={cn(
+                    "flex w-full items-center gap-[15px] text-left transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
+                    isLast ? "h-[51px]" : "h-[52px]",
+                  )}
                   key={label.id}
                   onClick={() => onToggle(label.id)}
                   role="checkbox"
@@ -172,7 +182,7 @@ export function TaskLabelsView({
                   </span>
                   <span
                     className={cn(
-                      "flex h-full min-w-0 flex-1 items-center gap-[5px]",
+                      "flex h-full min-w-0 flex-1 items-center gap-[10px]",
                       !isLast && "border-b border-app-stroke",
                     )}
                   >
@@ -183,7 +193,7 @@ export function TaskLabelsView({
                       <AssetIcon className="size-[18px]" src={tagIcon} />
                     </span>
                     <span
-                      className="truncate text-[15px] leading-[1.3]"
+                      className="truncate text-[16px] leading-[1.3]"
                       style={{ color: label.color.hex }}
                     >
                       {label.name}
