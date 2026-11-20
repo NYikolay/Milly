@@ -103,7 +103,7 @@ describe("TodayTaskRow", () => {
     expect(html).toContain("text-[16px] leading-[1.3]");
     expect(html).toContain("line-clamp-2");
     expect(html).toContain("break-words");
-    expect(html).toContain("text-[12px] leading-[1.4]");
+    expect(html).toContain("text-[13px] leading-[1.4]");
     expect(html).toContain("size-[18px]");
     expect(html).toContain("chevron-right.svg");
     expect(html).toContain("repeat.svg");

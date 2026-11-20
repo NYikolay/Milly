@@ -12,7 +12,7 @@
   с `variant="stroke"` на `/tasks/search` — `28px`. Ячейки календаря — `25px`;
   чипы быстрого создания на главной — `30px`, `radius 25px`.
 - `OptionChip` (`app/components/ui/option-chip.tsx`) — высота `45px`:
-  текстовый чип — радиус `28px`, padding `10px`, текст `12px`, gap `5px`,
+  текстовый чип — радиус `28px`, padding `10px`, текст `13px`, gap `5px`,
   chevron `16px`; иконочный — круг `45×45` (`rounded-[50px]`), иконка
   `18px` (на `/tasks/search` у «Все фильтры» — `24px`). Используется
   в панели фильтров `/tasks/search`.
