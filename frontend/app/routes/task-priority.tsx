@@ -96,20 +96,15 @@ export function TaskPriorityScreen({
     );
   } else {
     content = (
-      <>
-        {taskQuery.data.series_id !== null ? (
-          <div className="px-[15px] pt-[15px]">
-            <SeriesScopeSelector
-              value={editScope}
-              onChange={setEditScope}
-            />
-          </div>
-        ) : null}
+      <div className="flex flex-col gap-2">
         <TaskPriorityView
           priority={taskQuery.data.priority}
           onSelect={handleSelect}
         />
-      </>
+        {taskQuery.data.series_id !== null ? (
+          <SeriesScopeSelector value={editScope} onChange={setEditScope} />
+        ) : null}
+      </div>
     );
   }
 

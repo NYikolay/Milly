@@ -18,7 +18,7 @@ export function TaskPrioritySkeleton(): ReactElement {
         <Skeleton className="h-[13px] w-[90%] rounded-[4px]" />
       </div>
 
-      <Skeleton className="h-[218px] w-full rounded-[20px]" />
+      <Skeleton className="h-[237px] w-full rounded-[25px]" />
 
       <div className="flex flex-col gap-[5px] px-[15px]">
         <Skeleton className="h-[13px] w-full rounded-[4px]" />
