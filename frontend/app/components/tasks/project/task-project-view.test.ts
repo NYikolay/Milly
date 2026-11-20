@@ -45,7 +45,7 @@ describe("TaskProjectView", () => {
     expect(html).toContain("Выберите к какому проекту привязать задачу");
     expect(html.match(/Это позволит/g)).toHaveLength(1);
     expect(html).toContain(
-      "Это позволит вам группировать и фильтровать свои задачи",
+      "Это позволит вам группировать и фильтровать свои задачи.",
     );
   });
 
@@ -56,9 +56,11 @@ describe("TaskProjectView", () => {
     expect(html).toContain("rounded-[28px]");
     expect(html).toContain("h-[59px]");
     expect(html).toContain("text-[16px]");
-    expect(html.indexOf("Это позволит")).toBeLessThan(
-      html.indexOf('aria-label="Поиск проектов"'),
-    );
+    expect(
+      html.indexOf(
+        "Это позволит вам группировать и фильтровать свои задачи.",
+      ),
+    ).toBeLessThan(html.indexOf('aria-label="Поиск проектов"'));
     expect(html.indexOf('aria-label="Поиск проектов"')).toBeLessThan(
       html.indexOf("Выберите к какому проекту"),
     );

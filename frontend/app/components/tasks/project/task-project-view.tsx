@@ -74,7 +74,7 @@ export function TaskProjectView({
       </div>
 
       <p className="px-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
-        Это позволит вам группировать и фильтровать свои задачи
+        Это позволит вам группировать и фильтровать свои задачи.
       </p>
 
       <div className="py-[15px]">
