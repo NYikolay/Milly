@@ -114,6 +114,19 @@ describe("TaskLabelsView", () => {
     expect(html.match(/border-b border-app-stroke/g)).toHaveLength(1);
   });
 
+  it("keeps the card rows adjacent without an inter-row gap", () => {
+    const html = render({
+      labels: [label(), label({ id: 4, name: "Работа" })],
+    });
+    const cardTag = html.match(/<div aria-label="Метки"[^>]*>/)?.[0] ?? "";
+
+    expect(cardTag).toContain("flex flex-col rounded-[25px]");
+    expect(cardTag).not.toContain("gap-[10px]");
+    expect(
+      html.match(/flex h-full min-w-0 flex-1 items-center gap-\[10px\]/g),
+    ).toHaveLength(2);
+  });
+
   it("matches the figma layout with search before create", () => {
     const html = render({
       labels: [label(), label({ id: 4, name: "Работа" })],

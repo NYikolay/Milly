@@ -145,7 +145,7 @@ export function TaskLabelsView({
       {items.length > 0 ? (
         <div
           aria-label="Метки"
-          className="flex flex-col gap-[10px] rounded-[25px] bg-app-card px-[15px] py-[15px]"
+          className="flex flex-col rounded-[25px] bg-app-card px-[15px] py-[15px]"
           role="group"
         >
           {hasNoMatches ? (

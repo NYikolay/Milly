@@ -9,6 +9,7 @@ import { TaskProjectView } from "~/components/tasks/project/task-project-view";
 import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
 import { useTaskDetail } from "~/hooks/use-task-detail";
 import { useTelegramBackButton } from "~/hooks/use-telegram-back-button";
+import { useTextEntryFocus } from "~/hooks/use-text-entry-focus";
 import { useUpdateTaskProject } from "~/hooks/use-update-task-project";
 import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
@@ -46,6 +47,7 @@ export function TaskProjectScreen({
   const { haptics } = useTelegram();
   const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
+  const textEntryFocus = useTextEntryFocus();
   const hookTarget = resolveHookTarget(target);
 
   const taskQuery = useTaskDetail(hookTarget, target !== null);
@@ -120,13 +122,19 @@ export function TaskProjectScreen({
     <main className="flex flex-1 flex-col">
       <div
         className="flex flex-1 flex-col gap-2 px-4"
+        onBlur={textEntryFocus.onBlur}
+        onFocus={textEntryFocus.onFocus}
         style={{
           paddingBottom: CONTENT_BOTTOM_PADDING,
         }}
       >
         {content}
       </div>
-      <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
+      <BottomNavigationDock
+        active="tasks"
+        hidden={textEntryFocus.isTextEntryFocused}
+        onSelect={onSelectTab}
+      />
     </main>
   );
 }

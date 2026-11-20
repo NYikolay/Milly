@@ -27,6 +27,8 @@ describe("TaskDetailSkeleton", () => {
     );
 
     expect(html.match(/border-b border-app-stroke/g)?.length).toBe(4);
+    expect(html.match(/rounded-\[20px\]/g)).toHaveLength(1);
+    expect(html.match(/rounded-\[28px\]/g)).toHaveLength(1);
     expect(html.match(/rounded-\[25px\]/g)?.length).toBeGreaterThanOrEqual(3);
     expect(html.match(/bg-app-card/g)).toHaveLength(2);
   });

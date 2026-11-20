@@ -47,6 +47,8 @@ const routeState = vi.hoisted(() => ({
   viewProps: undefined as ProjectViewState | undefined,
   navigate: vi.fn(),
   bottomNavActive: undefined as string | undefined,
+  bottomNavHidden: undefined as boolean | undefined,
+  textEntryFocused: false,
   selection: vi.fn(),
   onBackButton: undefined as (() => void) | undefined,
   onBack: undefined as (() => void) | undefined,
@@ -94,6 +96,14 @@ vi.mock("~/hooks/use-telegram-back-button", () => ({
   },
 }));
 
+vi.mock("~/hooks/use-text-entry-focus", () => ({
+  useTextEntryFocus: () => ({
+    isTextEntryFocused: routeState.textEntryFocused,
+    onFocus: () => undefined,
+    onBlur: () => undefined,
+  }),
+}));
+
 vi.mock("~/providers/auth-provider", () => ({
   useAuth: () => ({ user: { timezone: "UTC" } }),
 }));
@@ -109,8 +119,15 @@ vi.mock("~/providers/telegram-provider", () => ({
 }));
 
 vi.mock("~/components/home/bottom-navigation-dock", () => ({
-  BottomNavigationDock: ({ active }: { active?: string }) => {
+  BottomNavigationDock: ({
+    active,
+    hidden,
+  }: {
+    active?: string;
+    hidden?: boolean;
+  }) => {
     routeState.bottomNavActive = active;
+    routeState.bottomNavHidden = hidden;
 
     return null;
   },
@@ -220,6 +237,8 @@ describe("TaskProject route", () => {
     routeState.viewProps = undefined;
     routeState.navigate.mockClear();
     routeState.bottomNavActive = undefined;
+    routeState.bottomNavHidden = undefined;
+    routeState.textEntryFocused = false;
     routeState.selection.mockClear();
     routeState.onBackButton = undefined;
     routeState.onBack = undefined;
@@ -263,6 +282,15 @@ describe("TaskProject route", () => {
     expect(routeState.viewProps?.selectedProjectId).toBe(10);
     expect(routeState.viewProps?.projects).toBe(projects);
     expect(routeState.bottomNavActive).toBe("tasks");
+    expect(routeState.bottomNavHidden).toBe(false);
+  });
+
+  it("hides the bottom navigation while the project search is focused", () => {
+    routeState.textEntryFocused = true;
+
+    renderRoute();
+
+    expect(routeState.bottomNavHidden).toBe(true);
   });
 
   it("shows not found for a 404", () => {
