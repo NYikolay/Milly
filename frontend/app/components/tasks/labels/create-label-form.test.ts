@@ -63,7 +63,13 @@ describe("CreateLabelForm", () => {
     expect(html).toContain("Красный");
     expect(html).toContain("#DC2626");
     expect(html).toContain("chevron-right.svg");
+    expect(html).toContain("pt-[15px]");
+    expect(html).toContain("6/60");
+    expect(html).toContain("h-[50px]");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("bg-app-stroke");
     expect(html).toContain("text-[16px]");
+    expect(html).toContain("size-[18px]");
     expect(html).toContain("Готово");
     expect(html).toMatch(
       /<form[^>]*>[\s\S]*<button[^>]*type="submit"[^>]*>Готово<\/button>[\s\S]*<\/form>/,

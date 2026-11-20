@@ -49,6 +49,7 @@ describe("LabelColorStep", () => {
     expect(html).toContain("#DC2626");
     expect(html).toContain("#2563EB");
     expect(html).toContain("check.svg");
+    expect(html).toContain("text-[16px]");
   });
 
   it("renders dividers only between rows", () => {
