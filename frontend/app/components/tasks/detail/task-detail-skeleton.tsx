@@ -20,23 +20,23 @@ function DetailRowSkeleton({
   return (
     <div
       className={cn(
-        "flex h-[47px] items-center gap-[11px]",
+        "flex h-[51px] items-center gap-[10px]",
         !isLast && "border-b border-app-stroke",
       )}
     >
-      <Skeleton className="size-[18px] shrink-0 rounded-[4px]" />
-      <Skeleton className="h-[15px] w-[72px] shrink-0 rounded-[5px]" />
+      <Skeleton className="size-[20px] shrink-0 rounded-[4px]" />
+      <Skeleton className="h-[16px] w-[72px] shrink-0 rounded-[5px]" />
       <div className="flex min-w-0 flex-1 justify-end">
         <Skeleton className="h-[13px] w-[88px] rounded-[4px]" />
       </div>
-      <Skeleton className="size-6 shrink-0 rounded-full" />
+      <Skeleton className="size-[18px] shrink-0 rounded-full" />
     </div>
   );
 }
 
 function DetailRows({ count }: { count: number }): ReactElement {
   return (
-    <div className="flex flex-col rounded-[20px] bg-app-card px-[15px] py-[15px]">
+    <div className="flex flex-col rounded-[28px] bg-app-card px-[15px] py-[15px]">
       {Array.from({ length: count }, (_, index) => (
         <DetailRowSkeleton isLast={index === count - 1} key={index} />
       ))}
@@ -57,7 +57,7 @@ export function TaskDetailSkeleton({
       role="status"
     >
       {isEdit ? (
-        <div className="flex flex-col gap-[10px] rounded-[20px] bg-app-card px-[15px] py-[15px]">
+        <div className="flex flex-col gap-[10px] rounded-[28px] bg-app-card px-[15px] py-[15px]">
           <Skeleton className="h-[50px] w-full rounded-[15px]" />
           <Skeleton className="h-[100px] w-full rounded-[15px]" />
         </div>
@@ -91,8 +91,8 @@ export function TaskDetailSkeleton({
           </div>
 
           <div className="flex flex-col gap-[10px] pt-[15px]">
-            <Skeleton className="h-[50px] w-full rounded-[25px]" />
-            <Skeleton className="h-[50px] w-full rounded-[25px]" />
+            <Skeleton className="h-[50px] w-full rounded-[28px]" />
+            <Skeleton className="h-[50px] w-full rounded-[28px]" />
           </div>
         </>
       )}

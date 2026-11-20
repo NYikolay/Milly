@@ -132,6 +132,11 @@ describe("TaskDetailCard", () => {
     expect(html).toContain("folder.svg");
     expect(html).toContain("text-app-accent");
     expect(html).toContain("#40DD82");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("h-[51px]");
+    expect(html).toContain("size-[20px]");
+    expect(html).toContain("size-[18px]");
+    expect(html).toContain("text-[16px] leading-[1.3]");
     expect(html).not.toContain("<button");
   });
 

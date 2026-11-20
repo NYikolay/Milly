@@ -9,7 +9,8 @@ describe("TaskDetailSkeleton", () => {
     const html = renderToStaticMarkup(createElement(TaskDetailSkeleton));
     expect(html).toContain('aria-label="Загружаем задачу"');
     expect(html).toContain('aria-busy="true"');
-    expect(html.match(/h-\[47px\]/g)?.length).toBe(6);
+    expect(html.match(/h-\[51px\]/g)?.length).toBe(6);
+    expect(html).toContain("rounded-[28px]");
   });
 
   it("renders six property rows in the view variant", () => {
