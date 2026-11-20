@@ -35,7 +35,7 @@ export function DeleteTaskModal({
         <div className="overflow-hidden rounded-[25px] bg-app-card">
           <div className="border-b border-app-stroke px-[15px] py-[15px] text-center">
             <h2
-              className="text-[15px] font-semibold leading-[1.4] text-app-text"
+              className="text-[16px] font-normal leading-[1.3] text-app-text"
               id="delete-task-title"
             >
               Вы точно хотите удалить задачу?
@@ -51,7 +51,7 @@ export function DeleteTaskModal({
           </div>
           <button
             aria-busy={isPending || undefined}
-            className="h-[50px] w-full text-[15px] font-semibold text-app-destructive focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70 disabled:opacity-50"
+            className="h-[50px] w-full text-[16px] font-semibold text-app-destructive focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70 disabled:opacity-50"
             disabled={isPending}
             onClick={onConfirm}
             type="button"
@@ -61,7 +61,7 @@ export function DeleteTaskModal({
         </div>
         <button
           aria-busy={isPending || undefined}
-          className="h-[50px] w-full rounded-[25px] bg-app-card text-[15px] font-semibold text-app-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70 disabled:opacity-50"
+          className="h-[50px] w-full rounded-[25px] bg-app-card text-[16px] font-semibold text-app-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70 disabled:opacity-50"
           disabled={isPending}
           onClick={() => onOpenChange(false)}
           ref={cancelRef}

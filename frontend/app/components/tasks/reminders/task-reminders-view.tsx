@@ -180,7 +180,7 @@ export function TaskRemindersView({
       </div>
 
       <p className="px-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
-        Milly напомнит о задаче в Telegram по заданным правилам.
+        Milly напомнит о задаче в Telegram по заданным Вами критериям.
       </p>
 
       {error ? (
@@ -198,8 +198,8 @@ export function TaskRemindersView({
         </div>
       ) : null}
 
-      <div className="flex h-[58px] items-center justify-between gap-[30px] rounded-[20px] bg-app-card px-[15px]">
-        <span className="text-[15px] leading-[1.3] text-app-text">
+      <div className="flex h-[58px] items-center justify-between gap-[30px] rounded-[25px] bg-app-card px-[15px]">
+        <span className="text-[16px] leading-[1.3] text-app-text">
           Автонапоминания
         </span>
         <Switch
@@ -217,9 +217,9 @@ export function TaskRemindersView({
 
           <div className="flex flex-col gap-[23px]">
             <div className="flex flex-col gap-[5px]">
-              <div className="flex flex-col gap-[15px] rounded-[20px] bg-app-card p-[15px]">
+              <div className="flex flex-col gap-[10px] rounded-[28px] bg-app-card p-[15px]">
                 <div className="flex h-7 items-center justify-between gap-[30px]">
-                  <span className="text-[15px] leading-[1.3] text-app-text">
+                  <span className="text-[16px] leading-[1.3] text-app-text">
                     До срока задачи
                   </span>
                   <Switch
@@ -239,7 +239,7 @@ export function TaskRemindersView({
                       <input
                         aria-invalid={!isAmountValid || undefined}
                         aria-label="За сколько до завершения задачи напомнить"
-                        className="h-12 w-[114px] shrink-0 rounded-[15px] bg-app-track p-0 text-center text-[16px] font-semibold text-app-accent outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45"
+                        className="h-[49px] w-[114px] shrink-0 rounded-[15px] bg-app-track p-0 text-center text-[16px] font-semibold text-app-accent outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45"
                         inputMode="numeric"
                         onChange={(event) =>
                           handleAmountChange(event.target.value)
@@ -252,6 +252,7 @@ export function TaskRemindersView({
                           ariaLabel="Единица времени"
                           onChange={handleUnitChange}
                           options={REMINDER_UNIT_OPTIONS}
+                          size="large"
                           value={draft.beforeDueUnit}
                         />
                       </div>
@@ -281,9 +282,9 @@ export function TaskRemindersView({
             </div>
 
             <div className="flex flex-col gap-[5px]">
-              <div className="flex flex-col gap-[15px] rounded-[20px] bg-app-card p-[15px]">
+              <div className="flex flex-col gap-[10px] rounded-[28px] bg-app-card p-[15px]">
                 <div className="flex h-7 items-center justify-between gap-[30px]">
-                  <span className="text-[15px] leading-[1.3] text-app-text">
+                  <span className="text-[16px] leading-[1.3] text-app-text">
                     По расписанию
                   </span>
                   <Switch
@@ -306,6 +307,7 @@ export function TaskRemindersView({
                         options={getReminderIntervalOptions(
                           draft.scheduledIntervalDays,
                         )}
+                        size="large"
                         value={draft.scheduledIntervalDays}
                       />
                     </div>

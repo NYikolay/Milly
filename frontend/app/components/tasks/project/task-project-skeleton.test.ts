@@ -15,7 +15,8 @@ describe("TaskProjectSkeleton", () => {
   it("repeats the page geometry", () => {
     const html = renderToStaticMarkup(createElement(TaskProjectSkeleton));
     expect(html).toContain("h-[29px]");
+    expect(html).toContain("h-[45px]");
     expect(html).toContain("h-[265px]");
-    expect(html).toContain("rounded-[20px]");
+    expect(html).toContain("rounded-[28px]");
   });
 });

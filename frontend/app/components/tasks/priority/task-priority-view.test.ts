@@ -70,4 +70,16 @@ describe("TaskPriorityView", () => {
     expect(html).toContain("text-app-accent");
     expect(html).not.toContain("dark:");
   });
+
+  it("matches the figma card and row geometry", () => {
+    const html = render();
+    expect(html).toContain("rounded-[25px]");
+    expect(html).toContain("h-[52px]");
+    expect(html).toContain("h-[51px]");
+    expect(html).toContain("gap-[15px]");
+    expect(html).toContain("text-[16px]");
+
+    expect(html.match(/h-\[52px\]/g)).toHaveLength(3);
+    expect(html.match(/h-\[51px\]/g)).toHaveLength(1);
+  });
 });

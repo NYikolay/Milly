@@ -29,7 +29,7 @@ export function TaskPriorityView({
 
       <div
         aria-label="Приоритет задачи"
-        className="flex flex-col rounded-[20px] bg-app-card px-[15px] py-[15px]"
+        className="flex flex-col rounded-[25px] bg-app-card px-[15px] py-[15px]"
         role="radiogroup"
       >
         {PRIORITY_OPTIONS.map((option, index) => {
@@ -39,7 +39,10 @@ export function TaskPriorityView({
           return (
             <button
               aria-checked={isSelected}
-              className="flex h-[47px] w-full items-center gap-[11px] text-left text-[15px] leading-[1.3] text-app-text transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
+              className={cn(
+                "flex w-full items-center gap-[15px] text-left text-[16px] leading-[1.3] text-app-text transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent",
+                isLast ? "h-[51px]" : "h-[52px]",
+              )}
               key={option.value}
               onClick={() => onSelect(option.value)}
               role="radio"

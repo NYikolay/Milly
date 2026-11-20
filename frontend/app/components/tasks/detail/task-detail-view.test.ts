@@ -67,6 +67,10 @@ describe("TaskDetailView", () => {
     expect(html).toContain("Создано 05.11.2026, 10:00");
     expect(html).toContain("Отметить выполненной");
     expect(html).toContain("Удалить задачу");
+    expect(html).toContain("text-[16px] font-semibold");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("text-[16px] font-normal");
+    expect(html).toContain("gap-[8px]");
     expect(html).not.toContain("Изменить название и описание задачи");
   });
 

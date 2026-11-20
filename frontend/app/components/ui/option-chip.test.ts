@@ -22,7 +22,7 @@ describe("OptionChip", () => {
     expect(html).toContain("text-app-accent");
     expect(html).toContain("border-app-accent");
     expect(html).toContain("rounded-[28px]");
-    expect(html).toContain("text-[12px]");
+    expect(html).toContain("text-[13px]");
     expect(html).not.toContain("rounded-[50px]");
     expect(html).not.toContain("text-app-text");
     expect(html).not.toContain("border-app-stroke");

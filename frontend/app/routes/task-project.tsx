@@ -9,6 +9,7 @@ import { TaskProjectView } from "~/components/tasks/project/task-project-view";
 import { useBottomNavigation } from "~/hooks/use-bottom-navigation";
 import { useTaskDetail } from "~/hooks/use-task-detail";
 import { useTelegramBackButton } from "~/hooks/use-telegram-back-button";
+import { useTextEntryFocus } from "~/hooks/use-text-entry-focus";
 import { useUpdateTaskProject } from "~/hooks/use-update-task-project";
 import { ApiError } from "~/lib/api/errors";
 import { shouldGoBack } from "~/lib/errors/navigation";
@@ -46,6 +47,7 @@ export function TaskProjectScreen({
   const { haptics } = useTelegram();
   const navigate = useNavigate();
   const onSelectTab = useBottomNavigation();
+  const textEntryFocus = useTextEntryFocus();
   const hookTarget = resolveHookTarget(target);
 
   const taskQuery = useTaskDetail(hookTarget, target !== null);
@@ -98,12 +100,7 @@ export function TaskProjectScreen({
     );
   } else {
     content = (
-      <>
-        {isSeries ? (
-          <p className="px-[15px] pt-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
-            Проект меняется у всех задач серии
-          </p>
-        ) : null}
+      <div className="flex flex-col gap-2">
         <TaskProjectView
           isProjectsError={projectsQuery.isError}
           isProjectsLoading={projectsQuery.isPending}
@@ -112,7 +109,12 @@ export function TaskProjectScreen({
           projects={projectsQuery.data ?? []}
           selectedProjectId={taskQuery.data.project_id}
         />
-      </>
+        {isSeries ? (
+          <p className="px-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
+            Проект будет изменён для всех регулярных задач серии.
+          </p>
+        ) : null}
+      </div>
     );
   }
 
@@ -120,13 +122,19 @@ export function TaskProjectScreen({
     <main className="flex flex-1 flex-col">
       <div
         className="flex flex-1 flex-col gap-2 px-4"
+        onBlur={textEntryFocus.onBlur}
+        onFocus={textEntryFocus.onFocus}
         style={{
           paddingBottom: CONTENT_BOTTOM_PADDING,
         }}
       >
         {content}
       </div>
-      <BottomNavigationDock active="tasks" onSelect={onSelectTab} />
+      <BottomNavigationDock
+        active="tasks"
+        hidden={textEntryFocus.isTextEntryFocused}
+        onSelect={onSelectTab}
+      />
     </main>
   );
 }

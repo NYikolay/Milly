@@ -103,7 +103,7 @@ export function LabelColorStep({
                       className="size-[18px] shrink-0 rounded-full"
                       style={{ backgroundColor: color.hex }}
                     />
-                    <span className="min-w-0 flex-1 truncate text-[15px] leading-[1.3] text-app-text">
+                    <span className="min-w-0 flex-1 truncate text-[16px] leading-[1.3] text-app-text">
                       {color.name}
                     </span>
                   </span>

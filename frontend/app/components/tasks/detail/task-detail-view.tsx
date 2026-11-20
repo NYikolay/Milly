@@ -64,7 +64,7 @@ export function TaskDetailView({
           </div>
           {description ? (
             <div className="flex flex-col gap-[5px] px-[15px] pb-[15px]">
-              <h2 className="text-[15px] font-semibold leading-[1.4] text-app-text">
+              <h2 className="text-[16px] font-semibold leading-[1.4] text-app-text">
                 Описание
               </h2>
               <p className="whitespace-pre-wrap break-words text-[13px] leading-[1.4] text-app-text-secondary">
@@ -107,11 +107,11 @@ export function TaskDetailView({
           {completionError}
         </p>
       ) : null}
-      <div className="flex flex-col gap-[10px] pt-[15px]">
+      <div className="flex flex-col gap-[8px] pt-[15px]">
         <button
           aria-busy={isCompletionPending || undefined}
           className={cn(
-            "h-[50px] w-full rounded-[25px] bg-app-card text-[15px] font-semibold text-app-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70",
+            "h-[50px] w-full rounded-[28px] bg-app-card text-[16px] font-normal text-app-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70",
             isCompletionPending && "opacity-50",
           )}
           disabled={isCompletionPending}
@@ -123,7 +123,7 @@ export function TaskDetailView({
             : "Сделать активной"}
         </button>
         <button
-          className="h-[50px] w-full rounded-[25px] bg-app-card text-[15px] font-semibold text-app-destructive focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70 disabled:opacity-50"
+          className="h-[50px] w-full rounded-[28px] bg-app-card text-[16px] font-normal text-app-destructive focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent active:opacity-70 disabled:opacity-50"
           disabled={isCompletionPending}
           onClick={onDelete}
           type="button"

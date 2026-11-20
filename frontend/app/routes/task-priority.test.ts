@@ -352,6 +352,7 @@ describe("TaskPriority route", () => {
 
     expect(html).toContain("Эта задача");
     expect(html).toContain("Все задачи");
+    expect(html.indexOf("VIEW")).toBeLessThan(html.indexOf("Эта задача"));
     expect(routeState.mutationScope).toBe("this");
   });
 

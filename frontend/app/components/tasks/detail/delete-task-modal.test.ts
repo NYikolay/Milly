@@ -40,6 +40,8 @@ describe("DeleteTaskModal", () => {
     expect(html).toContain("Вы точно хотите удалить задачу?");
     expect(html).toContain("Удалить задачу");
     expect(html).toContain("Отмена");
+    expect(html).toContain("text-[16px] font-normal");
+    expect(html).toContain("text-[16px] font-semibold");
     expect(html).not.toContain("Удалить проект");
     expect(modal.props?.labelledBy).toBe("delete-task-title");
     expect(modal.props?.describedBy).toBeUndefined();

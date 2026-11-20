@@ -113,8 +113,16 @@ describe("TaskRemindersView", () => {
     const html = render();
     expect(html).toContain("Автоматические напоминания");
     expect(html).toContain(
-      "Milly напомнит о задаче в Telegram по заданным правилам.",
+      "Milly напомнит о задаче в Telegram по заданным Вами критериям.",
     );
+  });
+
+  it("uses the figma geometry for the master and rule cards", () => {
+    const html = render();
+    expect(html).toContain("rounded-[25px]");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("gap-[10px]");
+    expect(html).toContain("h-[49px]");
   });
 
   it("renders the off state with the hint and without settings", () => {

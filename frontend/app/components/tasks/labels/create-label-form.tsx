@@ -76,14 +76,23 @@ export function CreateLabelForm({
   });
 
   return (
-    <form className="flex flex-1 flex-col" noValidate onSubmit={onSubmit}>
+    <form
+      className="flex flex-1 flex-col pt-[15px]"
+      noValidate
+      onSubmit={onSubmit}
+    >
       <div className="flex flex-col gap-[5px]">
-        <label
-          className="text-[13px] leading-[1.4] text-app-text"
-          htmlFor={nameId}
-        >
-          Название *
-        </label>
+        <div className="flex items-center justify-between gap-[10px]">
+          <label
+            className="text-[16px] leading-[1.4] text-app-text"
+            htmlFor={nameId}
+          >
+            Название *
+          </label>
+          <span className="text-[13px] leading-[1.4] text-app-input-hint">
+            {name.length}/{LABEL_NAME_MAX_LENGTH}
+          </span>
+        </div>
         <Controller
           control={form.control}
           name="name"
@@ -94,7 +103,7 @@ export function CreateLabelForm({
               aria-invalid={nameError ? true : undefined}
               aria-required="true"
               autoComplete="off"
-              className="h-[52px] w-full rounded-[15px] border border-app-stroke bg-app-card px-[15px] text-[16px] leading-[1.3] text-app-text outline-none placeholder:text-app-input-hint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45"
+              className="h-[50px] w-full rounded-[28px] border border-app-stroke bg-app-stroke px-[15px] text-[16px] leading-[1.3] text-app-text outline-none placeholder:text-app-input-hint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent/45"
               id={nameId}
               maxLength={LABEL_NAME_MAX_LENGTH}
               onChange={(event) => {
@@ -118,7 +127,7 @@ export function CreateLabelForm({
       </div>
 
       <div className="mt-[15px] flex flex-col gap-[5px]">
-        <span className="text-[13px] leading-[1.4] text-app-text">Цвет</span>
+        <span className="text-[16px] leading-[1.4] text-app-text">Цвет</span>
         <button
           aria-label="Выбрать цвет"
           className="flex h-[52px] w-full items-center gap-[10px] text-left transition-opacity active:opacity-70 disabled:opacity-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent"
@@ -135,12 +144,12 @@ export function CreateLabelForm({
                 : undefined
             }
           />
-          <span className="min-w-0 flex-1 truncate text-[15px] leading-[1.3] text-app-text">
+          <span className="min-w-0 flex-1 truncate text-[16px] leading-[1.3] text-app-text">
             {getColorText(colorState, selectedColor)}
           </span>
           {colorState === "ready" ? (
             <AssetIcon
-              className="size-6 shrink-0 text-app-text-secondary"
+              className="size-[18px] shrink-0 text-app-text-secondary"
               src={chevronRightIcon}
             />
           ) : null}

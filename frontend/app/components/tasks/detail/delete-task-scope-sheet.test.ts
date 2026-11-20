@@ -49,17 +49,21 @@ describe("DeleteTaskScopeSheet", () => {
     expect(html).toContain("Отмена");
     expect(modal.props?.labelledBy).toBe("delete-task-scope-title");
     expect(modal.props?.variant).toBe("sheet");
+    expect(html).toContain("py-[15px]");
+    expect(html).toContain("gap-[5px]");
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("text-[16px] font-semibold");
   });
 
   it("renders the description for every scope", () => {
     const html = render();
 
-    expect(html).toContain("Будет удалён только выбранный экземпляр.");
+    expect(html).toContain("Будет удалён только выбранный экземпляр");
     expect(html).toContain(
-      "Будут удалены эта и все последующие задачи серии.",
+      "Будут удалены эта и все последующие записи серии",
     );
     expect(html).toContain(
-      "Будут удалены все задачи серии, включая выполненные.",
+      "Будут удалены все задачи серии, включая выполненные",
     );
     expect(DELETE_TASK_SCOPE_OPTIONS).toHaveLength(3);
   });

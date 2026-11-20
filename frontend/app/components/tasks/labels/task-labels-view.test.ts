@@ -114,6 +114,37 @@ describe("TaskLabelsView", () => {
     expect(html.match(/border-b border-app-stroke/g)).toHaveLength(1);
   });
 
+  it("keeps the card rows adjacent without an inter-row gap", () => {
+    const html = render({
+      labels: [label(), label({ id: 4, name: "Работа" })],
+    });
+    const cardTag = html.match(/<div aria-label="Метки"[^>]*>/)?.[0] ?? "";
+
+    expect(cardTag).toContain("flex flex-col rounded-[25px]");
+    expect(cardTag).not.toContain("gap-[10px]");
+    expect(
+      html.match(/flex h-full min-w-0 flex-1 items-center gap-\[10px\]/g),
+    ).toHaveLength(2);
+  });
+
+  it("matches the figma layout with search before create", () => {
+    const html = render({
+      labels: [label(), label({ id: 4, name: "Работа" })],
+    });
+
+    expect(html.indexOf('aria-label="Поиск меток"')).toBeLessThan(
+      html.indexOf("Создать метку"),
+    );
+    expect(html).toContain("rounded-[25px]");
+    expect(html).toContain("h-[52px]");
+    expect(html).toContain("h-[51px]");
+    expect(html).toContain("gap-[10px]");
+    expect(html).toContain("text-[16px]");
+    expect(html).toContain("text-[16px] font-semibold");
+    expect(html.match(/h-\[52px\]/g)).toHaveLength(1);
+    expect(html.match(/h-\[51px\]/g)).toHaveLength(1);
+  });
+
   it("renders the empty state without search or a list", () => {
     const html = render({ labels: [] });
 

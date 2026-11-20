@@ -13,10 +13,14 @@ import {
   getProjectIcon,
   NO_PROJECT_ICON,
 } from "~/lib/projects/project-icons";
+import { filterProjectsByName } from "~/lib/projects/project-search";
 import type { ProjectResponse } from "~/lib/projects/types";
-import { matchesSearchQuery } from "~/lib/text-search";
 
 import { ProjectIconBadge } from "./project-icon-badge";
+
+export {
+  filterProjectsByName as filterProjectList,
+} from "~/lib/projects/project-search";
 
 export type ProjectStepState = "loading" | "error";
 
@@ -32,15 +36,6 @@ const RETRY_BUTTON_CLASSES =
 
 export function getProjectStepMessage(state: ProjectStepState): string {
   return PROJECT_STEP_MESSAGES[state];
-}
-
-export function filterProjectList(
-  projects: ProjectResponse[],
-  query: string,
-): ProjectResponse[] {
-  return projects.filter((project) =>
-    matchesSearchQuery(project.name, query),
-  );
 }
 
 export interface ProjectStepProps {
@@ -70,7 +65,7 @@ export function ProjectStep({
   onApply,
 }: ProjectStepProps): ReactElement {
   const [query, setQuery] = useState("");
-  const filteredProjects = filterProjectList(projects, query);
+  const filteredProjects = filterProjectsByName(projects, query);
   const hasNoMatches =
     !isLoading &&
     !isError &&

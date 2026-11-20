@@ -85,7 +85,7 @@
   `app-text-secondary`, gap `3px`.
 - Справа иконка `category_my_routines.svg` `35×35` (accent-круг с белой
   галочкой) вместо `check-check.svg`.
-- Шкала: высота `4px`, `radius 4px`; трек — существующий токен
+- Шкала: высота `5px`, `radius 4px`; трек — существующий токен
   `app-progress-track` (в тёмной теме значение меняется на `#2E2E30`, как
   в макете), заполнение `app-accent`. Ширина заполнения анимируется
   `300ms ease-out`; при `prefers-reduced-motion` — без анимации.
@@ -113,7 +113,7 @@
   далее многоточие (`line-clamp-2`, `break-words`) — длинные названия не
   выходят за карточку. Выполненное — `app-input-hint` (`#707579`),
   `line-through`.
-- Мета: `12px / 1.4`, `app-text-secondary`, gap `5px`; бейдж проекта
+- Мета: `13px / 1.4`, `app-text-secondary`, gap `5px`; бейдж проекта
   `28×28` с иконкой `18px` (существующий `ProjectIconBadge`), имя проекта
   усекается, затем `· {время}`, иконка повтора `15px`.
 - Время: `app-destructive` для просроченной, `app-accent` для незакрытой
@@ -172,7 +172,7 @@
 ## 6. Тесты
 
 - Vitest, `renderToStaticMarkup`; обновить проверки размеров/классов
-  (`min-h-[86px]`, `rounded-[28px]`, `text-[16px]`, `text-[12px]`,
+  (`min-h-[86px]`, `rounded-[28px]`, `text-[16px]`, `text-[13px]`,
   `line-clamp-2`, `size-[18px]`), иконку `category_my_routines.svg`,
   новый цвет трека и заголовка выполненной задачи.
 - Добавить: пустое состояние рендерит композер и не рендерит группы;

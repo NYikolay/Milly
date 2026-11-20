@@ -19,7 +19,14 @@ describe("TaskLabelsSkeleton", () => {
     expect(html).toContain("h-[29px]");
     expect(html).toContain("h-[50px]");
     expect(html).toContain("h-[45px]");
-    expect(html).toContain("h-[134px]");
-    expect(html).toContain("rounded-[20px]");
+    expect(html).toContain("h-[133px]");
+    expect(html).toContain("rounded-[25px]");
+  });
+
+  it("renders the search placeholder before the create button", () => {
+    const html = renderToStaticMarkup(createElement(TaskLabelsSkeleton));
+
+    expect(html.indexOf("h-[45px]")).toBeLessThan(html.indexOf("h-[50px]"));
+    expect(html).toContain("rounded-[28px]");
   });
 });

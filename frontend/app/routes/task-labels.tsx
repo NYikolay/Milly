@@ -140,15 +140,7 @@ export function TaskLabelsScreen({ target }: TaskLabelsScreenProps): ReactNode {
     );
   } else {
     content = (
-      <>
-        {taskQuery.data.series_id !== null ? (
-          <div className="px-[15px] pt-[15px]">
-            <SeriesScopeSelector
-              value={editScope}
-              onChange={setEditScope}
-            />
-          </div>
-        ) : null}
+      <div className="flex flex-col gap-2">
         <TaskLabelsView
           isLabelsError={labelsQuery.isError}
           isLabelsLoading={labelsQuery.isPending || labelsQuery.isFetching}
@@ -158,7 +150,10 @@ export function TaskLabelsScreen({ target }: TaskLabelsScreenProps): ReactNode {
           onToggle={handleToggle}
           selectedIds={taskQuery.data.labels.map((label) => label.id)}
         />
-      </>
+        {taskQuery.data.series_id !== null ? (
+          <SeriesScopeSelector value={editScope} onChange={setEditScope} />
+        ) : null}
+      </div>
     );
   }
 
