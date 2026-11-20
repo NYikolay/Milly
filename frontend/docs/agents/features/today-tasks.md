@@ -24,7 +24,7 @@
   WCAG AA — осознанное соответствие дизайну); мета `13px/1.4` (бейдж
   проекта `28px`, время и repeat `15px`), chevron `18px`.
 - Карточка прогресса: `rounded-[28px]`, иконка `category_my_routines.svg`
-  `35px`, шкала высотой `4px` с радиусом `4px` на `app-progress-track`
+  `35px`, шкала высотой `5px` с радиусом `4px` на `app-progress-track`
   (в тёмной теме `#2E2E30`), заполнение `app-accent` анимируется
   `width 300ms ease-out` и отключается при `prefers-reduced-motion`.
 - Пустое состояние показывает «Задач на сегодня нету 😴» без карточки

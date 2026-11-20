@@ -6,20 +6,23 @@
 - `app-text-secondary` — light `#7A7D83`, dark `#848487`; `app-hint` —
   light `#8A9499`, dark `#A2ACB0`; `app-input-hint` — `#707579` в обеих темах
   и используется только для placeholder/hint внутри инпутов.
-- Радиусы: карточки и строки-карточки — `20px`; модалки/шиты/поповеры
-  (кроме меню повтора — `28px`) и кнопки действия высотой `50px` — `25px`;
-  поиск, инпуты и плашки ввода времени — `15px`, кроме `SearchField`
-  с `variant="stroke"` на `/tasks/search` — `28px`. Ячейки календаря — `25px`;
-  чипы быстрого создания на главной — `30px`, `radius 25px`.
+- Радиусы: карточки и строки-карточки — `20px`; карточка деталей и
+  проект — `28px`, приоритет/метки и мастер напоминаний — `25px`,
+  карточки правил — `28px`; модалки/шиты/поповеры (кроме меню повтора —
+  `28px`) и кнопки действия высотой `50px` — `25px`; поиск, инпуты и
+  плашки ввода времени — `15px`, кроме `SearchField` с
+  `variant="stroke"` на `/tasks/search`, `/tasks/:id/project` и
+  `/tasks/:id/labels` — `28px`. Ячейки календаря — `25px`; чипы быстрого
+  создания на главной — `30px`, `radius 25px`.
 - `OptionChip` (`app/components/ui/option-chip.tsx`) — высота `45px`:
   текстовый чип — радиус `28px`, padding `10px`, текст `13px`, gap `5px`,
   chevron `16px`; иконочный — круг `45×45` (`rounded-[50px]`), иконка
   `18px` (на `/tasks/search` у «Все фильтры» — `24px`). Используется
   в панели фильтров `/tasks/search`.
 - `SearchField` — `variant="track"` (радиус `15px`, `bg-app-track`) для
-  поиска проектов/меток (шторки фильтров, шаги быстрого создания,
-  `/tasks/:id/labels`); `variant="stroke"` (только
-  `/tasks/search`) — `bg-app-card`, border `1px app-stroke`, радиус
+  поиска проектов/меток в шторках фильтров и шагах быстрого создания;
+  `variant="stroke"` (`/tasks/search`, `/tasks/:id/project`,
+  `/tasks/:id/labels`) — `bg-app-card`, border `1px app-stroke`, радиус
   `28px`, высота `45px`, padding `15px`, gap `10px`, иконка `20px`,
   текст и placeholder `16px`.
 - Горизонтальные ленты (панель фильтров и быстрый календарь
@@ -89,20 +92,52 @@
   остальных шторках строки `50px`, разделитель — под каждой строкой, кроме
   последней, а список меток имеет `px-[15px]`. Исключения — шторки
   фильтров `/tasks/search` (строки `51–59px`, см.
-  `docs/agents/features/search.md`) и `/tasks/:id/project`: бейдж тот же,
-  но строки `47px`.
-- `/tasks/:id/labels`: строки меток — `tag-raw.svg` `18×18` цвета
-  `label.color.hex` из backend; кнопка «Создать метку» — `tag-plus.svg`
-  `18×18`, фон `app-card`, радиус `25px`, высота `50px`, текст
-  `app-accent`, открывает `CreateLabelSheet`.
-- Шторка создания метки: шаг формы — поле «Название метки» высотой
-  `52px` и радиусом `15px` (фон `app-card`, граница `app-stroke`),
-  строка «Цвет» высотой `52px` с кружком `18×18` цвета `color.hex`,
-  названием цвета и `chevron-right.svg` `24×24` в состоянии `ready`;
-  оба шага открываются в expanded-шторке на всю высоту; шаг цвета — список
+  `docs/agents/features/search.md`); на `/tasks/:id/project` строки
+  `59px` (`58px` последняя), на `/tasks/:id/labels` — `52px` (`51px`
+  последняя), бейдж проекта тот же.
+- `TaskDetailCard` — `rounded-[28px] bg-app-card px-[15px] py-[15px]`;
+  строки `51px` без промежутков, подпись `16px/1.3`, иконки `20×20`
+  (приоритет — `18×18`), зазор внутри ведущей группы `10px` (у
+  «Метки»/«Проект» — `11px`), значение `13px/1.4`, шеврон `18×18`.
+  Строка «Изменить название и описание задачи» — `51px`, `edit.svg`
+  `20×20`, gap `5px`, текст `16px/1.3` `app-accent`, без шеврона.
+  Кнопки действий — `h-[50px] rounded-[28px] text-[16px] font-normal`,
+  блок с `pt-[15px]` и gap `8px`.
+- `/tasks/:id/priority`: карточка
+  `rounded-[25px] bg-app-card px-[15px] py-[15px]`, строки `52px` (`51px`
+  последняя), gap `15px`, текст `16px`, галочка `24×24` `app-accent`.
+- `/tasks/:id/project`: порядок — заголовок, подпись, поиск
+  `SearchField variant="stroke"` в обёртке `py-[15px]`, подсказка,
+  карточка `rounded-[28px] bg-app-card p-[15px]`, подпись серии;
+  строки `59px` (`58px` последняя), gap `15px`, текст `16px`, бейдж
+  `28×28`; внутренний контент — `py-[15px]`, gap `10px`.
+- `/tasks/:id/reminders`: мастер-карточка
+  `h-[58px] rounded-[25px] bg-app-card px-[15px]`, подпись `16px`;
+  карточки правил `rounded-[28px] bg-app-card p-[15px]` с внутренним
+  gap `10px`; поле количества `114×49`, `SelectField size="large"`
+  `51px`, `TimeInput size="compact"` `49px`.
+- `SeriesScopeSelector` — плашка
+  `h-[50px] rounded-[28px] bg-app-card p-[5px]` с gap `0`; сегменты
+  `rounded-[25px]`, текст `13px/1.4`; подсказка `13px/1.4` с
+  `hintClassName` (по умолчанию `px-[15px]`, в шторке срока — `px-0`).
+- `/tasks/:id/labels`: перед кнопкой создания —
+  `SearchField variant="stroke"` в обёртке `py-[15px]` (при наличии
+  меток); строки меток `52px` (`51px` последняя), `tag-raw.svg` `18×18`
+  цвета `label.color.hex` из backend, текст `16px`, зазор `10px`,
+  карточка `rounded-[25px] bg-app-card px-[15px] py-[15px]`; кнопка
+  «Создать метку» — `tag-plus.svg` `20×20`, фон `app-card`, радиус
+  `25px`, высота `50px`, текст `16px` SemiBold `app-accent`, открывает
+  `CreateLabelSheet`.
+- Шторка создания метки: форма с `pt-[15px]`; подписи «Название *» и
+  «Цвет» — `16px`, справа счётчик `{name.length}/60` `13px`
+  `app-input-hint`; поле «Название метки» высотой `50px` и радиусом
+  `28px` (фон и граница `app-stroke`); строка «Цвет» высотой `52px`
+  с кружком `18×18` цвета `color.hex`, названием цвета `16px` и
+  `chevron-right.svg` `18×18` в состоянии `ready`; оба шага
+  открываются в expanded-шторке на всю высоту; шаг цвета — список
   `radiogroup` (`role="radio"`, `aria-checked`): строки `52px`,
-  `check.svg` `24×24` `app-accent`,
-  кружок `18×18`, разделители `app-stroke`; кнопки шагов —
+  `check.svg` `24×24` `app-accent`, кружок `18×18`, название цвета
+  `16px`, разделители `app-stroke`; кнопки шагов —
   `BottomSheetPrimaryAction`.
 - `/tasks/projects` и `/tasks/projects/archive`: сетка карточек в две
   колонки, `gap-x-[10px] gap-y-2`; карточка `h-[165px]`,
@@ -130,8 +165,9 @@
   слева/справа; контент списка — `CONTENT_BOTTOM_PADDING_WITH_FAB`.
   Полноширинной кнопки «Создать проект» и подсказки больше нет; на
   архиве FAB не показывается.
-- `/tasks/projects/new`: карточка предпросмотра `rounded-[28px]
-  bg-app-card` высотой `279px` без сообщений об ошибках, padding `15px` по
+- `/tasks/projects/new`: карточка предпросмотра
+  `rounded-[28px] bg-app-card` высотой `279px` без сообщений об ошибках,
+  padding `15px` по
   горизонтали и `12px` по вертикали, gap `15px`; бейдж —
   `ProjectIconBadge size="large"` (`75×75`, глиф `50×50`). Поле названия
   `50px` с горизонтальным padding `15px` (вертикальное центрирование из
