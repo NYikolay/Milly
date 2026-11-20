@@ -261,6 +261,7 @@ export function TaskDueSheet({
               <SeriesScopeSelector
                 value={scope}
                 onChange={onScopeChange ?? (() => undefined)}
+                hintClassName="px-0"
               />
             ) : null
           }
