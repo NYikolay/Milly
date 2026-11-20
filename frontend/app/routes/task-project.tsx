@@ -98,12 +98,7 @@ export function TaskProjectScreen({
     );
   } else {
     content = (
-      <>
-        {isSeries ? (
-          <p className="px-[15px] pt-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
-            Проект меняется у всех задач серии
-          </p>
-        ) : null}
+      <div className="flex flex-col gap-2">
         <TaskProjectView
           isProjectsError={projectsQuery.isError}
           isProjectsLoading={projectsQuery.isPending}
@@ -112,7 +107,12 @@ export function TaskProjectScreen({
           projects={projectsQuery.data ?? []}
           selectedProjectId={taskQuery.data.project_id}
         />
-      </>
+        {isSeries ? (
+          <p className="px-[15px] text-[13px] leading-[1.4] text-app-text-secondary">
+            Проект будет изменён для всех регулярных задач серии.
+          </p>
+        ) : null}
+      </div>
     );
   }
 

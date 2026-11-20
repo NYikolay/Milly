@@ -39,12 +39,28 @@ function render(props: Partial<TaskProjectViewProps> = {}): string {
 }
 
 describe("TaskProjectView", () => {
-  it("renders the header, subtitle and footer hint", () => {
+  it("renders the header, subtitle and prompt", () => {
     const html = render();
     expect(html).toContain("Выбор проекта");
     expect(html).toContain("Выберите к какому проекту привязать задачу");
+    expect(html.match(/Это позволит/g)).toHaveLength(1);
     expect(html).toContain(
       "Это позволит вам группировать и фильтровать свои задачи",
+    );
+  });
+
+  it("renders the search between the hint and the prompt", () => {
+    const html = render();
+    expect(html).toContain('aria-label="Поиск проектов"');
+    expect(html).toContain('placeholder="Поиск"');
+    expect(html).toContain("rounded-[28px]");
+    expect(html).toContain("h-[59px]");
+    expect(html).toContain("text-[16px]");
+    expect(html.indexOf("Это позволит")).toBeLessThan(
+      html.indexOf('aria-label="Поиск проектов"'),
+    );
+    expect(html.indexOf('aria-label="Поиск проектов"')).toBeLessThan(
+      html.indexOf("Выберите к какому проекту"),
     );
   });
 

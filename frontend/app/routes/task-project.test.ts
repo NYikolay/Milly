@@ -460,7 +460,12 @@ describe("TaskProject route", () => {
     const html = renderRoute();
 
     expect(routeState.mutationScope).toBe("all");
-    expect(html).toContain("Проект меняется у всех задач серии");
+    expect(html).toContain(
+      "Проект будет изменён для всех регулярных задач серии.",
+    );
+    expect(html.indexOf("VIEW")).toBeLessThan(
+      html.indexOf("Проект будет изменён для всех регулярных задач серии."),
+    );
     expect(html).not.toContain("Эта задача");
   });
 
@@ -468,7 +473,9 @@ describe("TaskProject route", () => {
     const html = renderRoute();
 
     expect(routeState.mutationScope).toBeUndefined();
-    expect(html).not.toContain("Проект меняется у всех задач серии");
+    expect(html).not.toContain(
+      "Проект будет изменён для всех регулярных задач серии.",
+    );
   });
 
   it("returns the public meta title and description", () => {
